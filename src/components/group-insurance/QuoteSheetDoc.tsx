@@ -16,6 +16,31 @@ import { useLang } from "./lang";
  * leave a navy heading row as white text on white paper — a quotation handed to a customer
  * with its headings blank. Inline hex cannot fail that way.
  */
+/** "7,000-175,000" as its two ends; null for a single figure or a dash */
+function rangeOf(value: string): [string, string] | null {
+  const m = /^([\d,]+)-([\d,]+)$/.exec(value);
+  return m ? [m[1], m[2]] : null;
+}
+
+/**
+ * A benefit's figure. A range — PA's fingers and toes, "7,000-175,000" — is twice the width of
+ * any other cell, and with five groups it ran over the next column on a phone's print and past
+ * the table's edge in the server's PDF (owner, 2026-11-20, ก on mockup
+ * https://claude.ai/artifact/5735Vv1knCkGoJ69mo6X7T). So it may break after its dash, and only
+ * there: each end stays whole, and a column wide enough keeps it on one line.
+ */
+function Figure({ value }: { value: string }) {
+  const range = rangeOf(value);
+  if (!range) return <>{value}</>;
+  return (
+    <>
+      <span style={{ whiteSpace: "nowrap" }}>{range[0]}-</span>
+      <wbr />
+      <span style={{ whiteSpace: "nowrap" }}>{range[1]}</span>
+    </>
+  );
+}
+
 export function QuoteSheetDoc({
   sheet, customerName, quoteNo, quoteDate,
 }: {
@@ -152,8 +177,8 @@ export function QuoteSheetDoc({
                 {row.label}
               </th>
               {row.values.map((v, j) => (
-                <td key={j} style={numCell}>
-                  {v}
+                <td key={j} style={rangeOf(v) ? { ...numCell, whiteSpace: "normal" } : numCell}>
+                  <Figure value={v} />
                 </td>
               ))}
             </tr>
