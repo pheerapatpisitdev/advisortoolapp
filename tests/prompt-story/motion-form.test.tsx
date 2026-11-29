@@ -64,9 +64,9 @@ describe("the notice when the form changed after the script", () => {
 });
 
 describe("the remembered design", () => {
-  it("is motion with nothing stored or anything else stored; classic only when classic", () => {
-    expect(readDesign(undefined)).toBe("motion");
-    expect(readDesign("x")).toBe("motion");
+  it("is stage with nothing stored or anything else stored; classic and motion when stored", () => {
+    expect(readDesign(undefined)).toBe("stage");
+    expect(readDesign("x")).toBe("stage");
     expect(readDesign("classic")).toBe("classic");
     expect(readDesign("motion")).toBe("motion");
   });

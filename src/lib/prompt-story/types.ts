@@ -46,14 +46,14 @@ export type DeviceScene = Extract<KnowShow, { layout: DeviceLayout }>;
  * (`asset`, an approved upload's id, คลังแอนิเมชัน phase 3: laid on the look's ground, never painted, never
  * charged); then they may be empty. Never both: the device wins.
  */
-export type PromptScene = { voice: string; screen: string; picture: string; showFigure?: boolean; device?: DeviceScene; asset?: string; motion?: MotionLayout };
+export type PromptScene = { voice: string; screen: string; picture: string; showFigure?: boolean; device?: DeviceScene; asset?: string; motion?: MotionLayout; stage?: StageLayout };
 
 /**
  * หน้าตาคลิป (owner, 2026-11-26): none on a row is หน้าตาเดิม, exactly as every clip was made before; "motion" is
  * โมชันกราฟิก (ใหม่), drawn from a layout per scene. Named `design`, never a `style` value: `style` already says
  * what the painter draws and `input.style === "motion"` is a วิดีโอนำเสนอ clip.
  */
-export type PromptDesign = "motion";
+export type PromptDesign = "motion" | "stage";
 
 /** the six icons a hook scene may carry: ปรอท โรงพยาบาล เงิน หัวใจ โล่ บ้าน */
 export const MOTION_ICONS = ["fever", "hospital", "money", "heart", "shield", "home"] as const;
@@ -85,11 +85,47 @@ export const MOTION_KINDS: { id: MotionKind; name: string }[] = [
 export const MOTION_LIMITS = { line: 22, tag: 24, chip: 16, unit: 10, bill: 22, title: 24, head: 16, side: 22, tick: 28 };
 
 /**
+ * ละครตัวเส้น (ใหม่): a stick-figure drama the system draws itself, so a stage scene never paints a picture and
+ * is never charged for one. Troubles and helps are the props a layout names; every number is a figure from the
+ * brief or the plan, checked by check.ts.
+ */
+export const STAGE_TROUBLES = ["storm", "hospital", "fire", "bills", "closed", "cane"] as const;
+export type StageTrouble = (typeof STAGE_TROUBLES)[number];
+export const STAGE_HELPS = ["umbrella", "shield", "ring", "net", "pillar", "shop"] as const;
+export type StageHelp = (typeof STAGE_HELPS)[number];
+export const TROUBLE_NAMES: Record<StageTrouble, string> = {
+  storm: "เมฆฝน", hospital: "เตียงโรงพยาบาล", fire: "ไฟไหม้", bills: "บิลค่ารักษาปลิว", closed: "ร้านปิด", cane: "ไม้เท้า",
+};
+export const HELP_NAMES: Record<StageHelp, string> = {
+  umbrella: "ร่ม", shield: "โล่", ring: "ห่วงชูชีพ", net: "ตาข่ายนิรภัย", pillar: "เสาค้ำบ้าน", shop: "ร้านเปิดไฟ",
+};
+
+/** a scene's layout in ละครตัวเส้น. Named `stage`, beside `motion` and `device` */
+export type StageLayout =
+  | { kind: "hook"; lines: [string, string] }
+  | { kind: "split"; bad: string; good: string; trouble: StageTrouble; troubleWord: string; help: StageHelp; helpWord: string }
+  | { kind: "number"; value: number; unit: string; tag: string; who: string; trouble: StageTrouble }
+  | { kind: "rescue"; who: string; help: StageHelp; helpWord: string; ticks: [string, string] }
+  | { kind: "alone"; who: string; trouble: StageTrouble; troubleWord: string }
+  | { kind: "end"; lines: [string, string, string] };
+
+export type StageKind = StageLayout["kind"];
+/** the layouts the writer and the editor offer, in the owner's order */
+export const STAGE_KINDS: { id: StageKind; name: string }[] = [
+  { id: "hook", name: "เปิดคำถาม" }, { id: "split", name: "เทียบสองคน" }, { id: "number", name: "ตัวเลขใหญ่" },
+  { id: "rescue", name: "ของมาช่วย" }, { id: "alone", name: "คนเดียวเจอเรื่อง" }, { id: "end", name: "คำปิดท้าย" },
+];
+
+/** the longest text, in characters, each slot of a stage layout holds */
+export const STAGE_LIMITS = { small: 22, big: 22, pill: 16, word: 12, tag: 22, unit: 10, tick: 24, endSmall: 10, endBig: 8, endBottom: 26 };
+
+/**
  * does this scene carry an AI picture, and so is it charged? A device or a library part never; with no design
  * (หน้าตาเดิม) every other scene, a figure scene too; in motion only the layouts that show a picture: a card, a
  * full screen, a check with its photo, or a scene the writer gave no layout. A figure scene paints nothing there.
  */
 export function paints(scene: PromptScene, design?: PromptDesign): boolean {
+  if (design === "stage") return false;
   if (scene.device || scene.asset) return false;
   if (!design) return true;
   if (scene.showFigure) return false;

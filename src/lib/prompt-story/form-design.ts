@@ -1,16 +1,16 @@
 import type { PromptDesign, PromptFormat, SceneCount } from "./types";
 
-/** the form's look choice: โมชันกราฟิก (ใหม่) is the default, หน้าตาเดิม is what every clip had before */
+/** the form's look choice: ละครตัวเส้น (ใหม่) is the default, โมชันกราฟิก another, หน้าตาเดิม is what every clip had before */
 export type FormDesign = PromptDesign | "classic";
 
-/** the remembered choice: only an exact "classic" leaves the default, anything else stored is motion */
+/** the remembered choice: "classic" and "motion" are kept, anything else stored is stage */
 export function readDesign(stored: unknown): FormDesign {
-  return stored === "classic" ? "classic" : "motion";
+  return stored === "classic" ? "classic" : stored === "motion" ? "motion" : "stage";
 }
 
 /** what the server is told: หน้าตาเดิม is an absent design */
 export function designArg(d: FormDesign): PromptDesign | undefined {
-  return d === "motion" ? "motion" : undefined;
+  return d === "motion" || d === "stage" ? d : undefined;
 }
 
 /** the arguments of writePromptStory */
@@ -26,7 +26,7 @@ export function makeArgs(d: FormDesign): { design?: PromptDesign } {
 }
 
 /** the looks as the notices name them */
-const LOOK_NAME: Record<FormDesign, string> = { motion: "โมชันกราฟิก", classic: "หน้าตาเดิม" };
+const LOOK_NAME: Record<FormDesign, string> = { stage: "ละครตัวเส้น", motion: "โมชันกราฟิก", classic: "หน้าตาเดิม" };
 
 /**
  * the notice when the form changed after the script was written: the clip is made from the script, so a design
