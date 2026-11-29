@@ -177,7 +177,8 @@ const { PromptStoryBoard } = await import("@/app/studio/prompt-story/PromptStory
 describe("the form's ภาพอ้างอิงสไตล์จากคลัง", () => {
   const styles = [{ id: U1, name: "สีพาสเทล" }, { id: U2, name: "ลายเส้นดินสอ" }];
   const html = (over: Record<string, unknown> = {}) => renderToStaticMarkup(createElement(PromptStoryBoard, {
-    initial: [], cost: null, prices: {} as never, quota: null, pages: [], eleven: [], styles, ...over,
+    // a style the link names opens โมชันกราฟิก: the picture choices are not drawn in ละครตัวเส้น
+    initial: [], cost: null, prices: {} as never, quota: null, pages: [], eleven: [], styles, start: { style: "paper" }, ...over,
   }));
 
   it("draws the group under the four picture styles, ไม่ใช้ first and chosen", () => {
@@ -203,6 +204,10 @@ describe("the form's ภาพอ้างอิงสไตล์จากค�
     const out = html({ startRef: U2 });
     expect(out).toMatch(/aria-label="ลายเส้นดินสอ"[^>]*aria-checked="true"|aria-checked="true"[^>]*aria-label="ลายเส้นดินสอ"/);
     expect(out).toMatch(/<button[^>]*role="radio"[^>]*aria-checked="false"[^>]*>ไม่ใช้</);
+  });
+
+  it("is not drawn in ละครตัวเส้น, which paints no pictures", () => {
+    expect(html({ start: undefined })).not.toContain("ภาพอ้างอิงสไตล์จากคลัง");
   });
 
   it("is not drawn when the library has no styles", () => {

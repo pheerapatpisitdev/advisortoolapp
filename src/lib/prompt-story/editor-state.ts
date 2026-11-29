@@ -398,6 +398,11 @@ export function stageGapAt(scenes: PromptScene[]): number | null {
   return i < 0 ? null : i;
 }
 
+/** the scene that stops สร้างคลิป for an empty box, in whichever layout look the clip has (null for หน้าตาเดิม) */
+export function layoutGapAt(scenes: PromptScene[], design?: PromptDesign): number | null {
+  return design === "stage" ? stageGapAt(scenes) : motionGapAt(scenes, design);
+}
+
 /** a headline's layouts, and how many lines each holds (checkMotion) */
 type Lined = Extract<MotionLayout, { kind: "hook" | "full" }>;
 export const LINES_MAX: Record<Lined["kind"], number> = { hook: 3, full: 2 };
