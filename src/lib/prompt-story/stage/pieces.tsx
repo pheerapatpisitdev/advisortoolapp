@@ -1,0 +1,541 @@
+import type { JSX, ReactNode } from "react";
+import { STORY_CLIP_COLORS } from "@/lib/card-theme";
+import type { StageHelp, StageTrouble } from "../types";
+import { clamp, ease, r2 } from "../motion/ease";
+import { fitSize, letters } from "../motion/fit";
+import { scatter, SHEET, type StageBand } from "./sheet";
+
+/**
+ * ละครตัวเส้น's pieces (owner, 2026-11-29, mockup v2's `figure`, `cone`, `rain`, `cloud`, `umbrella`, `bills`, `shop`,
+ * `tick`, `pill`): SVG on the 540 × 600 sheet (sheet.ts), each a pure function of its props, the scene's time `t` among
+ * them; nothing here keeps a clock. White and cream strokes glow; helps are gold; a trouble reads as danger.
+ *
+ * An svg drawing these carries `<StageDefs />` once: the gold words' gradient and the one glow filter the pieces name.
+ */
+
+const C = STORY_CLIP_COLORS;
+const KANIT = "Kanit";
+/** Kanit's letters run about 0.6 of the type size */
+const PER_LETTER = 0.6;
+
+/** the mockup's in-between shades, made from nothing the palette holds */
+export const STAGE_INK = {
+  /** plain words on the dark: the heading, the cloud's word, a tick's words */
+  words: "#f2f4f8",
+  warmGlow: "rgba(255,240,210,0.7)",
+  coldGlow: "rgba(140,180,230,0.7)",
+  goldGlow: "rgba(242,181,58,0.6)",
+  /** the puddle a soaked figure stands in */
+  puddle: "#5d7ea8",
+  /** the cloud lit by its own lightning, and the sky in that light */
+  flash: "#55617a",
+  flashSky: "rgba(200,215,240,0.35)",
+  /** an umbrella's ribs and a gold edge; words written on gold */
+  goldDeep: "#c98a12",
+  onGold: "#3a2600",
+  /** a bill's paper and its printed lines */
+  paper: "#e9e4d6",
+  paperLine: "#9a927f",
+  /** a shop window's light, as an rgb triple */
+  shopLight: "255,214,120",
+  /** under a pill, and a dark window or ribbon */
+  pillBack: "rgba(0,0,0,0.35)",
+  dark: "#0d1118",
+};
+const I = STAGE_INK;
+
+/** what the pieces name in their svg's defs */
+const GOLD_ID = "stGoldGrad";
+const GLOW_ID = "stGlow";
+export const GOLD_FILL = `url(#${GOLD_ID})`;
+export const GLOW = `url(#${GLOW_ID})`;
+
+/** the gold words' fill: stGoldTop at a word's top to stGoldBottom at its foot */
+export const GoldWords = () => (
+  <linearGradient id={GOLD_ID} x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stopColor={C.stGoldTop} />
+    <stop offset="1" stopColor={C.stGoldBottom} />
+  </linearGradient>
+);
+/** the one glow: a blurred copy laid under a crisp stroke. Its region is the sheet and more, in user units, so a flat line glows too */
+export const Glow = () => (
+  <filter id={GLOW_ID} filterUnits="userSpaceOnUse" x="-200" y="-200" width="940" height="1000">
+    <feGaussianBlur stdDeviation="6" />
+  </filter>
+);
+export const StageDefs = () => (
+  <defs>
+    <GoldWords />
+    <Glow />
+  </defs>
+);
+
+/** "#rrggbb" a share `k` of the way from `a` to `b` */
+export function mix(a: string, b: string, k: number): string {
+  const at = (c: string, i: number) => parseInt(c.slice(1 + 2 * i, 3 + 2 * i), 16);
+  const q = clamp(k);
+  return `#${[0, 1, 2].map((i) => Math.round(at(a, i) + (at(b, i) - at(a, i)) * q).toString(16).padStart(2, "0")).join("")}`;
+}
+
+type WordsProps = { text: string; x: number; y: number; size: number; width: number; fill: string; bold?: boolean; anchor?: "middle" | "start"; opacity?: number };
+/**
+ * one line of Kanit, never wrapped: set smaller until it fits across `width` (fit.ts), and a centred line kept inside the
+ * sheet's width
+ */
+export function Words({ text, x, y, size, width, fill, bold = false, anchor = "middle", opacity }: WordsProps) {
+  const fs = fitSize(text, width, size, PER_LETTER);
+  const half = (letters(text) * PER_LETTER * fs) / 2;
+  const at = anchor === "middle" ? clamp(x, half + 4, SHEET.w - half - 4) : x;
+  return (
+    <text x={r2(at)} y={r2(y)} fontSize={fs} fontFamily={KANIT} fontWeight={bold ? 800 : 500} fill={fill} textAnchor={anchor} dominantBaseline="central" opacity={opacity === undefined ? undefined : r2(clamp(opacity))}>
+      {text}
+    </text>
+  );
+}
+
+/** stroked lines that glow: a blurred copy in `glow` under the crisp ones in `stroke` */
+function GlowLines({ d, stroke, width, glow }: { d: string[]; stroke: string; width: number; glow: string }) {
+  return (
+    <>
+      <g filter={GLOW} stroke={glow} strokeWidth={width + 3} fill="none" strokeLinecap="round" strokeLinejoin="round">
+        {d.map((p, i) => <path key={i} d={p} />)}
+      </g>
+      <g stroke={stroke} strokeWidth={width} fill="none" strokeLinecap="round" strokeLinejoin="round">
+        {d.map((p, i) => <path key={i} d={p} />)}
+      </g>
+    </>
+  );
+}
+/** a filled shape that glows: its blurred copy in `glow`, then the shape */
+const GlowFill = ({ d, glow, children }: { d: string; glow: string; children: ReactNode }) => (
+  <>
+    <path d={d} fill={glow} filter={GLOW} />
+    {children}
+  </>
+);
+
+const pt = (x: number, y: number) => `${r2(x)} ${r2(y)}`;
+
+/* ---------------------------------------------------------------- the figure */
+
+export type FigurePose = "stand" | "hurt" | "hold" | "cheer";
+type FigureProps = { x: number; ground: number; s: number; pose: FigurePose; wet: number; glow: "warm" | "cold"; opacity: number };
+
+/**
+ * the stick figure, feet at (x, ground), 162 units tall at s 1. hurt: bent, an arm over the head; hold: one hand out
+ * to a help; cheer: both arms up. `wet` 0→1 turns the cream to the wet blue and pools a puddle at its feet.
+ */
+export function Figure({ x, ground, s, pose, wet, glow, opacity }: FigureProps) {
+  if (opacity <= 0) return null;
+  const w = clamp(wet);
+  const bend = pose === "hurt" ? 14 : 0;
+  const neck = [bend * 0.6, -118];
+  const head = [bend, -142 + bend * 0.4];
+  const sh = pt(neck[0], neck[1] + 6);
+  const arms: Record<FigurePose, string[]> = {
+    hurt: [`M${sh} L${pt(neck[0] + 26, neck[1] - 18)} L${pt(head[0] + 8, head[1] - 22)}`, `M${sh} L${pt(neck[0] - 20, neck[1] + 44)}`],
+    hold: [`M${sh} L-22 -74`, `M${sh} L24 -90`],
+    cheer: [`M-26 -160 L${sh} L26 -160`],
+    stand: [`M-24 -74 L${sh} L24 -74`],
+  };
+  const d = ["M-18 0 L0 -62 L18 0", `M0 -62 L${pt(neck[0], neck[1])}`, ...arms[pose]];
+  const ink = mix(C.stFigure, C.stWet, w);
+  const halo = glow === "warm" ? I.warmGlow : I.coldGlow;
+  return (
+    <g opacity={r2(clamp(opacity))} transform={`translate(${pt(x, ground)}) scale(${r2(s)})`}>
+      {w > 0 && <ellipse cx="0" cy="4" rx={r2(70 * w)} ry="9" fill={I.puddle} opacity={r2(0.6 * w)} />}
+      <GlowLines d={d} stroke={ink} width={7} glow={halo} />
+      <circle cx={r2(head[0])} cy={r2(head[1])} r="20" fill="none" stroke={halo} strokeWidth="10" filter={GLOW} />
+      <circle cx={r2(head[0])} cy={r2(head[1])} r="20" fill="none" stroke={ink} strokeWidth="7" />
+    </g>
+  );
+}
+
+/* ---------------------------------------------------------------- light, rain, pill, tick */
+
+/** a spotlight from the band's top down to its ground, `rgb` a triple from the palette (stRed, stGold, stWhite) */
+export function Cone({ stage, rgb, x, spread, opacity }: { stage: StageBand; rgb: string; x: number; spread: number; opacity: number }) {
+  if (opacity <= 0) return null;
+  const id = `stCone${rgb.replace(/\D+/g, "-")}`;
+  const foot = stage.ground + 18;
+  return (
+    <g opacity={r2(clamp(opacity))}>
+      <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stopColor={`rgb(${rgb})`} stopOpacity="0.75" />
+        <stop offset="0.7" stopColor={`rgb(${rgb})`} stopOpacity="0.22" />
+        <stop offset="1" stopColor={`rgb(${rgb})`} stopOpacity="0" />
+      </linearGradient>
+      <path d={`M${pt(x - 26, stage.y0)} L${pt(x + 26, stage.y0)} L${pt(x + spread, foot)} L${pt(x - spread, foot)} Z`} fill={`url(#${id})`} />
+      <ellipse cx={r2(x)} cy={r2(stage.ground + 4)} rx={r2(spread * 0.85)} ry="9" fill={`rgb(${rgb})`} opacity="0.22" />
+    </g>
+  );
+}
+
+/** the rain's 90 drops: where each falls across the sheet, how far down it starts, how fast it falls (units a second) */
+const DROPS = Array.from({ length: 90 }, (_, i) => ({ x: scatter(i + 1) * SHEET.w, o: scatter(i + 50) * 500, sp: 520 + scatter(i + 90) * 260 }));
+
+/** is (x, y) under cover? a help's shelter, so the rain falls round it */
+export type Shelter = (x: number, y: number) => boolean;
+
+/**
+ * light rain over a band: 90 seeded drops slanting left as they fall, kept inside the band, and rings where they land.
+ * `amount` 1 is the look's air; above 1 the drops are heavier. A shelter (umbrellaShelter) keeps drops off what it covers.
+ */
+export function Rain({ stage, t, amount, shelter }: { stage: StageBand; t: number; amount: number; shelter?: Shelter }) {
+  if (amount <= 0) return null;
+  const h = stage.ground - stage.y0 + 30;
+  const drops: JSX.Element[] = [];
+  DROPS.forEach((d, i) => {
+    const y = stage.y0 - 20 + ((((d.o + t * d.sp) % h) + h) % h);
+    const x = d.x - (y - stage.y0) * 0.12;
+    if (y < stage.y0 || y + 18 > stage.y1 || (shelter && shelter(x, y))) return;
+    drops.push(<line key={i} x1={r2(x)} y1={r2(y)} x2={r2(x - 3)} y2={r2(y + 18)} />);
+  });
+  return (
+    <g opacity={r2(clamp(amount))} stroke={C.stRain} strokeWidth={r2(2 * Math.max(1, amount))} strokeLinecap="round" fill="none">
+      {drops}
+      <g opacity="0.5">
+        {Array.from({ length: 14 }, (_, i) => <ellipse key={i} cx={r2(20 + i * 38 + Math.sin(t * 3 + i) * 4)} cy={r2(stage.ground + 2)} rx="9" ry="2.5" />)}
+      </g>
+    </g>
+  );
+}
+
+/** a who's-who pill: left at `x`, its middle at `y`; red for the one who did not prepare, gold for the one who did */
+export function Pill({ text, x, y, red, opacity }: { text: string; x: number; y: number; red: boolean; opacity: number }) {
+  if (opacity <= 0) return null;
+  const fs = 20;
+  const w = Math.ceil(letters(text) * PER_LETTER * fs) + 30;
+  return (
+    <g opacity={r2(clamp(opacity))}>
+      <rect x={r2(x)} y={r2(y - 17)} width={w} height="34" rx="17" fill={I.pillBack} stroke={red ? C.stRedPill : C.stGoldPill} strokeWidth="2" />
+      <Words text={text} x={x + w / 2} y={y + 1} size={fs} width={w - 20} fill={red ? C.stRedWords : C.stGoldWords} />
+    </g>
+  );
+}
+
+/** a green tick drawn in at (x, y) with its words to the right; `p` 0→1 */
+export function Tick({ text, x, y, p }: { text: string; x: number; y: number; p: number }) {
+  if (p <= 0) return null;
+  return (
+    <g>
+      <path d={`M${pt(x, y)} L${pt(x + 9, y + 10)} L${pt(x + 26, y - 12)}`} fill="none" stroke={C.stTick} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" pathLength="1" strokeDasharray="1" strokeDashoffset={r2(1 - ease(p * 1.4))} />
+      <Words text={text} x={x + 40} y={y} size={28} width={380} fill={I.words} anchor="start" opacity={p} />
+    </g>
+  );
+}
+
+/* ---------------------------------------------------------------- troubles */
+
+type TroubleProps = { kind: StageTrouble; stage: StageBand; x: number; p: number; strike: number; word: string; t: number };
+/** a trouble's drawing: k = ease(p) its arrival; hit = the strike so far (it stays once struck), flash its bump at the strike's middle */
+type TroubleDraw = (o: TroubleProps & { k: number; hit: number; flash: number }) => JSX.Element;
+
+/** the storm cloud's puffs [dx, dy, r] on its flat foot */
+const PUFFS = [[-58, 14, 26], [-26, -4, 34], [14, -12, 38], [52, 4, 30], [74, 18, 22]];
+
+const TROUBLES: Record<StageTrouble, TroubleDraw> = {
+  /** the mockup's cloud drifting in to the figure's right with its word; a white flash and a bolt at the strike */
+  storm: ({ stage, x, p, k, flash, word }) => {
+    const cx = x - 160 + 270 * k;
+    const cy = stage.y0 + 44;
+    const shapes = (fill: string, edge?: string) => (
+      <g fill={fill} stroke={edge} strokeWidth={edge ? 4 : undefined}>
+        {PUFFS.map(([dx, dy, r], i) => <circle key={i} cx={r2(cx + dx)} cy={r2(cy + dy)} r={r} />)}
+        <rect x={r2(cx - 84)} y={r2(cy + 14)} width="180" height="26" />
+      </g>
+    );
+    return (
+      <g opacity={r2(clamp(p * 2.5))}>
+        {flash > 0.05 && <rect data-flash="1" x="0" y={stage.y0} width={SHEET.w} height={stage.y1 - stage.y0} fill={I.flashSky} opacity={r2(flash)} />}
+        {flash > 0.05 && <GlowLines d={[`M${pt(cx - 10, cy + 40)} L${pt(cx - 30, cy + 78)} L${pt(cx - 12, cy + 78)} L${pt(cx - 34, cy + 124)}`]} stroke={I.words} width={4} glow={I.coldGlow} />}
+        {shapes(C.stCloudEdge, C.stCloudEdge)}
+        {shapes(mix(C.stCloud, I.flash, flash))}
+        <Words text={word} x={cx + 6} y={cy + 18} size={24} width={150} fill={I.words} />
+      </g>
+    );
+  },
+  /** a hospital bed seen from its foot, the word on its headboard and a heart-line drawn in above it, red at the strike */
+  hospital: ({ stage, x, p, k, hit, word }) => {
+    const g = stage.ground;
+    const bx = x + 44;
+    const beat = `M${pt(bx + 12, g - 102)} L${pt(bx + 50, g - 102)} L${pt(bx + 60, g - 118)} L${pt(bx + 72, g - 86)} L${pt(bx + 82, g - 108)} L${pt(bx + 90, g - 102)} L${pt(bx + 148, g - 102)}`;
+    return (
+      <g opacity={r2(clamp(p * 2.5))} transform={`translate(0 ${r2((1 - k) * 24)})`}>
+        <GlowLines
+          d={[`M${pt(bx, g - 52)} L${pt(bx, g - 126)} Q${pt(bx, g - 132)} ${pt(bx + 8, g - 132)} L${pt(bx + 152, g - 132)} Q${pt(bx + 160, g - 132)} ${pt(bx + 160, g - 126)} L${pt(bx + 160, g - 52)}`,
+            `M${pt(bx - 6, g - 52)} L${pt(bx + 166, g - 52)} L${pt(bx + 166, g - 30)} L${pt(bx - 6, g - 30)} Z`, `M${pt(bx + 6, g - 30)} L${pt(bx + 6, g - 8)}`, `M${pt(bx + 154, g - 30)} L${pt(bx + 154, g - 8)}`]}
+          stroke={C.stFigure} width={4} glow={I.warmGlow}
+        />
+        <circle cx={r2(bx + 6)} cy={r2(g - 4)} r="4" fill={C.stFigure} />
+        <circle cx={r2(bx + 154)} cy={r2(g - 4)} r="4" fill={C.stFigure} />
+        <rect x={r2(bx + 20)} y={r2(g - 62)} width="46" height="12" rx="6" fill={C.stFigure} opacity="0.85" />
+        <path d={beat} fill="none" stroke={mix(C.stTick, C.stRedPill, hit)} strokeWidth="3" strokeLinejoin="round" pathLength="1" strokeDasharray="1" strokeDashoffset={r2(1 - k)} />
+        <Words text={word} x={bx + 80} y={g - 72} size={22} width={140} fill={hit > 0.5 ? C.stRedWords : I.words} />
+      </g>
+    );
+  },
+  /** three flames rising at the figure's side, flickering; taller at the strike */
+  fire: ({ stage, x, p, k, hit, word, t }) => {
+    const g = stage.ground;
+    const flame = (cx: number, w: number, h: number) => `M${pt(cx, g)} C${pt(cx - w, g)} ${pt(cx - w * 0.9, g - h * 0.45)} ${pt(cx - w * 0.2, g - h * 0.7)} Q${pt(cx - w * 0.1, g - h * 0.85)} ${pt(cx + w * 0.15, g - h)} Q${pt(cx + w * 0.5, g - h * 0.6)} ${pt(cx + w * 0.8, g - h * 0.45)} C${pt(cx + w, g - h * 0.2)} ${pt(cx + w * 0.7, g)} ${pt(cx, g)} Z`;
+    const tall = [70, 104, 62];
+    const fx = [x + 60, x + 96, x + 132];
+    return (
+      <g opacity={r2(clamp(p * 3))}>
+        {fx.map((cx, i) => {
+          const h = tall[i] * k * (1 + 0.3 * hit) * (1 + 0.08 * Math.sin(t * 11 + i * 2.1));
+          return (
+            <g key={i}>
+              <GlowFill d={flame(cx, 22, h)} glow={`rgba(${C.stRed},0.8)`}>
+                <path d={flame(cx, 22, h)} fill={C.stRedPill} />
+              </GlowFill>
+              <path d={flame(cx, 13, h * 0.68)} fill={C.stGoldBottom} />
+              <path d={flame(cx, 6, h * 0.36)} fill={C.stGoldTop} />
+            </g>
+          );
+        })}
+        <Words text={word} x={x + 96} y={g - 156} size={24} width={170} fill={C.stRedWords} bold opacity={clamp((p - 0.4) * 2.5)} />
+      </g>
+    );
+  },
+  /** the mockup's bills fluttering down round the figure, and the big one at its hand with the word */
+  bills: ({ stage, x, p, k, hit, word, t }) => {
+    const g = stage.ground;
+    const span = g - stage.y0 - 10;
+    const fall = t * 150 * (1 + hit);
+    const papers = Array.from({ length: 9 }, (_, i) => {
+      const y = stage.y0 + ((i * span * 0.19 + fall) % span);
+      const px = x - 100 + scatter(i + 7) * 160 + Math.sin(t * 2 + i) * 14;
+      const rot = Math.sin(t * 3 + i) * 34;
+      return (
+        <g key={i} transform={`translate(${pt(px, y)}) rotate(${r2(rot)})`}>
+          <rect x="-18" y="-11" width="36" height="22" fill={I.paper} />
+          <path d="M-12 -4 L10 -4 M-12 1 L10 1 M-12 6 L10 6" stroke={I.paperLine} strokeWidth="1.5" />
+        </g>
+      );
+    });
+    const sway = -6 + Math.sin(t * 2) * 3 * (1 + hit);
+    /** the big bill's middle (Words keeps a line inside the sheet, so the bill turns about a sheet point, not a shifted origin) */
+    const bx = x + 112;
+    const by = g - 128 + (1 - k) * 30;
+    return (
+      <g opacity={r2(clamp(p * 2.5))}>
+        {papers}
+        <g transform={`rotate(${r2(sway)} ${pt(bx, by)})`}>
+          <rect x={r2(bx - 78)} y={r2(by - 26)} width="156" height="52" rx="3" fill={I.paper} />
+          <rect x={r2(bx - 78)} y={r2(by - 26)} width="156" height="7" fill={C.stRedPill} />
+          <Words text={word} x={bx} y={by + 6} size={22} width={140} fill={C.stRedPill} bold />
+        </g>
+      </g>
+    );
+  },
+  /** the mockup's shop with a red ปิด sign swinging on its door; its window goes dark at the strike */
+  closed: ({ stage, x, p, k, hit, word, t }) => {
+    const g = stage.ground;
+    const sx = x + 50;
+    const y = g - 150;
+    const swing = Math.sin(t * 2.2) * 7 * (1 - 0.6 * hit);
+    return (
+      <g opacity={r2(clamp(p * 2.5))} transform={`translate(0 ${r2((1 - k) * 20)})`}>
+        <GlowLines d={[`M${pt(sx, y + 30)} L${pt(sx + 170, y + 30)} L${pt(sx + 170, g)} L${pt(sx, g)} Z`]} stroke={C.stFigure} width={4} glow={I.coldGlow} />
+        {[0, 1, 2, 3, 4].map((i) => <rect key={i} x={r2(sx - 8 + i * 37.2)} y={r2(y + 12)} width="37.2" height="18" fill={i % 2 ? C.stFigure : C.stLine} />)}
+        <rect x={r2(sx + 22)} y={r2(y + 56)} width="126" height="54" fill={`rgba(${I.shopLight},${r2(0.18 * (1 - hit))})`} stroke={C.stLine} strokeWidth="2" />
+        <g transform={`rotate(${r2(swing)} ${pt(sx + 85, y + 40)})`}>
+          <path d={`M${pt(sx + 85, y + 40)} L${pt(sx + 62, y + 66)} M${pt(sx + 85, y + 40)} L${pt(sx + 108, y + 66)}`} stroke={C.stFigure} strokeWidth="2" />
+          <rect x={r2(sx + 50)} y={r2(y + 66)} width="70" height="34" rx="4" fill={C.stRedPill} />
+          <Words text="ปิด" x={sx + 85} y={y + 83} size={22} width={60} fill={I.words} bold />
+        </g>
+        <Words text={word} x={sx + 85} y={y - 6} size={26} width={170} fill={C.stRedWords} bold />
+      </g>
+    );
+  },
+  /** a cane at the hand, and a clock whose hands race at the strike */
+  cane: ({ stage, x, p, k, hit, word, t }) => {
+    const g = stage.ground;
+    const cx = x + 112;
+    const cy = g - 160;
+    const turn = t * 90 * (1 + 5 * hit);
+    const face = mix(C.stFigure, C.stRedPill, hit);
+    return (
+      <g opacity={r2(clamp(p * 2.5))}>
+        <g transform={`translate(0 ${r2(-(1 - k) * 30)})`}>
+          <GlowLines d={[`M${pt(x - 18, g - 76)} C${pt(x - 18, g - 94)} ${pt(x + 2, g - 94)} ${pt(x + 2, g - 80)}`, `M${pt(x - 18, g - 76)} L${pt(x - 32, g)}`]} stroke={C.stFigure} width={5} glow={I.warmGlow} />
+        </g>
+        <GlowLines d={[`M${pt(cx + 30, cy)} A30 30 0 1 1 ${pt(cx - 30, cy)} A30 30 0 1 1 ${pt(cx + 30, cy)}`]} stroke={face} width={4} glow={I.coldGlow} />
+        {Array.from({ length: 12 }, (_, i) => {
+          const a = (i * Math.PI) / 6;
+          return <line key={i} x1={r2(cx + Math.sin(a) * 24)} y1={r2(cy - Math.cos(a) * 24)} x2={r2(cx + Math.sin(a) * 27)} y2={r2(cy - Math.cos(a) * 27)} stroke={face} strokeWidth="2" />;
+        })}
+        <path d={`M${pt(cx, cy)} L${pt(cx, cy - 20)}`} stroke={face} strokeWidth="3" strokeLinecap="round" transform={`rotate(${r2(turn % 360)} ${pt(cx, cy)})`} />
+        <path d={`M${pt(cx, cy)} L${pt(cx, cy - 13)}`} stroke={face} strokeWidth="4" strokeLinecap="round" transform={`rotate(${r2((turn / 12) % 360)} ${pt(cx, cy)})`} />
+        <Words text={word} x={cx} y={cy + 52} size={24} width={170} fill={C.stRedWords} bold opacity={clamp((p - 0.3) * 2)} />
+      </g>
+    );
+  },
+};
+
+/** a trouble by the figure standing at x (its prop at the figure's right; the cane at its hand); nothing before it comes */
+export function Trouble(props: TroubleProps) {
+  if (props.p <= 0) return null;
+  const hit = clamp(props.strike);
+  return TROUBLES[props.kind]({ ...props, k: ease(props.p), hit, flash: Math.sin(Math.PI * hit) });
+}
+
+/* ---------------------------------------------------------------- helps */
+
+type HelpProps = { kind: StageHelp; stage: StageBand; x: number; p: number; word: string; t: number };
+type HelpDraw = (o: HelpProps & { k: number }) => JSX.Element;
+
+/** the mockup's umbrella over a figure at x: open 0→1 spreads its canopy */
+function umbrellaGeo(stage: StageBand, x: number, open: number) {
+  const g = stage.ground;
+  const top = g - 228;
+  return { g, cx: x + 24, top, half: 96 * (0.18 + 0.82 * open), rim: top + 70 * (0.75 + 0.25 * open) };
+}
+/** what an umbrella at x, `open` 0→1, keeps dry: Rain's shelter */
+export function umbrellaShelter(stage: StageBand, x: number, open: number): Shelter {
+  if (open <= 0) return () => false;
+  const { g, cx, top, half } = umbrellaGeo(stage, x, open);
+  return (px, py) => Math.abs(px - cx) < half + 4 && py > top - 10 && py < g + 10;
+}
+
+/** a help's word where it has no surface of its own: gold, to the figure's upper right */
+const HelpWord = ({ word, x, y, opacity }: { word: string; x: number; y: number; opacity: number }) => (
+  <Words text={word} x={x} y={y} size={26} width={170} fill={GOLD_FILL} bold opacity={opacity} />
+);
+
+const HELPS: Record<StageHelp, HelpDraw> = {
+  /** the mockup's canopy opening over the figure, its word written on it once open */
+  umbrella: ({ stage, x, p, word }) => {
+    const { g, cx, top, half, rim } = umbrellaGeo(stage, x, clamp(p));
+    let canopy = `M${pt(cx - half, rim)} Q${pt(cx - half, top)} ${pt(cx, top)} Q${pt(cx + half, top)} ${pt(cx + half, rim)}`;
+    for (let i = 3; i >= 0; i--) {
+      const xa = cx - half + ((i + 1) * half) / 2;
+      const xb = cx - half + (i * half) / 2;
+      canopy += ` Q${pt((xa + xb) / 2, rim - 12)} ${pt(xb, rim)}`;
+    }
+    canopy += " Z";
+    return (
+      <g opacity={r2(clamp(p * 4))}>
+        <GlowFill d={canopy} glow={I.goldGlow}>
+          <path d={canopy} fill={`rgb(${C.stGold})`} />
+        </GlowFill>
+        <g stroke={I.goldDeep} strokeWidth="2" fill="none">
+          {[-0.5, 0, 0.5].map((q) => <path key={q} d={`M${pt(cx, top)} Q${pt(cx + q * half * 0.6, top + 30)} ${pt(cx + q * half, rim)}`} />)}
+        </g>
+        <path d={`M${pt(cx, top - 8)} L${pt(cx, g - 82)} Q${pt(cx, g - 70)} ${pt(cx - 10, g - 72)}`} fill="none" stroke={`rgb(${C.stGold})`} strokeWidth="4" strokeLinecap="round" />
+        {p > 0.7 && <Words text={word} x={cx} y={rim - 22} size={20} width={half * 1.5} fill={I.onGold} bold />}
+      </g>
+    );
+  },
+  /** a gold shield rising in front of the figure, the word on a ribbon across it */
+  shield: ({ stage, x, p, k, word }) => {
+    const g = stage.ground;
+    const cx = x + 64;
+    const top = g - 172;
+    const d = `M${pt(cx - 55, top)} L${pt(cx + 55, top)} L${pt(cx + 55, top + 50)} Q${pt(cx + 55, top + 104)} ${pt(cx, top + 130)} Q${pt(cx - 55, top + 104)} ${pt(cx - 55, top + 50)} Z`;
+    return (
+      <g opacity={r2(clamp(p * 3))} transform={`translate(0 ${r2((1 - k) * 70)})`}>
+        <GlowFill d={d} glow={I.goldGlow}>
+          <path d={d} fill={GOLD_FILL} stroke={I.goldDeep} strokeWidth="3" />
+        </GlowFill>
+        <path d={`M${pt(cx - 40, top + 14)} L${pt(cx + 40, top + 14)} L${pt(cx + 40, top + 50)} Q${pt(cx + 40, top + 92)} ${pt(cx, top + 112)} Q${pt(cx - 40, top + 92)} ${pt(cx - 40, top + 50)} Z`} fill="none" stroke={I.goldDeep} strokeWidth="2" />
+        <rect x={r2(cx - 80)} y={r2(top + 46)} width="160" height="36" rx="5" fill={I.dark} opacity="0.9" stroke={C.stGoldPill} strokeWidth="2" />
+        <Words text={word} x={cx} y={top + 64} size={22} width={148} fill={C.stGoldWords} bold />
+      </g>
+    );
+  },
+  /** a life ring thrown on an arc from the right, landing round the figure's waist, its rope trailing off the stage */
+  ring: ({ stage, x, p, k, word, t }) => {
+    const g = stage.ground;
+    const sx = x + 230;
+    const sy = Math.max(stage.y0 + 30, g - 230);
+    const ey = g - 64;
+    const lift = Math.max(0, Math.min(120, (sy + ey) / 2 - stage.y0 - 30));
+    const px = sx + (x - sx) * k;
+    const py = sy + (ey - sy) * k - lift * Math.sin(Math.PI * k);
+    const tilt = (1 - k) * 300 + (k >= 1 ? Math.sin(t * 2) * 3 : 0);
+    const ring = (
+      <ellipse cx={r2(px)} cy={r2(py)} rx="36" ry={r2(12 + 14 * (1 - k))} transform={`rotate(${r2(tilt % 360)} ${pt(px, py)})`} fill="none" />
+    );
+    return (
+      <g opacity={r2(clamp(p * 4))}>
+        <path d={`M${pt(px + 34, py)} Q${pt((px + SHEET.w) / 2, py + 30)} ${pt(SHEET.w + 10, sy - 20)}`} fill="none" stroke={C.stFigure} strokeWidth="2" strokeDasharray="6 5" opacity="0.7" />
+        <g filter={GLOW} stroke={I.goldGlow} strokeWidth="16">{ring}</g>
+        <g stroke={`rgb(${C.stGold})`} strokeWidth="11">{ring}</g>
+        <g stroke={C.stFigure} strokeWidth="11" pathLength="8" strokeDasharray="1 1">{ring}</g>
+        <HelpWord word={word} x={x + 150} y={g - 168} opacity={clamp((p - 0.6) * 3)} />
+      </g>
+    );
+  },
+  /** a safety net strung between two posts under the figure's feet, sagging; drawn out from its middle */
+  net: ({ stage, x, p, k, word }) => {
+    const g = stage.ground;
+    const half = 120;
+    const lo = 0.5 - 0.5 * k;
+    const hi = 0.5 + 0.5 * k;
+    const n = 12;
+    const ux = (u: number) => x - half + 2 * half * u;
+    const top = (u: number) => g - 26 + 32 * (1 - (2 * u - 1) ** 2);
+    const us = Array.from({ length: n + 1 }, (_, i) => lo + ((hi - lo) * i) / n);
+    const mesh = us.slice(0, -1).flatMap((u, i) => {
+      const v = us[i + 1];
+      return [`M${pt(ux(u), top(u))} L${pt(ux(v), top(v) + 16)}`, `M${pt(ux(u), top(u) + 16)} L${pt(ux(v), top(v))}`];
+    });
+    const rope = (dy: number) => `M${us.map((u) => pt(ux(u), top(u) + dy)).join(" L")}`;
+    const post = (px: number) => `M${pt(px, g + 14)} L${pt(px, g + 14 - 76 * k)}`;
+    return (
+      <g opacity={r2(clamp(p * 3))}>
+        <GlowLines d={[post(x - half), post(x + half), rope(0), rope(16)]} stroke={`rgb(${C.stGold})`} width={4} glow={I.goldGlow} />
+        <g stroke={C.stGoldWords} strokeWidth="1.5" opacity="0.85">
+          {mesh.map((d, i) => <path key={i} d={d} />)}
+        </g>
+        <HelpWord word={word} x={x + 150} y={g - 168} opacity={clamp((p - 0.5) * 2.5)} />
+      </g>
+    );
+  },
+  /** a gold pillar sliding in from the right under a roof line that tilts down until it is propped level */
+  pillar: ({ stage, x, p, k, word }) => {
+    const g = stage.ground;
+    /** the eave clears the figure's head (162 tall at s 1); the apex stays inside the upper stage */
+    const eave = g - 176;
+    const tilt = 14 * (1 - k);
+    const px = x + 110 + (1 - k) * 170;
+    return (
+      <g opacity={r2(clamp(p * 4))}>
+        <g transform={`rotate(${r2(tilt)} ${pt(x - 120, eave)})`}>
+          <GlowLines d={[`M${pt(x - 132, eave + 8)} L${pt(x, eave - 38)} L${pt(x + 132, eave + 8)}`, `M${pt(x - 120, eave)} L${pt(x + 120, eave)}`]} stroke={C.stFigure} width={5} glow={I.warmGlow} />
+          <Words text={word} x={x} y={eave - 12} size={22} width={130} fill={GOLD_FILL} bold />
+        </g>
+        <GlowLines d={[`M${pt(x - 110, eave)} L${pt(x - 110, g)}`]} stroke={C.stFigure} width={4} glow={I.warmGlow} />
+        <GlowFill d={`M${pt(px - 9, eave)} L${pt(px + 9, eave)} L${pt(px + 9, g)} L${pt(px - 9, g)} Z`} glow={I.goldGlow}>
+          <rect x={r2(px - 9)} y={r2(eave)} width="18" height={r2(g - eave)} fill={GOLD_FILL} stroke={I.goldDeep} strokeWidth="2" />
+        </GlowFill>
+        <rect x={r2(px - 15)} y={r2(eave)} width="30" height="8" fill={`rgb(${C.stGold})`} />
+        <rect x={r2(px - 15)} y={r2(g - 8)} width="30" height="8" fill={`rgb(${C.stGold})`} />
+      </g>
+    );
+  },
+  /** the mockup's shop, its window lighting up and เปิด in it; the word over its awning */
+  shop: ({ stage, x, p, k, word }) => {
+    const g = stage.ground;
+    const sx = x + 50;
+    const y = g - 150;
+    return (
+      <g opacity={r2(clamp(p * 4))}>
+        <GlowLines d={[`M${pt(sx, y + 30)} L${pt(sx + 170, y + 30)} L${pt(sx + 170, g)} L${pt(sx, g)} Z`]} stroke={C.stFigure} width={4} glow={k > 0.5 ? I.goldGlow : I.warmGlow} />
+        {[0, 1, 2, 3, 4].map((i) => <rect key={i} x={r2(sx - 8 + i * 37.2)} y={r2(y + 12)} width="37.2" height="18" fill={i % 2 ? C.stFigure : `rgb(${C.stGold})`} />)}
+        <rect x={r2(sx + 22)} y={r2(y + 56)} width="126" height="54" fill={`rgba(${I.shopLight},${r2(0.15 + 0.6 * k)})`} />
+        {k > 0.5 && <Words text="เปิด" x={sx + 85} y={y + 83} size={24} width={110} fill={I.onGold} bold />}
+        <Words text={word} x={sx + 85} y={y - 6} size={26} width={170} fill={C.stGoldWords} bold />
+      </g>
+    );
+  },
+};
+
+/** a help by the figure standing at x; nothing before it comes */
+export function Help(props: HelpProps) {
+  if (props.p <= 0) return null;
+  return HELPS[props.kind]({ ...props, k: ease(props.p) });
+}

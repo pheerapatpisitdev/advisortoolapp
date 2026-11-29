@@ -427,6 +427,28 @@ export const STORY_CLIP_COLORS = {
   dollShoe: "#3a3531",
   dollCoin: "#e2b24a",
   dollGone: "#8b8c90",
+  /* ละครตัวเส้น (owner, 2026-11-29, prompt-story design "stage", mockup v2): the near-black stage; the red, gold and white
+     spotlights as rgb triples (a cone fades them down); the gold words' gradient; the stick figure, dry and soaked;
+     the red pill and its words, the gold pill and its words; the storm cloud and its edge; the rain; the divider
+     between two stages; a tick; the agent's name and LINE */
+  stGround: "#05070b",
+  stRed: "214,54,46",
+  stGold: "240,176,40",
+  stWhite: "235,235,240",
+  stGoldTop: "#ffd36b",
+  stGoldBottom: "#e79b16",
+  stFigure: "#f4efe2",
+  stWet: "#96c4f5",
+  stRedPill: "#e0574c",
+  stRedWords: "#ffb4ab",
+  stGoldPill: "#e5aa2e",
+  stGoldWords: "#ffe2a3",
+  stCloud: "#2b3343",
+  stCloudEdge: "#5a6680",
+  stRain: "rgba(210,220,235,0.5)",
+  stLine: "#7d8696",
+  stTick: "#6fd39d",
+  stContact: "#e8d6a8",
 } as const;
 
 /**
