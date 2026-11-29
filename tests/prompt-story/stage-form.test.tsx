@@ -12,6 +12,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: 
 
 const { PromptStoryBoard, StyleChips } = await import("@/app/studio/prompt-story/PromptStoryBoard");
 const { writeArgs, makeArgs } = await import("@/lib/prompt-story/form-design");
+const { totalLine } = await import("@/lib/prompt-story/total");
 const { layoutGapAt } = await import("@/lib/prompt-story/editor-state");
 
 const base = { initial: [], cost: null, prices: {} as never, quota: null, pages: [], eleven: [], styles: [{ id: "a1", name: "ภาพหนึ่ง" }] };
@@ -27,6 +28,10 @@ describe("the form opens on ละครตัวเส้น", () => {
     const r = radios("หน้าตาคลิป");
     expect(r).toEqual([{ on: "true", text: "ละครตัวเส้น ใหม่" }, { on: "false", text: "โมชันกราฟิก (ใหม่)" }, { on: "false", text: "หน้าตาเดิม" }]);
     expect(html).toMatch(/ละครตัวเส้น<span[^>]*>ใหม่<\/span>/);
+  });
+  it("names step 4 เสียงและขนาด in stage so หน้าตาคลิป is not repeated", () => {
+    expect(html).toContain("<h2 class=\"font-semibold\">เสียงและขนาด</h2>");
+    expect(html.match(/<h2 class="font-semibold">หน้าตาคลิป<\/h2>/g)).toHaveLength(1);
   });
   it("titles the step หน้าตาคลิป and draws no picture choices", () => {
     expect(html).toMatch(/หน้าตาคลิป<\/(span|h\d|div)>/);
@@ -61,5 +66,14 @@ describe("the gap that blocks สร้างคลิป", () => {
     expect(layoutGapAt(scenes, "stage")).toBe(1);
     expect(layoutGapAt(scenes, "motion")).toBeNull();
     expect(layoutGapAt(scenes, undefined)).toBeNull();
+  });
+});
+
+describe("the price line in ละครตัวเส้น", () => {
+  const prices = { videoPrompt: 500, drawStandard: 100, drawSharp: 200, drawGemini: 500, elevenExtra: 200 } as never;
+  it("charges the clip alone when no picture is counted", () => {
+    const t = totalLine({ scenes: 5, pictures: 0, painter: "standard", prices, kind: "wallet" });
+    expect(t.baht).toBe("5");
+    expect(t.text).toBe("ค่าคลิป ฿5 + รูป 0 × ฿1 = ฿5 · เสียง ElevenLabs +฿2 (ถ้าเลือก)");
   });
 });

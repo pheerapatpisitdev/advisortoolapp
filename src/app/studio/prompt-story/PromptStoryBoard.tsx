@@ -73,6 +73,7 @@ function readLook(): Look {
  * สไตล์รูป. หน้าตาเดิม: the two groups as they were (owner, 2026-11-14, spec 2026-11-14-ai-picture-styles-design), the
  * looks the system draws, then สไตล์ภาพ AI on the plain band. โมชันกราฟิก (spec 2026-11-26): the clip's words and colours
  * are the look's own, so the fourteen are one group headed สไตล์ภาพ AI, deciding only how the pictures are painted.
+ * ละครตัวเส้น paints no pictures, so it draws no style chips at all.
  */
 export function StyleChips({ design, style, onPick }: { design: FormDesign; style: PictureStyle; onPick: (s: PictureStyle) => void }) {
   const button = (s: (typeof PICTURE_STYLES)[number]) => (
@@ -202,7 +203,8 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
   // a device that fails is a picture scene to the server, and is charged as one
   // the draft keeps the design it was written with, as the clip is made from it
   const draftDesign = designArg(written?.design ?? design);
-  const pictures = draft ? pictureCount(draft.scenes, forDevice, tax, draftDesign) : undefined;
+  // ละครตัวเส้น paints nothing: no picture is charged, with or without a draft
+  const pictures = draft ? pictureCount(draft.scenes, forDevice, tax, draftDesign) : design === "stage" ? 0 : undefined;
   const missing = draft ? missingPicture(draft.scenes, forDevice, tax, draftDesign) : null;
   // a layout with an empty box: the server would refuse it (checkMotion), so สร้างคลิป waits, as for picture words
   const gap = draft ? layoutGapAt(draft.scenes, draftDesign) : null;
@@ -322,7 +324,7 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
           </div>
           {withFigure && <FigurePicker value={figure} onChange={setFigure} onPremium={setPremium} />}
         </Step>
-        <Step n={4} title="หน้าตาคลิป" summary="">
+        <Step n={4} title={design === "stage" ? "เสียงและขนาด" : "หน้าตาคลิป"} summary="">
           <LookStep look={look} pick={pickLook} customer={customer} setCustomer={setCustomer} eleven={eleven} prices={prices} />
         </Step>
 
