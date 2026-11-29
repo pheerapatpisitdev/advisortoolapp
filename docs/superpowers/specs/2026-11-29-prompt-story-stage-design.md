@@ -22,7 +22,7 @@ The mockup's drawing (`DRAW.hook/split/number/rescue/end`, `figure`, `cone`, `ra
 - The writer writes a short drama: every scene gets a stage layout (below), its props and its words.
 - The editor's แบบฉาก lists the six stage kinds only (no อุปกรณ์, no ภาพจากคลัง, no ภาพ AI); each scene's fields follow its
   kind, with trouble and help pickers, and a looping preview of the scene.
-- The clip: a near-black stage, spotlights, light rain as the look's air, Kanit words, the spoken line as a subtitle in the
+- The clip: a near-black stage, spotlights, the look's air (light rain in a scene about rain — a `storm` trouble or an `umbrella` help, and in the hook and end of a clip that has one; elsewhere slow dust motes in the light — owner chose ข, 2026-11-30), Kanit words, the spoken line as a subtitle in the
   bottom part, the agent's name and LINE in a pill under it on every scene, and the agent's card at the end.
 
 ## Layouts (`PromptScene.stage`)
@@ -84,7 +84,7 @@ contact words `#e8d6a8`. Font: Kanit 500 and 800 (already in the Remotion image)
 
 ## Sound
 
-No music. A soft rain bed under the whole clip, and per scene a loop for its trouble: `storm` rain-heavy, `hospital`
+No music. A soft rain bed under the rain scenes only, and per scene a loop for its trouble: `storm` rain-heavy, `hospital`
 monitor beeps, `fire` crackle, `bills` paper flutter, `closed` wind, `cane` clock tick; cues: thunder when a storm
 strikes, a chime when a help arrives. Both duck under the voice like the music does (`musicVolume`'s shape, bed 0.12,
 loop 0.18). The files are synthesized with ffmpeg by a committed script into `remotion/sounds/st-*.mp3` (no licence).
