@@ -226,15 +226,15 @@ function motionRules(count: number): string[] {
   ];
 }
 
-const STAGE_SCENE_SHAPE = `{"voice": "คำพูด 1–2 ประโยค", "screen": "ข้อความบนจอ ไม่เกิน ${SCREEN_MAX} ตัวอักษร", "picture": "", "showFigure": false, "stage": {แบบฉากของฉาก ดูข้างล่าง}}`;
+const STAGE_SCENE_SHAPE = `{"voice": "คำพูด 1–2 ประโยค", "screen": "ข้อความบนจอ ไม่เกิน ${SCREEN_MAX} ตัวอักษร", "picture": "", "showFigure": false, "stage": {แบบฉากของฉาก ดูข้างบน}}`;
 const shapeFor = (design?: PromptDesign) => (design === "motion" ? MOTION_SCENE_SHAPE : design === "stage" ? STAGE_SCENE_SHAPE : SCENE_SHAPE);
 
 /** each stage layout's JSON as the model writes it: the names are StageLayout's, the limits STAGE_LIMITS */
 const STAGE_SHAPES: Record<StageKind, string> = {
   hook: `{"kind":"hook","lines":["บรรทัดเล็กด้านบน ไม่เกิน ${SL.small} ตัวอักษร ใส่ \"\" ได้","คำถามตัวใหญ่ ไม่เกิน ${SL.big} ตัวอักษร"]} บรรทัดใหญ่เป็นคำถามชวนคิด`,
-  split: `{"kind":"split","bad":"ป้ายคนที่ไม่ได้เตรียม ไม่เกิน ${SL.pill} ตัวอักษร","good":"ป้ายคนที่เตรียมไว้ ไม่เกิน ${SL.pill} ตัวอักษร","trouble":"รหัสเรื่องร้าย","troubleWord":"คำของเรื่องร้าย ไม่เกิน ${SL.word} ตัวอักษร","help":"รหัสของมาช่วย","helpWord":"คำของของมาช่วย ไม่เกิน ${SL.word} ตัวอักษร"} สองคนบนเวทีบนกับล่าง เรื่องร้ายมาถึงคนบนที่ไม่ได้เตรียม แล้วของมาช่วยคนล่างที่เตรียมไว้`,
+  split: `{"kind":"split","bad":"ป้ายคนที่ไม่ได้เตรียม ไม่เกิน ${SL.pill} ตัวอักษร","good":"ป้ายคนที่เตรียมไว้ ไม่เกิน ${SL.pill} ตัวอักษร","trouble":"รหัสเรื่องร้าย","troubleWord":"คำของเรื่องร้าย ไม่เกิน ${SL.word} ตัวอักษร","help":"รหัสของมาช่วย","helpWord":"คำบนของมาช่วย ไม่เกิน ${SL.word} ตัวอักษร"} สองคนบนเวที คนบนกับคนล่าง เรื่องร้ายมาถึงคนบนที่ไม่ได้เตรียม แล้วของมาช่วยคนล่างที่เตรียมไว้`,
   number: `{"kind":"number","value":จำนวนเต็มที่เขียนอยู่ในโจทย์หรือตัวเลขแผน,"unit":"หน่วย เช่น บาท ไม่เกิน ${SL.unit} ตัวอักษร","tag":"คำอธิบายตัวเลข ไม่เกิน ${SL.tag} ตัวอักษร","who":"ป้ายคนบนเวที ไม่เกิน ${SL.pill} ตัวอักษร","trouble":"รหัสเรื่องร้ายข้างตัวเขา"}`,
-  rescue: `{"kind":"rescue","who":"ป้ายคนบนเวที ไม่เกิน ${SL.pill} ตัวอักษร","help":"รหัสของมาช่วย","helpWord":"คำของของมาช่วย ไม่เกิน ${SL.word} ตัวอักษร","ticks":["ข้อดีข้อแรก","ข้อดีข้อสอง"]} ticks 2 ข้อพอดี ข้อละไม่เกิน ${SL.tick} ตัวอักษร`,
+  rescue: `{"kind":"rescue","who":"ป้ายคนบนเวที ไม่เกิน ${SL.pill} ตัวอักษร","help":"รหัสของมาช่วย","helpWord":"คำบนของมาช่วย ไม่เกิน ${SL.word} ตัวอักษร","ticks":["ข้อดีข้อแรก","ข้อดีข้อสอง"]} ticks 2 ข้อพอดี ข้อละไม่เกิน ${SL.tick} ตัวอักษร`,
   alone: `{"kind":"alone","who":"ป้ายคนบนเวที ไม่เกิน ${SL.pill} ตัวอักษร","trouble":"รหัสเรื่องร้าย","troubleWord":"คำของเรื่องร้าย ไม่เกิน ${SL.word} ตัวอักษร"} คนเดียวเจอเรื่องร้ายโดยไม่มีอะไรช่วย`,
   end: `{"kind":"end","lines":["คำเล็ก ไม่เกิน ${SL.endSmall} ตัวอักษร","คำใหญ่ ไม่เกิน ${SL.endBig} ตัวอักษร","บรรทัดล่าง ไม่เกิน ${SL.endBottom} ตัวอักษร"]} เช่น ["เพราะ","ร่ม","ต้องกาง ก่อนป่วย"]`,
 };

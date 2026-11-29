@@ -89,15 +89,39 @@ describe("writer: ละครตัวเส้น", () => {
     expect(r.scenes[4].stage?.kind).toBe("end");
   });
 
-  it("a screen too long for a hook line, failing twice, takes the fixed outline with a stage that passes", async () => {
-    const long = { screen: "ค่ารักษาพยาบาลแพงขึ้นทุกปีไม่หยุดเลย" };
-    expect([...long.screen].length).toBeGreaterThan(22);
+  it("plainStage: a screen within the big line stays whole; a 30-letter one with a space splits at the last space that fits", () => {
+    expect(plainStage("ค่าห้องแพง")).toEqual({ kind: "hook", lines: ["", "ค่าห้องแพง"] });
+    const spaced = "ค่ารักษาแพงขึ้นทุกปี ไม่หยุดนะ";
+    expect([...spaced].length).toBe(30);
+    expect(plainStage(spaced)).toEqual({ kind: "hook", lines: ["ค่ารักษาแพงขึ้นทุกปี", "ไม่หยุดนะ"] });
+    expect(ok(plainStage(spaced))).toBe(true);
+    // the last space leaves a small line over 22, so an earlier one is taken
+    const late = "ค่ารักษาพยาบาลแพง ทุกปี ไม่หยุดเลยนะคะ";
+    expect(plainStage(late)).toEqual({ kind: "hook", lines: ["ค่ารักษาพยาบาลแพง", "ทุกปี ไม่หยุดเลยนะคะ"] });
+    expect(ok(plainStage(late))).toBe(true);
+    // no space: left whole, and fails the check
+    expect(ok(plainStage("ค่ารักษาแพงขึ้นทุกปีไม่หยุดเลย"))).toBe(false);
+  });
+
+  it("a 30-letter screen with a space, its layout failing twice, keeps its own words as a split hook", async () => {
+    const own = { voice: "ค่ารักษาขึ้นทุกปีนะคะ", screen: "ค่ารักษาแพงขึ้นทุกปี ไม่หยุดนะ" };
+    const ask = vi.fn().mockResolvedValue(reply([sc(hook), sc({ kind: "nope" }, own), sc(end)]));
+    const r = await writeStory({ brief: BRIEF, scenes: 3, design: "stage", ask });
+    if (!r.ok) throw new Error("not ok");
+    expect(r.notes).toEqual([1]);
+    expect(r.scenes[1]).toEqual({ ...own, picture: "", stage: { kind: "hook", lines: ["ค่ารักษาแพงขึ้นทุกปี", "ไม่หยุดนะ"] } });
+  });
+
+  it("a 30-letter screen with no space, failing twice, takes the fixed outline with a stage that passes", async () => {
+    const long = { screen: "ค่ารักษาแพงขึ้นทุกปีไม่หยุดเลย" };
+    expect([...long.screen].length).toBe(30);
     const ask = vi.fn().mockResolvedValue(reply([sc(hook), sc({ kind: "nope" }, long), sc(end)]));
     const r = await writeStory({ brief: BRIEF, scenes: 3, design: "stage", ask });
     if (!r.ok) throw new Error("not ok");
     expect(r.notes).toEqual([1]);
     expect(r.scenes[1].picture).toBe("");
-    expect(r.scenes[1].stage?.kind).toBe("hook");
+    expect(r.scenes[1].screen).toBe("ช่วยให้ครอบครัวไปต่อได้");
+    expect(r.scenes[1].stage).toEqual({ kind: "hook", lines: ["ช่วยให้ครอบครัว", "ไปต่อได้"] });
     expect(ok(r.scenes[1].stage)).toBe(true);
   });
 

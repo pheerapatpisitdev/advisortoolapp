@@ -121,9 +121,19 @@ export const STAGE_LIMITS = { small: 22, big: 22, pill: 16, word: 12, tag: 22, u
 
 /**
  * a stage scene's layout when the writer's failed twice: its screen words as the hook's big line. A screen longer than
- * the big line (STAGE_LIMITS.big) does not pass checkStage; the writer then takes its fixed outline instead.
+ * the big line is split at the last space that leaves both lines within STAGE_LIMITS (small = the first part, big = the
+ * rest); with no such space the screen stays whole in the big line, fails checkStage, and the writer takes its fixed outline.
  */
-export const plainStage = (screen: string): StageLayout => ({ kind: "hook", lines: ["", screen] });
+export function plainStage(screen: string): StageLayout {
+  const len = (t: string) => [...t].length;
+  if (len(screen) <= STAGE_LIMITS.big) return { kind: "hook", lines: ["", screen] };
+  for (let at = screen.lastIndexOf(" "); at > 0; at = screen.lastIndexOf(" ", at - 1)) {
+    const small = screen.slice(0, at).trim();
+    const big = screen.slice(at + 1).trim();
+    if (small && big && len(small) <= STAGE_LIMITS.small && len(big) <= STAGE_LIMITS.big) return { kind: "hook", lines: [small, big] };
+  }
+  return { kind: "hook", lines: ["", screen] };
+}
 
 /**
  * does this scene carry an AI picture, and so is it charged? A device or a library part never; with no design
