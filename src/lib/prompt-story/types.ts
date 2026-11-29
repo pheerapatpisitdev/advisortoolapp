@@ -120,6 +120,12 @@ export const STAGE_KINDS: { id: StageKind; name: string }[] = [
 export const STAGE_LIMITS = { small: 22, big: 22, pill: 16, word: 12, tag: 22, unit: 10, tick: 24, endSmall: 10, endBig: 8, endBottom: 26 };
 
 /**
+ * a stage scene's layout when the writer's failed twice: its screen words as the hook's big line. A screen longer than
+ * the big line (STAGE_LIMITS.big) does not pass checkStage; the writer then takes its fixed outline instead.
+ */
+export const plainStage = (screen: string): StageLayout => ({ kind: "hook", lines: ["", screen] });
+
+/**
  * does this scene carry an AI picture, and so is it charged? A device or a library part never; with no design
  * (หน้าตาเดิม) every other scene, a figure scene too; in motion only the layouts that show a picture: a card, a
  * full screen, a check with its photo, or a scene the writer gave no layout. A figure scene paints nothing there.
