@@ -4,7 +4,7 @@ import { HEALTH2_LAYOUTS, HEALTH2_LIMITS, META_LAYOUTS, META_LIMITS, SAVE_LAYOUT
 import { deviceInfo } from "@/lib/scene-library/devices";
 import { HEALTH2_FIXED as FIXED } from "@/lib/scene-library/health2-fixed";
 import { isTaxRate, TAX_WORD_FIGURES } from "@/lib/scene-library/tax-th";
-import { MOTION_ICONS, MOTION_LIMITS, SCREEN_MAX, type DeviceScene, type MotionLayout, type MotionSide, type PromptScene } from "./types";
+import { MOTION_ICONS, MOTION_LIMITS, SCREEN_MAX, STAGE_HELPS, STAGE_LIMITS, STAGE_TROUBLES, type DeviceScene, type MotionLayout, type MotionSide, type PromptScene, type StageHelp, type StageLayout, type StageTrouble } from "./types";
 
 /**
  * Other insurers and brands a คลิปตามโจทย์ may not name (spec: no named company comparisons). The
@@ -118,6 +118,10 @@ export function checkScene(scene: PromptScene, allowed: Set<number>, forDevice: 
     const m = checkMotion(scene.motion, allowed, forDevice);
     if (Array.isArray(m)) reasons.push(...m);
   }
+  if (scene.stage !== undefined && scene.stage !== null) {
+    const m = checkStage(scene.stage, allowed, forDevice);
+    if (Array.isArray(m)) reasons.push(...m);
+  }
   return reasons;
 }
 
@@ -221,6 +225,93 @@ export function checkMotion(m: unknown, allowed: Set<number>, forNumber: Set<num
     }
     default:
       return ["motion.kind: ไม่รู้จักรูปแบบภาพนี้"];
+  }
+  return fail.length || !out ? fail : out;
+}
+
+/**
+ * A scene's ละครตัวเส้น layout, as the writer or the agent left it, made fit to draw: only the kind's own fields
+ * are kept, every string trimmed and single-spaced, non-empty (a hook's small line may be ""), within
+ * STAGE_LIMITS, and held to the screen words' rules like checkMotion's. A number's value is a whole number above
+ * nought in `forNumber`. Anything else is a list of reasons, each "stage.<field>: why".
+ */
+export function checkStage(m: unknown, allowed: Set<number>, forNumber: Set<number>): StageLayout | string[] {
+  if (!m || typeof m !== "object" || Array.isArray(m)) return ["stage: ไม่มีแบบฉาก"];
+  const o = m as Record<string, unknown>;
+  const fail: string[] = [];
+  const word = (field: string, x: unknown, max: number, mayBeEmpty = false): string => {
+    if (typeof x !== "string") {
+      fail.push(`stage.${field}: ต้องเป็นข้อความ`);
+      return "";
+    }
+    const t = x.replace(/\s+/g, " ").trim();
+    if (!t && !mayBeEmpty) fail.push(`stage.${field}: ว่างอยู่`);
+    if ([...t].length > max) fail.push(`stage.${field}: ยาวเกิน ${max} ตัวอักษร`);
+    fail.push(...wordReasons(`stage.${field}`, t, allowed));
+    return t;
+  };
+  const list = (field: string, x: unknown, caps: number[], emptyFirst = false): string[] => {
+    if (!Array.isArray(x) || x.length !== caps.length) {
+      fail.push(`stage.${field}: ใส่ได้ ${caps.length} บรรทัด`);
+      return caps.map(() => "");
+    }
+    return caps.map((cap, i) => word(`${field}[${i}]`, x[i], cap, emptyFirst && i === 0));
+  };
+  const pick = <T extends string>(field: string, x: unknown, all: readonly T[]): T => {
+    if (typeof x !== "string" || !(all as readonly string[]).includes(x)) {
+      fail.push(`stage.${field}: ไม่รู้จักตัวนี้`);
+      return all[0];
+    }
+    return x as T;
+  };
+  const L = STAGE_LIMITS;
+  let out: StageLayout | undefined;
+  switch (o.kind) {
+    case "hook": {
+      const [a, b] = list("lines", o.lines, [L.small, L.big], true);
+      out = { kind: "hook", lines: [a, b] };
+      break;
+    }
+    case "split": {
+      out = {
+        kind: "split", bad: word("bad", o.bad, L.pill), good: word("good", o.good, L.pill),
+        trouble: pick<StageTrouble>("trouble", o.trouble, STAGE_TROUBLES), troubleWord: word("troubleWord", o.troubleWord, L.word),
+        help: pick<StageHelp>("help", o.help, STAGE_HELPS), helpWord: word("helpWord", o.helpWord, L.word),
+      };
+      break;
+    }
+    case "number": {
+      const v = o.value;
+      if (typeof v !== "number" || !Number.isInteger(v) || v <= 0) fail.push("stage.value: ต้องเป็นจำนวนเต็มมากกว่าศูนย์");
+      else if (!forNumber.has(v)) fail.push(`stage.value: ตัวเลข ${v} ไม่อยู่ในโจทย์หรือแผน`);
+      out = {
+        kind: "number", value: v as number, unit: word("unit", o.unit, L.unit), tag: word("tag", o.tag, L.tag),
+        who: word("who", o.who, L.pill), trouble: pick<StageTrouble>("trouble", o.trouble, STAGE_TROUBLES),
+      };
+      break;
+    }
+    case "rescue": {
+      const [a, b] = list("ticks", o.ticks, [L.tick, L.tick]);
+      out = {
+        kind: "rescue", who: word("who", o.who, L.pill), help: pick<StageHelp>("help", o.help, STAGE_HELPS),
+        helpWord: word("helpWord", o.helpWord, L.word), ticks: [a, b],
+      };
+      break;
+    }
+    case "alone": {
+      out = {
+        kind: "alone", who: word("who", o.who, L.pill), trouble: pick<StageTrouble>("trouble", o.trouble, STAGE_TROUBLES),
+        troubleWord: word("troubleWord", o.troubleWord, L.word),
+      };
+      break;
+    }
+    case "end": {
+      const [a, b, c] = list("lines", o.lines, [L.endSmall, L.endBig, L.endBottom]);
+      out = { kind: "end", lines: [a, b, c] };
+      break;
+    }
+    default:
+      return ["stage.kind: ไม่รู้จักแบบฉากนี้"];
   }
   return fail.length || !out ? fail : out;
 }

@@ -2,7 +2,7 @@ import { isUploadId } from "@/lib/scene-library/upload-rules";
 import { storyFigure, type StoryFigure } from "@/lib/quote-video/story";
 import { sizeOf } from "@/lib/quote-video/timeline";
 import { DEFAULT_NARRATOR_FACE, FACES } from "@/lib/story/faces";
-import { allowedFor, briefTax, checkDevice, checkMotion, deviceAllowed } from "./check";
+import { allowedFor, briefTax, checkDevice, checkMotion, checkStage, deviceAllowed } from "./check";
 import { motionReasons } from "./motion-words";
 import { BRIEF_MAX, isPromptFormat, MOTION_KINDS, paints, REWRITES_DONE, REWRITES_PER_DRAFT, SCENE_COUNTS, SCREEN_MAX, TITLE_MAX, type PictureStyle, type PromptScene, type PromptStoryInput } from "./types";
 
@@ -48,7 +48,7 @@ export function checkedPromptStory(v: Record<string, unknown>, narrator: "F" | "
     if (typeof f === "string") return f;
     figure = f;
   }
-  const design = v.design === "motion" ? ("motion" as const) : undefined;
+  const design = v.design === "motion" || v.design === "stage" ? v.design : undefined;
   const scenes: PromptScene[] = [];
   let shown = false;
   // a device's figures as the brief and plan write them, never the spoken millions
@@ -61,9 +61,10 @@ export function checkedPromptStory(v: Record<string, unknown>, narrator: "F" | "
     const device = o.device === undefined || o.device === null ? undefined : checkDevice(o.device, allowed, tax);
     // a library part (an upload's id; whether it is still approved is makePromptStory's to ask) on a scene with no device
     const asset = typeof device !== "object" && isUploadId(o.asset) ? o.asset : undefined;
-    const sc: PromptScene = {
-      voice: text(o.voice), screen: text(o.screen), picture: text(o.picture), ...(typeof device === "object" ? { device } : {}), ...(asset ? { asset } : {}),
-    };
+    // ละครตัวเส้น is drawn by the system: no device, no library part, no picture words, whatever a draft still carries
+    const sc: PromptScene = design === "stage"
+      ? { voice: text(o.voice), screen: text(o.screen), picture: "" }
+      : { voice: text(o.voice), screen: text(o.screen), picture: text(o.picture), ...(typeof device === "object" ? { device } : {}), ...(asset ? { asset } : {}) };
     if (!sc.voice || len(sc.voice) > VOICE_MAX) return `ฉากที่ ${i + 1}: ใส่คำพูด ไม่เกิน ${VOICE_MAX} ตัวอักษร`;
     if (!sc.screen || len(sc.screen) > SCREEN_MAX) return `ฉากที่ ${i + 1}: ใส่ข้อความบนจอ ไม่เกิน ${SCREEN_MAX} ตัวอักษร`;
     // the figure card is drawn on one scene at most, and only when a plan was priced
@@ -71,9 +72,15 @@ export function checkedPromptStory(v: Record<string, unknown>, narrator: "F" | "
       sc.showFigure = true;
       shown = true;
     }
+    // a ละครตัวเส้น scene must carry a layout that passes its check
+    if (design === "stage") {
+      const st = checkStage(o.stage, allowedFor(brief, figure), allowed);
+      if (Array.isArray(st)) return `ฉากที่ ${i + 1}: แบบฉากใช้ไม่ได้`;
+      sc.stage = st;
+    }
     // a layout (โมชันกราฟิก only) that fails its check refuses the request, naming each box as the editor does; without
     // the look it is dropped, and so it is under the premium card, which draws the figure in its place
-    if (design && !sc.showFigure && o.motion !== undefined && o.motion !== null) {
+    if (design === "motion" && !sc.showFigure && o.motion !== undefined && o.motion !== null) {
       const m = checkMotion(o.motion, allowedFor(brief, figure), allowed);
       if (Array.isArray(m)) return `ฉากที่ ${i + 1}: ${motionReasons(m, MOTION_KINDS.find((k) => k.id === (o.motion as { kind?: unknown }).kind)?.id)}`;
       sc.motion = m;
