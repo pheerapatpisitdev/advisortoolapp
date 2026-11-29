@@ -220,7 +220,7 @@ export function Tick({ text, x, y, p }: { text: string; x: number; y: number; p:
   return (
     <g>
       <path d={`M${pt(x, y)} L${pt(x + 9, y + 10)} L${pt(x + 26, y - 12)}`} fill="none" stroke={C.stTick} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" pathLength="1" strokeDasharray="1" strokeDashoffset={r2(1 - ease(p * 1.4))} />
-      <Words text={text} x={x + 40} y={y} size={28} width={380} fill={I.words} anchor="start" opacity={p} />
+      <Words text={text} x={x + 40} y={y} size={28} width={Math.min(380, SHEET.w - x - 44)} fill={I.words} anchor="start" opacity={p} />
     </g>
   );
 }
@@ -235,10 +235,13 @@ type TroubleDraw = (o: TroubleProps & { k: number; hit: number; flash: number })
 const PUFFS = [[-58, 14, 26], [-26, -4, 34], [14, -12, 38], [52, 4, 30], [74, 18, 22]];
 
 const TROUBLES: Record<StageTrouble, TroubleDraw> = {
-  /** the mockup's cloud drifting in to the figure's right with its word; a white flash and a bolt at the strike */
+  /**
+   * the mockup's cloud drifting in to the figure's upper right with its word (its highest puff 6 under the band's top,
+   * its foot clear of a hurt figure's raised arm); a white flash and a bolt at the strike
+   */
   storm: ({ stage, x, p, k, flash, word }) => {
-    const cx = x - 160 + 270 * k;
-    const cy = stage.y0 + 44;
+    const cx = x - 160 + 284 * k;
+    const cy = stage.y0 + 56;
     const shapes = (fill: string, edge?: string) => (
       <g fill={fill} stroke={edge} strokeWidth={edge ? 4 : undefined}>
         {PUFFS.map(([dx, dy, r], i) => <circle key={i} cx={r2(cx + dx)} cy={r2(cy + dy)} r={r} />)}
@@ -255,23 +258,31 @@ const TROUBLES: Record<StageTrouble, TroubleDraw> = {
       </g>
     );
   },
-  /** a hospital bed seen from its foot, the word on its headboard and a heart-line drawn in above it, red at the strike */
+  /**
+   * a hospital bed seen from its foot: the headboard with a small heart-line drawn in (red at the strike) and the word,
+   * a pillow, the mattress under a blue blanket, the rail, legs and wheels
+   */
   hospital: ({ stage, x, p, k, hit, word }) => {
     const g = stage.ground;
     const bx = x + 44;
-    const beat = `M${pt(bx + 12, g - 102)} L${pt(bx + 50, g - 102)} L${pt(bx + 60, g - 118)} L${pt(bx + 72, g - 86)} L${pt(bx + 82, g - 108)} L${pt(bx + 90, g - 102)} L${pt(bx + 148, g - 102)}`;
+    const top = g - 142;
+    const line = top + 16;
+    const beat = `M${pt(bx + 14, line)} L${pt(bx + 56, line)} L${pt(bx + 63, line - 8)} L${pt(bx + 72, line + 8)} L${pt(bx + 80, line - 5)} L${pt(bx + 86, line)} L${pt(bx + 146, line)}`;
     return (
       <g opacity={r2(clamp(p * 2.5))} transform={`translate(0 ${r2((1 - k) * 24)})`}>
         <GlowLines
-          d={[`M${pt(bx, g - 52)} L${pt(bx, g - 126)} Q${pt(bx, g - 132)} ${pt(bx + 8, g - 132)} L${pt(bx + 152, g - 132)} Q${pt(bx + 160, g - 132)} ${pt(bx + 160, g - 126)} L${pt(bx + 160, g - 52)}`,
-            `M${pt(bx - 6, g - 52)} L${pt(bx + 166, g - 52)} L${pt(bx + 166, g - 30)} L${pt(bx - 6, g - 30)} Z`, `M${pt(bx + 6, g - 30)} L${pt(bx + 6, g - 8)}`, `M${pt(bx + 154, g - 30)} L${pt(bx + 154, g - 8)}`]}
+          d={[`M${pt(bx, g - 58)} L${pt(bx, top + 8)} Q${pt(bx, top)} ${pt(bx + 8, top)} L${pt(bx + 152, top)} Q${pt(bx + 160, top)} ${pt(bx + 160, top + 8)} L${pt(bx + 160, g - 58)}`,
+            `M${pt(bx + 4, g - 30)} L${pt(bx + 4, g - 8)}`, `M${pt(bx + 156, g - 30)} L${pt(bx + 156, g - 8)}`]}
           stroke={C.stFigure} width={4} glow={I.warmGlow}
         />
-        <circle cx={r2(bx + 6)} cy={r2(g - 4)} r="4" fill={C.stFigure} />
-        <circle cx={r2(bx + 154)} cy={r2(g - 4)} r="4" fill={C.stFigure} />
-        <rect x={r2(bx + 20)} y={r2(g - 62)} width="46" height="12" rx="6" fill={C.stFigure} opacity="0.85" />
-        <path d={beat} fill="none" stroke={mix(C.stTick, C.stRedPill, hit)} strokeWidth="3" strokeLinejoin="round" pathLength="1" strokeDasharray="1" strokeDashoffset={r2(1 - k)} />
-        <Words text={word} x={bx + 80} y={g - 72} size={22} width={140} fill={hit > 0.5 ? C.stRedWords : I.words} />
+        <path d={beat} fill="none" stroke={mix(C.stTick, C.stRedPill, hit)} strokeWidth="2.5" strokeLinejoin="round" pathLength="1" strokeDasharray="1" strokeDashoffset={r2(1 - k)} />
+        <Words text={word} x={bx + 80} y={top + 42} size={22} width={140} fill={hit > 0.5 ? C.stRedWords : I.words} />
+        <rect x={r2(bx + 34)} y={r2(g - 80)} width="92" height="22" rx="11" fill={C.stFigure} />
+        <rect x={r2(bx - 8)} y={r2(g - 60)} width="176" height="26" rx="6" fill={C.stFigure} />
+        <rect x={r2(bx - 8)} y={r2(g - 52)} width="176" height="18" rx="4" fill={C.blanket} />
+        <rect x={r2(bx - 8)} y={r2(g - 34)} width="176" height="5" fill={C.stLine} />
+        <circle cx={r2(bx + 4)} cy={r2(g - 4)} r="4" fill={C.stFigure} />
+        <circle cx={r2(bx + 156)} cy={r2(g - 4)} r="4" fill={C.stFigure} />
       </g>
     );
   },
@@ -317,7 +328,7 @@ const TROUBLES: Record<StageTrouble, TroubleDraw> = {
     });
     const sway = -6 + Math.sin(t * 2) * 3 * (1 + hit);
     /** the big bill's middle (Words keeps a line inside the sheet, so the bill turns about a sheet point, not a shifted origin) */
-    const bx = x + 112;
+    const bx = x + 122;
     const by = g - 128 + (1 - k) * 30;
     return (
       <g opacity={r2(clamp(p * 2.5))}>
@@ -429,10 +440,10 @@ const HELPS: Record<StageHelp, HelpDraw> = {
       </g>
     );
   },
-  /** a gold shield rising in front of the figure, the word on a ribbon across it */
+  /** a gold shield rising at the figure's side (clear of its held-out hand), the word on a ribbon across it */
   shield: ({ stage, x, p, k, word }) => {
     const g = stage.ground;
-    const cx = x + 64;
+    const cx = x + 108;
     const top = g - 172;
     const d = `M${pt(cx - 55, top)} L${pt(cx + 55, top)} L${pt(cx + 55, top + 50)} Q${pt(cx + 55, top + 104)} ${pt(cx, top + 130)} Q${pt(cx - 55, top + 104)} ${pt(cx - 55, top + 50)} Z`;
     return (
@@ -441,12 +452,12 @@ const HELPS: Record<StageHelp, HelpDraw> = {
           <path d={d} fill={GOLD_FILL} stroke={I.goldDeep} strokeWidth="3" />
         </GlowFill>
         <path d={`M${pt(cx - 40, top + 14)} L${pt(cx + 40, top + 14)} L${pt(cx + 40, top + 50)} Q${pt(cx + 40, top + 92)} ${pt(cx, top + 112)} Q${pt(cx - 40, top + 92)} ${pt(cx - 40, top + 50)} Z`} fill="none" stroke={I.goldDeep} strokeWidth="2" />
-        <rect x={r2(cx - 80)} y={r2(top + 46)} width="160" height="36" rx="5" fill={I.dark} opacity="0.9" stroke={C.stGoldPill} strokeWidth="2" />
-        <Words text={word} x={cx} y={top + 64} size={22} width={148} fill={C.stGoldWords} bold />
+        <rect x={r2(cx - 72)} y={r2(top + 46)} width="144" height="36" rx="5" fill={I.dark} opacity="0.9" stroke={C.stGoldPill} strokeWidth="2" />
+        <Words text={word} x={cx} y={top + 64} size={22} width={132} fill={C.stGoldWords} bold />
       </g>
     );
   },
-  /** a life ring thrown on an arc from the right, landing round the figure's waist, its rope trailing off the stage */
+  /** a life ring thrown on an arc from the right, landing round the figure's waist; its dashed throw fades as it lands */
   ring: ({ stage, x, p, k, word, t }) => {
     const g = stage.ground;
     const sx = x + 230;
@@ -456,12 +467,14 @@ const HELPS: Record<StageHelp, HelpDraw> = {
     const px = sx + (x - sx) * k;
     const py = sy + (ey - sy) * k - lift * Math.sin(Math.PI * k);
     const tilt = (1 - k) * 300 + (k >= 1 ? Math.sin(t * 2) * 3 : 0);
+    /** the throw's dashed arc, gone once the ring has landed */
+    const rope = 0.7 * clamp((1 - p) / 0.2);
     const ring = (
       <ellipse cx={r2(px)} cy={r2(py)} rx="36" ry={r2(12 + 14 * (1 - k))} transform={`rotate(${r2(tilt % 360)} ${pt(px, py)})`} fill="none" />
     );
     return (
       <g opacity={r2(clamp(p * 4))}>
-        <path d={`M${pt(px + 34, py)} Q${pt((px + SHEET.w) / 2, py + 30)} ${pt(SHEET.w + 10, sy - 20)}`} fill="none" stroke={C.stFigure} strokeWidth="2" strokeDasharray="6 5" opacity="0.7" />
+        {rope > 0 && <path d={`M${pt(px + 34, py)} Q${pt((px + SHEET.w) / 2, py + 30)} ${pt(SHEET.w + 10, sy - 20)}`} fill="none" stroke={C.stFigure} strokeWidth="2" strokeDasharray="6 5" opacity={r2(rope)} />}
         <g filter={GLOW} stroke={I.goldGlow} strokeWidth="16">{ring}</g>
         <g stroke={`rgb(${C.stGold})`} strokeWidth="11">{ring}</g>
         <g stroke={C.stFigure} strokeWidth="11" pathLength="8" strokeDasharray="1 1">{ring}</g>
@@ -469,25 +482,30 @@ const HELPS: Record<StageHelp, HelpDraw> = {
       </g>
     );
   },
-  /** a safety net strung between two posts under the figure's feet, sagging; drawn out from its middle */
+  /**
+   * a safety net strung between two posts under the stage line the figure stands on, sagging as deep as the band
+   * allows below its ground; drawn out from its middle
+   */
   net: ({ stage, x, p, k, word }) => {
     const g = stage.ground;
-    const half = 120;
+    const half = 140;
+    const deep = clamp(stage.y1 - g - 8, 10, 40);
     const lo = 0.5 - 0.5 * k;
     const hi = 0.5 + 0.5 * k;
-    const n = 12;
+    const n = 14;
     const ux = (u: number) => x - half + 2 * half * u;
-    const top = (u: number) => g - 26 + 32 * (1 - (2 * u - 1) ** 2);
+    const top = g + 5;
+    const bottom = (u: number) => top + 4 + (deep - 4) * (1 - (2 * u - 1) ** 2);
     const us = Array.from({ length: n + 1 }, (_, i) => lo + ((hi - lo) * i) / n);
     const mesh = us.slice(0, -1).flatMap((u, i) => {
       const v = us[i + 1];
-      return [`M${pt(ux(u), top(u))} L${pt(ux(v), top(v) + 16)}`, `M${pt(ux(u), top(u) + 16)} L${pt(ux(v), top(v))}`];
+      return [`M${pt(ux(u), top)} L${pt(ux(v), bottom(v))}`, `M${pt(ux(u), bottom(u))} L${pt(ux(v), top)}`];
     });
-    const rope = (dy: number) => `M${us.map((u) => pt(ux(u), top(u) + dy)).join(" L")}`;
-    const post = (px: number) => `M${pt(px, g + 14)} L${pt(px, g + 14 - 76 * k)}`;
+    const post = (px: number) => `M${pt(px, top + deep)} L${pt(px, top + deep - (deep + 44) * k)}`;
     return (
       <g opacity={r2(clamp(p * 3))}>
-        <GlowLines d={[post(x - half), post(x + half), rope(0), rope(16)]} stroke={`rgb(${C.stGold})`} width={4} glow={I.goldGlow} />
+        <path d={`M${pt(x - half - 12, g + 1)} L${pt(x + half + 12, g + 1)}`} stroke={C.stLine} strokeWidth="3" strokeLinecap="round" />
+        <GlowLines d={[post(x - half), post(x + half), `M${pt(ux(lo), top)} L${pt(ux(hi), top)}`, `M${us.map((u) => pt(ux(u), bottom(u))).join(" L")}`]} stroke={`rgb(${C.stGold})`} width={3} glow={I.goldGlow} />
         <g stroke={C.stGoldWords} strokeWidth="1.5" opacity="0.85">
           {mesh.map((d, i) => <path key={i} d={d} />)}
         </g>
@@ -506,7 +524,7 @@ const HELPS: Record<StageHelp, HelpDraw> = {
       <g opacity={r2(clamp(p * 4))}>
         <g transform={`rotate(${r2(tilt)} ${pt(x - 120, eave)})`}>
           <GlowLines d={[`M${pt(x - 132, eave + 8)} L${pt(x, eave - 38)} L${pt(x + 132, eave + 8)}`, `M${pt(x - 120, eave)} L${pt(x + 120, eave)}`]} stroke={C.stFigure} width={5} glow={I.warmGlow} />
-          <Words text={word} x={x} y={eave - 12} size={22} width={130} fill={GOLD_FILL} bold />
+          <Words text={word} x={x} y={eave - 8} size={20} width={130} fill={GOLD_FILL} bold />
         </g>
         <GlowLines d={[`M${pt(x - 110, eave)} L${pt(x - 110, g)}`]} stroke={C.stFigure} width={4} glow={I.warmGlow} />
         <GlowFill d={`M${pt(px - 9, eave)} L${pt(px + 9, eave)} L${pt(px + 9, g)} L${pt(px - 9, g)} Z`} glow={I.goldGlow}>

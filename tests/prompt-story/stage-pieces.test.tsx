@@ -202,7 +202,7 @@ describe("troubles", () => {
   });
   it("the big bill's word sits on the bill, not pushed by the sheet's edge", () => {
     const html = svg(<Trouble kind="bills" stage={WHOLE} x={150} p={1} strike={1} word="ค่าผ่าตัด" t={1} />);
-    expect(html).toMatch(/<text x="262" [^>]*>ค่าผ่าตัด</);
+    expect(html).toMatch(/<text x="272" [^>]*>ค่าผ่าตัด</);
   });
   it("is a pure function of its props", () => {
     for (const kind of STAGE_TROUBLES) {
@@ -231,17 +231,75 @@ describe("helps", () => {
   it("the lit shop says เปิด", () => {
     expect(svg(<Help kind="shop" stage={WHOLE} x={150} p={1} word="ร้านไปต่อ" t={1} />)).toContain("เปิด");
   });
-  it("the longest word stays inside the sheet's width", () => {
-    const word = "ครอบครัวสบาย"; // 12 characters, the word's limit
-    expect([...word].length).toBe(12);
-    for (const kind of STAGE_HELPS) {
-      const html = svg(<Help kind={kind} stage={WHOLE} x={270} p={1} word={word} t={1} />);
-      for (const m of html.matchAll(/<text[^>]*x="([^"]+)"[^>]*font-size="([^"]+)"[^>]*text-anchor="middle"[^>]*>([^<]*)</g)) {
-        if (m[3] !== word) continue;
-        const half = (letters(word) * 0.6 * Number(m[2])) / 2;
-        expect(Number(m[1]) - half).toBeGreaterThanOrEqual(0);
-        expect(Number(m[1]) + half).toBeLessThanOrEqual(SHEET.w);
-      }
+});
+
+describe("the longest words fit their props", () => {
+  /** real words at the 12-character limit (STAGE_LIMITS.word) */
+  const TROUBLE_WORD = "ขาดรายได้หมด";
+  const HELP_WORD = "ครอบครัวสบาย";
+  /**
+   * where each prop's word must sit, left and right of the figure's x: the surface it is written on (cloud, headboard,
+   * bill, ribbon, canopy, roof, label) or, for words with no surface, the 170 their line is fitted into
+   */
+  const TROUBLE_BOX: Record<(typeof STAGE_TROUBLES)[number], [number, number]> = {
+    storm: [40, 220], hospital: [44, 204], fire: [11, 181], bills: [44, 200], closed: [42, 228], cane: [27, 197],
+  };
+  const HELP_BOX: Record<(typeof STAGE_HELPS)[number], [number, number]> = {
+    umbrella: [-72, 120], shield: [36, 180], ring: [65, 235], net: [65, 235], pillar: [-86, 86], shop: [42, 228],
+  };
+  /** the centred line holding `word`: its middle and its type size */
+  const line = (html: string, word: string) => {
+    const m = [...html.matchAll(/<text x="([^"]+)"[^>]*font-size="([^"]+)"[^>]*text-anchor="middle"[^>]*>([^<]*)</g)].find((t) => t[3] === word);
+    return m ? { x: Number(m[1]), fs: Number(m[2]) } : null;
+  };
+  const inside = (html: string, word: string, from: number, to: number) => {
+    const l = line(html, word);
+    expect(l).not.toBeNull();
+    const half = (letters(word) * 0.6 * l!.fs) / 2;
+    expect(l!.x - half).toBeGreaterThanOrEqual(from);
+    expect(l!.x + half).toBeLessThanOrEqual(to);
+    return true;
+  };
+  it("the test words are at the limit", () => {
+    expect([...TROUBLE_WORD].length).toBe(12);
+    expect([...HELP_WORD].length).toBe(12);
+  });
+  it.each(STAGE_TROUBLES)("trouble %s: on its prop, and inside the sheet", (kind) => {
+    const x = 150;
+    const [a, b] = TROUBLE_BOX[kind];
+    const matched = inside(svg(<Trouble kind={kind} stage={WHOLE} x={x} p={1} strike={1} word={TROUBLE_WORD} t={1} />), TROUBLE_WORD, x + a, x + b);
+    expect(matched).toBe(true);
+    expect(inside(svg(<Trouble kind={kind} stage={UPPER} x={270} p={1} strike={1} word={TROUBLE_WORD} t={1} />), TROUBLE_WORD, 0, SHEET.w)).toBe(true);
+  });
+  it.each(STAGE_HELPS)("help %s: on its prop, and inside the sheet", (kind) => {
+    const x = 150;
+    const [a, b] = HELP_BOX[kind];
+    const matched = inside(svg(<Help kind={kind} stage={WHOLE} x={x} p={1} word={HELP_WORD} t={1} />), HELP_WORD, x + a, x + b);
+    expect(matched).toBe(true);
+    expect(inside(svg(<Help kind={kind} stage={LOWER} x={270} p={1} word={HELP_WORD} t={1} />), HELP_WORD, 0, SHEET.w)).toBe(true);
+  });
+  it("a tick's words stop inside the sheet", () => {
+    const html = svg(<Tick text="ค่ารักษาประกันจ่ายให้ทั้งหมดเลย" x={300} y={420} p={1} />);
+    const fs = Number(/font-size="([^"]+)"/.exec(html)![1]);
+    expect(340 + letters("ค่ารักษาประกันจ่ายให้ทั้งหมดเลย") * 0.6 * fs).toBeLessThanOrEqual(SHEET.w);
+  });
+  it("the ring's throw arc is gone once it has landed", () => {
+    expect(svg(<Help kind="ring" stage={WHOLE} x={150} p={0.5} word={HELP_WORD} t={1} />)).toContain("stroke-dasharray=\"6 5\"");
+    expect(svg(<Help kind="ring" stage={WHOLE} x={150} p={1} word={HELP_WORD} t={1} />)).not.toContain("stroke-dasharray=\"6 5\"");
+  });
+  it("the storm cloud's puffs stay inside its band", () => {
+    for (const stage of [UPPER, LOWER, WHOLE]) {
+      const html = svg(<Trouble kind="storm" stage={stage} x={270} p={1} strike={0} word={TROUBLE_WORD} t={1} />);
+      for (const m of html.matchAll(/<circle cx="[^"]+" cy="([^"]+)" r="([^"]+)"/g)) expect(Number(m[1]) - Number(m[2]) - 2).toBeGreaterThanOrEqual(stage.y0);
+    }
+  });
+  it("the net hangs below the stage line, inside its band", () => {
+    for (const stage of [UPPER, LOWER, WHOLE]) {
+      const html = svg(<Help kind="net" stage={stage} x={270} p={1} word={HELP_WORD} t={1} />);
+      const ys = [...html.matchAll(/<path d="M[^"]*"/g)].flatMap((m) => [...m[0].matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)].map((q) => Number(q[2])));
+      expect(Math.max(...ys)).toBeLessThanOrEqual(stage.y1);
+      const mesh = [...html.matchAll(/<g stroke="#ffe2a3"[^>]*>(.*?)<\/g>/g)][0][1];
+      for (const q of mesh.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)) expect(Number(q[2])).toBeGreaterThan(stage.ground);
     }
   });
 });
