@@ -41,11 +41,20 @@ describe("checkStage", () => {
   });
   it("fails a forbidden word in a tick", () => {
     const r = ok({ ...layouts[3], ticks: ["เบี้ยถูก", "สบายใจ"] });
-    expect(Array.isArray(r) && r.join(" ")).toContain("stage.");
+    expect(Array.isArray(r) && r.join(" ")).toContain("stage.ticks[0]");
   });
   it("lets a hook's small line be empty but not its big line", () => {
     expect(ok({ kind: "hook", lines: ["", "ทำไม?"] })).toEqual({ kind: "hook", lines: ["", "ทำไม?"] });
     expect(ok({ kind: "hook", lines: ["ทำไม?", ""] })).toBeInstanceOf(Array);
+  });
+  it("fails a number value of 0 or a string, and a 17-letter split pill", () => {
+    const z = ok({ ...layouts[2], value: 0 });
+    expect(Array.isArray(z) && z.join(" ")).toContain("stage.value");
+    const t = ok({ ...layouts[2], value: "500000" });
+    expect(Array.isArray(t) && t.join(" ")).toContain("stage.value");
+    const b = ok({ ...layouts[1], bad: "ก".repeat(17) });
+    expect(Array.isArray(b) && b.join(" ")).toContain("stage.bad");
+    expect(ok({ ...layouts[1], bad: "ก".repeat(16) })).not.toBeInstanceOf(Array);
   });
   it("fails wrong shapes", () => {
     expect(ok({ kind: "nope" })).toBeInstanceOf(Array);
