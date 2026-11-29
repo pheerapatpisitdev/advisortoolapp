@@ -3,7 +3,9 @@ import { deviceInfo } from "@/lib/scene-library/devices";
 import { isUploadId } from "@/lib/scene-library/upload-rules";
 import { numbersIn } from "@/lib/quote-video/brief";
 import { BAND_WORDS, HEALTH2_LAYOUTS, HEALTH2_WORDS, META_LAYOUTS, SAVE_LAYOUTS, type GroupBand } from "@/lib/quote-video/story-knowledge";
-import { MOTION_LIMITS, paints, type DeviceScene, type MotionKind, type MotionLayout, type PromptDesign, type PromptScene } from "./types";
+import {
+  MOTION_LIMITS, paints, plainStage, STAGE_LIMITS, type DeviceScene, type MotionKind, type MotionLayout, type PromptDesign, type PromptScene, type StageKind, type StageLayout,
+} from "./types";
 
 /**
  * The script editor's sums and moves (health devices, Task 10), kept apart from the page so they are
@@ -308,6 +310,91 @@ export const needLayoutWords = (n: number): string => `ฉากที่ ${n} $
 export function motionGapAt(scenes: PromptScene[], design?: PromptDesign): number | null {
   if (design !== "motion") return null;
   const i = scenes.findIndex((s) => s.motion && !s.showFigure && motionGaps(s.motion) > 0);
+  return i < 0 ? null : i;
+}
+
+/* ---------- ละครตัวเส้น (design "stage"): a kind per scene, switched in the editor like a motion layout ---------- */
+
+/**
+ * A layout to start scene `scene` in when the agent picks `kind`, for the agent to edit: the hook's big line the screen words
+ * (plainStage's split when they are long), the end's bottom line them with its big word left empty after "เพราะ"; a split and an
+ * alone in the storm, a rescue and a split's help the umbrella, every word empty. A big number takes its figure as
+ * motionDefault does, else it cannot be chosen (NUMBER_NEEDS).
+ */
+export function stageDefault(kind: StageKind, scene: PromptScene, numbers: number[]): StageLayout | string {
+  const L = STAGE_LIMITS;
+  const screen = scene.screen.replace(/\s+/g, " ").trim();
+  switch (kind) {
+    case "hook": {
+      const h = plainStage(screen);
+      return h.kind === "hook" ? { kind: "hook", lines: [cutTo(h.lines[0], L.small), cutTo(h.lines[1], L.big)] } : h;
+    }
+    case "split":
+      return { kind: "split", bad: "", good: "", trouble: "storm", troubleWord: "", help: "umbrella", helpWord: "" };
+    case "number": {
+      const m = motionDefault("number", scene, numbers);
+      if (typeof m === "string" || m.kind !== "number") return NUMBER_NEEDS;
+      return { kind: "number", value: m.value, unit: cutTo(m.unit, L.unit), tag: cutTo(screen, L.tag), who: "", trouble: "bills" };
+    }
+    case "rescue":
+      return { kind: "rescue", who: "", help: "umbrella", helpWord: "", ticks: ["", ""] };
+    case "alone":
+      return { kind: "alone", who: "", trouble: "storm", troubleWord: "" };
+    case "end":
+      return { kind: "end", lines: ["เพราะ", "", cutTo(screen, L.endBottom)] };
+  }
+}
+
+/** the scene drawn in `layout`: a device, a library part, a motion layout and the picture words give way (a stage scene paints nothing) */
+export function toStage(scene: PromptScene, layout: StageLayout): PromptScene {
+  const { device: _d, asset: _a, motion: _m, ...rest } = scene;
+  void _d;
+  void _a;
+  void _m;
+  return { ...rest, picture: "", stage: layout };
+}
+
+/** the layouts a scene was switched away from, by scene (from 0) and kind: switching back brings each as it was left */
+export type ParkedStage = Record<number, Partial<Record<StageKind, StageLayout>>>;
+/** what the editor's kind moves touch of its draft in ละครตัวเส้น */
+export interface StageDraft { scenes: PromptScene[]; parkedStage?: ParkedStage }
+
+/**
+ * แบบฉาก `kind` pressed on scene `i`: the layout it had is parked, the one parked for `kind` comes back, else one is begun
+ * (stageDefault). The same kind again is no move; the reason when it cannot be chosen (ตัวเลขใหญ่ with no figure), the draft
+ * left as it was.
+ */
+export function toStageKindAt<D extends StageDraft>(d: D, i: number, kind: StageKind, numbers: number[]): D | string {
+  const s = d.scenes[i];
+  if (!s || (s.stage?.kind === kind && !s.device && !s.asset && !s.motion && !s.picture)) return d;
+  const shelf: Partial<Record<StageKind, StageLayout>> = { ...d.parkedStage?.[i] };
+  if (s.stage) shelf[s.stage.kind] = s.stage;
+  const layout = shelf[kind] ?? stageDefault(kind, s, numbers);
+  if (typeof layout === "string") return layout;
+  delete shelf[kind];
+  return { ...d, scenes: swap(d.scenes, i, toStage(s, layout)), parkedStage: { ...d.parkedStage, [i]: shelf } };
+}
+
+/** one of the layout's fields typed */
+export function editStageAt<D extends StageDraft>(d: D, i: number, layout: StageLayout): D {
+  const s = d.scenes[i];
+  return s ? { ...d, scenes: swap(d.scenes, i, toStage(s, layout)) } : d;
+}
+
+/** how many of the layout's words are still empty: the server refuses the clip until each is written (checkStage); a hook's small line may stay empty */
+export function stageGaps(m: StageLayout): number {
+  const words = m.kind === "hook" ? [m.lines[1]]
+    : m.kind === "split" ? [m.bad, m.good, m.troubleWord, m.helpWord]
+    : m.kind === "number" ? [m.unit, m.tag, m.who]
+    : m.kind === "rescue" ? [m.who, m.helpWord, ...m.ticks]
+    : m.kind === "alone" ? [m.who, m.troubleWord]
+    : m.lines;
+  return words.filter((w) => !w.trim()).length;
+}
+
+/** the first scene (from 0) whose stage layout still has an empty word, as the server would refuse it (checkStage); null when none. The premium card's scene draws the figure, its layout dropped */
+export function stageGapAt(scenes: PromptScene[]): number | null {
+  const i = scenes.findIndex((s) => s.stage && !s.showFigure && stageGaps(s.stage) > 0);
   return i < 0 ? null : i;
 }
 

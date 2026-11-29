@@ -2,18 +2,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   deviceFields, editMotionAt, keptRewrite, missingPicture, motionAside, needPictureWords, pictureCount, rewritesLeft, sceneKind, scenePart, setDeviceWord,
-  toAsset, toKindAt, toPicture, type ParkedMotion,
+  editStageAt, toAsset, toKindAt, toPicture, toStageKindAt, type ParkedMotion, type ParkedStage, type SceneKind,
 } from "@/lib/prompt-story/editor-state";
 import {
-  MOTION_KINDS, paints, REWRITES_DONE, REWRITES_PER_DRAFT, SCREEN_MAX, TITLE_MAX, type DeviceScene, type MotionKind, type MotionLayout, type PromptDesign,
-  type PromptScene,
+  MOTION_KINDS, paints, REWRITES_DONE, REWRITES_PER_DRAFT, SCREEN_MAX, STAGE_KINDS, TITLE_MAX, type DeviceScene, type MotionKind, type MotionLayout, type PromptDesign,
+  type PromptScene, type StageKind, type StageLayout,
 } from "@/lib/prompt-story/types";
+import { clipRainy, sceneAir } from "@/lib/prompt-story/stage/air";
 import type { TaxSources } from "@/lib/prompt-story/check";
 import type { VideoSize } from "@/lib/quote-video/timeline";
 import { rewritePromptScene } from "./actions";
 import { chip, field, PICTURE_MAX } from "./editor-ui";
 import { MotionFields } from "./MotionFields";
 import { MotionPreview, PREVIEW_W } from "./MotionPreview";
+import { StageFields } from "./StageFields";
+import { StagePreview, PREVIEW_W as STAGE_PREVIEW_W } from "./StagePreview";
 
 /**
  * The script the AI wrote, every box editable (owner's mockup, 2026-10-16, state 2): per scene the
@@ -33,6 +36,10 @@ import { MotionPreview, PREVIEW_W } from "./MotionPreview";
  * อุปกรณ์ and ภาพจากคลัง; the boxes under it follow the layout (MotionFields), and a small preview of the scene plays
  * beside them (MotionPreview, free, no voice), under them on a phone. A layout switched away from is parked and comes
  * back as it was left. Without `design` the editor is exactly what it was.
+ *
+ * ละครตัวเส้น (design "stage"): the choice is the six stage kinds only (no อุปกรณ์, no ภาพจากคลัง, no picture words: the system
+ * draws every scene, free); the boxes under it follow the kind (StageFields) and a StagePreview plays beside them, with the
+ * clip's heading and air. A kind switched away from is parked per scene and comes back as it was left.
  */
 
 const VOICE_MAX = 400;
@@ -67,6 +74,8 @@ export interface Draft {
   parked?: Record<number, DeviceScene>;
   /** โมชันกราฟิก: the layouts a scene was switched away from, by scene and kind: that แบบฉาก brings each back */
   parkedMotion?: ParkedMotion;
+  /** ละครตัวเส้น: the layouts a scene was switched away from, by scene and kind: that แบบฉาก brings each back */
+  parkedStage?: ParkedStage;
 }
 
 /** a library part the agent may pick: an approved upload's id and name */
@@ -85,7 +94,7 @@ export function ScriptEditor({ draft, notes, onChange, forDevice, tax, assets = 
   assets?: LibraryPart[];
   /** the part a library link named (?asset=): first in the row when it is in the list */
   startAsset?: string;
-  /** หน้าตาคลิป: "motion" is โมชันกราฟิก, a layout a scene; none is หน้าตาเดิม */
+  /** หน้าตาคลิป: "motion" is โมชันกราฟิก, "stage" is ละครตัวเส้น, a layout a scene; none is หน้าตาเดิม */
   design?: PromptDesign;
   /** the clip's shape, for the previews */
   size?: VideoSize;
@@ -110,6 +119,13 @@ export function ScriptEditor({ draft, notes, onChange, forDevice, tax, assets = 
   const parts = linked ? [linked, ...assets.filter((p) => p !== linked)] : assets;
   const missing = missingPicture(draft.scenes, forDevice, tax, design);
   const motion = design === "motion";
+  const stage = design === "stage";
+  // ละครตัวเส้น: the clip's heading is its first hook scene's lines; the air each scene is drawn in goes by the whole script
+  const heading = useMemo<[string, string] | undefined>(() => {
+    const h = stage ? draft.scenes.find((x) => x.stage?.kind === "hook")?.stage : undefined;
+    return h?.kind === "hook" ? h.lines : undefined;
+  }, [stage, draft.scenes]);
+  const rainy = stage ? clipRainy(draft.scenes) : false;
   // โมชันกราฟิก: the scenes the painter draws, as the clip charges them; the rest but the parts the system draws
   const painted = motion ? pictureCount(draft.scenes, forDevice, tax, design) : 0;
   // the figures ตัวเลขใหญ่ may show: the very ones checkMotion takes
@@ -168,6 +184,17 @@ export function ScriptEditor({ draft, notes, onChange, forDevice, tax, assets = 
     if (r !== draft) onChange(r);
   }
   const editLayout = (i: number, m: MotionLayout) => onChange(editMotionAt(draft, i, m));
+  /** ละครตัวเส้น: a kind pressed, as pickKind; its figure-less number is refused the same way */
+  function pickStageKind(i: number, kind: StageKind) {
+    const r = toStageKindAt(draft, i, kind, numbers);
+    if (typeof r === "string") {
+      setRefused((m) => ({ ...m, [i]: r }));
+      return;
+    }
+    setRefused((m) => ({ ...m, [i]: "" }));
+    if (r !== draft) onChange(r);
+  }
+  const editStage = (i: number, m: StageLayout) => onChange(editStageAt(draft, i, m));
 
   async function rewrite(i: number) {
     const id = draft.id;
@@ -185,7 +212,9 @@ export function ScriptEditor({ draft, notes, onChange, forDevice, tax, assets = 
         // the layouts parked were for the words the writer has replaced
         const shelf = now.parkedMotion ? { ...now.parkedMotion } : undefined;
         if (shelf) delete shelf[i];
-        onChange({ ...now, scenes: now.scenes.map((x, j) => (j === i ? keptRewrite(x, r.scene) : x)), left: nextLeft, parked, ...(shelf ? { parkedMotion: shelf } : {}) });
+        const stageShelf = now.parkedStage ? { ...now.parkedStage } : undefined;
+        if (stageShelf) delete stageShelf[i];
+        onChange({ ...now, scenes: now.scenes.map((x, j) => (j === i ? keptRewrite(x, r.scene) : x)), left: nextLeft, parked, ...(shelf ? { parkedMotion: shelf } : {}), ...(stageShelf ? { parkedStage: stageShelf } : {}) });
         setAsked((a) => ({ ...a, [i]: false }));
         setRefused((m) => ({ ...m, [i]: "" }));
       } else {
@@ -212,12 +241,14 @@ export function ScriptEditor({ draft, notes, onChange, forDevice, tax, assets = 
         </label>
         <p className="text-xs text-[var(--ct-mute)]">เห็นเฉพาะบท รูปจะวาดตอนกดสร้างคลิป · ตรวจแล้ว: เลขทุกตัวมาจากโจทย์หรือตาราง</p>
         <p className="text-xs text-[var(--ct-mute)] tabular-nums">
-          {motion ? (
+          {stage ? (
+            `ละครตัวเส้น ${draft.scenes.length} ฉาก · ระบบวาดทุกฉาก (ไม่คิดค่ารูป)`
+          ) : motion ? (
             `ภาพ AI ${painted} ฉาก · แบบฉากที่ระบบวาด ${draft.scenes.length - painted - fromLibrary} ฉาก (ไม่คิดค่ารูป)`
           ) : (
             <>ภาพ AI {draft.scenes.length - devices - fromLibrary} ฉาก{devices > 0 && ` · อุปกรณ์ ${devices} ฉาก (ระบบวาด ไม่คิดค่ารูป)`}</>
           )}
-          {fromLibrary > 0 && ` · ภาพจากคลัง ${fromLibrary} ฉาก`}
+          {!stage && fromLibrary > 0 && ` · ภาพจากคลัง ${fromLibrary} ฉาก`}
           {" · "}เขียนฉากนี้ใหม่ได้อีก {left} ครั้ง (ฟรี นับแม้เขียนไม่สำเร็จ)
         </p>
         {notes.length > 0 && (
@@ -227,21 +258,29 @@ export function ScriptEditor({ draft, notes, onChange, forDevice, tax, assets = 
         )}
       </div>
       {draft.scenes.map((s, i) => {
-        const k = kinds[i];
+        // ละครตัวเส้น draws no device and no part: a stale one on the draft is dropped when the clip is made
+        const k: SceneKind = stage ? { kind: "picture" } : kinds[i];
         const isDevice = k.kind === "device";
         const isAsset = k.kind === "asset";
-        const fields = s.device ? deviceFields(s.device) : null;
+        const fields = s.device && !stage ? deviceFields(s.device) : null;
         const chosen = isAsset ? scenePart(s, assets) : undefined;
         // โมชันกราฟิก: the scene's layout, unless a device that passes or a part stands in its place, or the premium card
         // (it draws the figure, and the server drops a layout under it: its chips are shut)
         const card = motion && Boolean(s.showFigure);
         const laid = motion && !isDevice && !isAsset && !card ? s.motion : undefined;
+        const staged = stage && !s.showFigure ? s.stage : undefined;
         return (
-          <div key={i} className={motion ? MOTION_CARD : CARD}>
+          <div key={i} className={motion || stage ? MOTION_CARD : CARD}>
             <b className="text-[var(--ct-accent)]">{i + 1}</b>
             <div className="min-w-0 space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
-                {motion ? (
+                {stage ? (
+                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={`แบบของฉาก ${i + 1}`}>
+                    {STAGE_KINDS.map((x) => (
+                      <button key={x.id} type="button" role="radio" aria-checked={staged?.kind === x.id} disabled={s.showFigure} className={`${chip(staged?.kind === x.id)} disabled:opacity-50`} onClick={() => pickStageKind(i, x.id)}>{x.name}</button>
+                    ))}
+                  </div>
+                ) : motion ? (
                   <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={`แบบของฉาก ${i + 1}`}>
                     {MOTION_KINDS.map((x) => (
                       <button key={x.id} type="button" role="radio" aria-checked={laid?.kind === x.id} disabled={card} className={`${chip(laid?.kind === x.id)} disabled:opacity-50`} onClick={() => pickKind(i, x.id)}>{x.name}</button>
@@ -272,6 +311,8 @@ export function ScriptEditor({ draft, notes, onChange, forDevice, tax, assets = 
               {/* a device draws its own heading, never the screen words nor the premium card */}
               {isDevice ? (
                 <p className="text-xs text-[var(--ct-mute)]">ฉากนี้ใช้หัวข้อของอุปกรณ์แทนคำบนจอ</p>
+              ) : staged ? (
+                <StageFields scene={{ ...s, stage: staged }} n={i + 1} onEdit={(m) => editStage(i, m)} />
               ) : laid ? (
                 <MotionFields scene={{ ...s, motion: laid }} n={i + 1} onEdit={(m) => editLayout(i, m)} onPicture={(picture) => setScene(i, { picture })} />
               ) : motion && isAsset ? null : (
@@ -299,7 +340,7 @@ export function ScriptEditor({ draft, notes, onChange, forDevice, tax, assets = 
                   )}
                 </div>
               )}
-              {k.kind === "broken" && (
+              {k.kind === "broken" && !stage && (
                 <p role="status" className="rounded-lg border border-[var(--ct-warn-line)] bg-[var(--ct-warn-bg)] px-3 py-2 text-xs text-[var(--ct-warn-ink)]">
                   อุปกรณ์นี้ใช้ไม่ได้: {k.reason}, {fallbackWords(s, design)}
                 </p>
@@ -331,18 +372,24 @@ export function ScriptEditor({ draft, notes, onChange, forDevice, tax, assets = 
                 </div>
               )}
               {/* โมชันกราฟิก: a layout asks its own picture words, the premium card none */}
-              {!isDevice && !isAsset && !(motion && (laid || s.showFigure)) && (
+              {!stage && !isDevice && !isAsset && !(motion && (laid || s.showFigure)) && (
                 <input
                   aria-label={`ภาพฉาก ${i + 1}`} className={field} maxLength={PICTURE_MAX} value={s.picture} placeholder="คำบรรยายภาพที่อยากได้"
                   onChange={(e) => setScene(i, { picture: e.target.value })}
                 />
               )}
               {missing === i && <p className="text-xs text-[var(--ct-alert)]">{needPictureWords(i + 1)}</p>}
-              {asked[i] && !s.device && (
+              {asked[i] && !s.device && !stage && (
                 <p role="status" className="text-xs text-[var(--ct-mute)]">อุปกรณ์มาจาก AI เท่านั้น กด “เขียนฉากนี้ใหม่” AI จะเลือกอุปกรณ์ให้ถ้าเข้ากับเรื่องของฉาก</p>
               )}
               {said[i] && <p role="alert" className="text-xs text-[var(--ct-alert)]">{said[i]}</p>}
             </div>
+            {stage && (
+              <div className="col-start-2 space-y-1 sm:col-start-3 sm:row-start-1" style={{ width: STAGE_PREVIEW_W[size] }}>
+                <StagePreview scene={s} size={size} heading={heading} air={sceneAir(s, rainy)} label={`ภาพตัวอย่างฉาก ${i + 1}`} />
+                <span className="block text-xs text-[var(--ct-mute)]">ตัวอย่างฉาก</span>
+              </div>
+            )}
             {motion && (
               <div className="col-start-2 space-y-1 sm:col-start-3 sm:row-start-1" style={{ width: PREVIEW_W[size] }}>
                 <MotionPreview scene={k.kind === "broken" ? withoutDevice(s) : s} size={size} label={`ภาพตัวอย่างฉาก ${i + 1}`} />
