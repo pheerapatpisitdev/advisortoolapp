@@ -14,9 +14,9 @@ import { scatter, SHEET, type StageBand } from "./sheet";
  */
 
 const C = STORY_CLIP_COLORS;
-const KANIT = "Kanit";
+export const KANIT = "Kanit";
 /** Kanit's letters run about 0.6 of the type size */
-const PER_LETTER = 0.6;
+export const KANIT_LETTER = 0.6;
 
 /** the mockup's in-between shades, made from nothing the palette holds */
 export const STAGE_INK = {
@@ -83,8 +83,8 @@ type WordsProps = { text: string; x: number; y: number; size: number; width: num
  * sheet's width
  */
 export function Words({ text, x, y, size, width, fill, bold = false, anchor = "middle", opacity }: WordsProps) {
-  const fs = fitSize(text, width, size, PER_LETTER);
-  const half = (letters(text) * PER_LETTER * fs) / 2;
+  const fs = fitSize(text, width, size, KANIT_LETTER);
+  const half = (letters(text) * KANIT_LETTER * fs) / 2;
   const at = anchor === "middle" ? clamp(x, half + 4, SHEET.w - half - 4) : x;
   return (
     <text x={r2(at)} y={r2(y)} fontSize={fs} fontFamily={KANIT} fontWeight={bold ? 800 : 500} fill={fill} textAnchor={anchor} dominantBaseline="central" opacity={opacity === undefined ? undefined : r2(clamp(opacity))}>
@@ -205,7 +205,7 @@ export function Rain({ stage, t, amount, shelter }: { stage: StageBand; t: numbe
 export function Pill({ text, x, y, red, opacity }: { text: string; x: number; y: number; red: boolean; opacity: number }) {
   if (opacity <= 0) return null;
   const fs = 20;
-  const w = Math.ceil(letters(text) * PER_LETTER * fs) + 30;
+  const w = Math.ceil(letters(text) * KANIT_LETTER * fs) + 30;
   return (
     <g opacity={r2(clamp(opacity))}>
       <rect x={r2(x)} y={r2(y - 17)} width={w} height="34" rx="17" fill={I.pillBack} stroke={red ? C.stRedPill : C.stGoldPill} strokeWidth="2" />
@@ -227,7 +227,8 @@ export function Tick({ text, x, y, p }: { text: string; x: number; y: number; p:
 
 /* ---------------------------------------------------------------- troubles */
 
-type TroubleProps = { kind: StageTrouble; stage: StageBand; x: number; p: number; strike: number; word: string; t: number };
+/** `sky` false: the storm's flash lights no sky of its own (the scene lights the sky across the whole frame) */
+type TroubleProps = { kind: StageTrouble; stage: StageBand; x: number; p: number; strike: number; word: string; t: number; sky?: boolean };
 /** a trouble's drawing: k = ease(p) its arrival; hit = the strike so far (it stays once struck), flash its bump at the strike's middle */
 type TroubleDraw = (o: TroubleProps & { k: number; hit: number; flash: number }) => JSX.Element;
 
@@ -239,7 +240,7 @@ const TROUBLES: Record<StageTrouble, TroubleDraw> = {
    * the mockup's cloud drifting in to the figure's upper right with its word (its highest puff 6 under the band's top,
    * its foot clear of a hurt figure's raised arm); a white flash and a bolt at the strike
    */
-  storm: ({ stage, x, p, k, flash, word }) => {
+  storm: ({ stage, x, p, k, flash, word, sky = true }) => {
     const cx = x - 160 + 284 * k;
     const cy = stage.y0 + 56;
     const shapes = (fill: string, edge?: string) => (
@@ -250,11 +251,11 @@ const TROUBLES: Record<StageTrouble, TroubleDraw> = {
     );
     return (
       <g opacity={r2(clamp(p * 2.5))}>
-        {flash > 0.05 && <rect data-flash="1" x="0" y={stage.y0} width={SHEET.w} height={stage.y1 - stage.y0} fill={I.flashSky} opacity={r2(flash)} />}
+        {sky && flash > 0.05 && <rect data-flash="1" x="0" y={stage.y0} width={SHEET.w} height={stage.y1 - stage.y0} fill={I.flashSky} opacity={r2(flash)} />}
         {flash > 0.05 && <GlowLines d={[`M${pt(cx - 10, cy + 40)} L${pt(cx - 30, cy + 78)} L${pt(cx - 12, cy + 78)} L${pt(cx - 34, cy + 124)}`]} stroke={I.words} width={4} glow={I.coldGlow} />}
         {shapes(C.stCloudEdge, C.stCloudEdge)}
         {shapes(mix(C.stCloud, I.flash, flash))}
-        <Words text={word} x={cx + 6} y={cy + 18} size={24} width={150} fill={I.words} />
+        {word ? <Words text={word} x={cx + 6} y={cy + 18} size={24} width={150} fill={I.words} /> : null}
       </g>
     );
   },
@@ -276,7 +277,7 @@ const TROUBLES: Record<StageTrouble, TroubleDraw> = {
           stroke={C.stFigure} width={4} glow={I.warmGlow}
         />
         <path d={beat} fill="none" stroke={mix(C.stTick, C.stRedPill, hit)} strokeWidth="2.5" strokeLinejoin="round" pathLength="1" strokeDasharray="1" strokeDashoffset={r2(1 - k)} />
-        <Words text={word} x={bx + 80} y={top + 42} size={22} width={140} fill={hit > 0.5 ? C.stRedWords : I.words} />
+        {word ? <Words text={word} x={bx + 80} y={top + 42} size={22} width={140} fill={hit > 0.5 ? C.stRedWords : I.words} /> : null}
         <rect x={r2(bx + 34)} y={r2(g - 80)} width="92" height="22" rx="11" fill={C.stFigure} />
         <rect x={r2(bx - 8)} y={r2(g - 60)} width="176" height="26" rx="6" fill={C.stFigure} />
         <rect x={r2(bx - 8)} y={r2(g - 52)} width="176" height="18" rx="4" fill={C.blanket} />
@@ -306,11 +307,11 @@ const TROUBLES: Record<StageTrouble, TroubleDraw> = {
             </g>
           );
         })}
-        <Words text={word} x={x + 96} y={g - 156} size={24} width={170} fill={C.stRedWords} bold opacity={clamp((p - 0.4) * 2.5)} />
+        {word ? <Words text={word} x={x + 96} y={g - 156} size={24} width={170} fill={C.stRedWords} bold opacity={clamp((p - 0.4) * 2.5)} /> : null}
       </g>
     );
   },
-  /** the mockup's bills fluttering down round the figure, and the big one at its hand with the word */
+  /** the mockup's bills fluttering down round the figure, and the big one at its hand with the word (with no word, the papers alone) */
   bills: ({ stage, x, p, k, hit, word, t }) => {
     const g = stage.ground;
     const span = g - stage.y0 - 10;
@@ -333,11 +334,13 @@ const TROUBLES: Record<StageTrouble, TroubleDraw> = {
     return (
       <g opacity={r2(clamp(p * 2.5))}>
         {papers}
-        <g transform={`rotate(${r2(sway)} ${pt(bx, by)})`}>
-          <rect x={r2(bx - 78)} y={r2(by - 26)} width="156" height="52" rx="3" fill={I.paper} />
-          <rect x={r2(bx - 78)} y={r2(by - 26)} width="156" height="7" fill={C.stRedPill} />
-          <Words text={word} x={bx} y={by + 6} size={22} width={140} fill={C.stRedPill} bold />
-        </g>
+        {word ? (
+          <g transform={`rotate(${r2(sway)} ${pt(bx, by)})`}>
+            <rect x={r2(bx - 78)} y={r2(by - 26)} width="156" height="52" rx="3" fill={I.paper} />
+            <rect x={r2(bx - 78)} y={r2(by - 26)} width="156" height="7" fill={C.stRedPill} />
+            <Words text={word} x={bx} y={by + 6} size={22} width={140} fill={C.stRedPill} bold />
+          </g>
+        ) : null}
       </g>
     );
   },
@@ -357,7 +360,7 @@ const TROUBLES: Record<StageTrouble, TroubleDraw> = {
           <rect x={r2(sx + 50)} y={r2(y + 66)} width="70" height="34" rx="4" fill={C.stRedPill} />
           <Words text="ปิด" x={sx + 85} y={y + 83} size={22} width={60} fill={I.words} bold />
         </g>
-        <Words text={word} x={sx + 85} y={y - 6} size={26} width={170} fill={C.stRedWords} bold />
+        {word ? <Words text={word} x={sx + 85} y={y - 6} size={26} width={170} fill={C.stRedWords} bold /> : null}
       </g>
     );
   },
@@ -380,13 +383,16 @@ const TROUBLES: Record<StageTrouble, TroubleDraw> = {
         })}
         <path d={`M${pt(cx, cy)} L${pt(cx, cy - 20)}`} stroke={face} strokeWidth="3" strokeLinecap="round" transform={`rotate(${r2(turn % 360)} ${pt(cx, cy)})`} />
         <path d={`M${pt(cx, cy)} L${pt(cx, cy - 13)}`} stroke={face} strokeWidth="4" strokeLinecap="round" transform={`rotate(${r2((turn / 12) % 360)} ${pt(cx, cy)})`} />
-        <Words text={word} x={cx} y={cy + 52} size={24} width={170} fill={C.stRedWords} bold opacity={clamp((p - 0.3) * 2)} />
+        {word ? <Words text={word} x={cx} y={cy + 52} size={24} width={170} fill={C.stRedWords} bold opacity={clamp((p - 0.3) * 2)} /> : null}
       </g>
     );
   },
 };
 
-/** a trouble by the figure standing at x (its prop at the figure's right; the cane at its hand); nothing before it comes */
+/**
+ * a trouble by the figure standing at x (its prop at the figure's right; the cane at its hand); nothing before it comes.
+ * With `word` "" it draws no word, and the bills no big bill to write it on.
+ */
 export function Trouble(props: TroubleProps) {
   if (props.p <= 0) return null;
   const hit = clamp(props.strike);
@@ -415,6 +421,9 @@ export function umbrellaShelter(stage: StageBand, x: number, open: number): Shel
 const HelpWord = ({ word, x, y, opacity }: { word: string; x: number; y: number; opacity: number }) => (
   <Words text={word} x={x} y={y} size={26} width={170} fill={GOLD_FILL} bold opacity={opacity} />
 );
+
+/** the pillar's beam over the eave: its half width, and how far it reaches above and below the eave (clear of a figure's head) */
+export const BEAM = { half: 120, up: 24, down: 5 };
 
 const HELPS: Record<StageHelp, HelpDraw> = {
   /** the mockup's canopy opening over the figure, its word written on it once open */
@@ -513,7 +522,10 @@ const HELPS: Record<StageHelp, HelpDraw> = {
       </g>
     );
   },
-  /** a gold pillar sliding in from the right under a roof line that tilts down until it is propped level */
+  /**
+   * a gold pillar sliding in from the right under a roof line that tilts down until it is propped level; the word on a
+   * gold beam laid over the eave, in front of the roof's lines, so none of them crosses it
+   */
   pillar: ({ stage, x, p, k, word }) => {
     const g = stage.ground;
     /** the eave clears the figure's head (162 tall at s 1); the apex stays inside the upper stage */
@@ -524,7 +536,8 @@ const HELPS: Record<StageHelp, HelpDraw> = {
       <g opacity={r2(clamp(p * 4))}>
         <g transform={`rotate(${r2(tilt)} ${pt(x - 120, eave)})`}>
           <GlowLines d={[`M${pt(x - 132, eave + 8)} L${pt(x, eave - 38)} L${pt(x + 132, eave + 8)}`, `M${pt(x - 120, eave)} L${pt(x + 120, eave)}`]} stroke={C.stFigure} width={5} glow={I.warmGlow} />
-          <Words text={word} x={x} y={eave - 8} size={20} width={130} fill={GOLD_FILL} bold />
+          <rect x={r2(x - BEAM.half)} y={r2(eave - BEAM.up)} width={BEAM.half * 2} height={BEAM.up + BEAM.down} rx="4" fill={GOLD_FILL} stroke={I.goldDeep} strokeWidth="2" />
+          <Words text={word} x={x} y={eave - (BEAM.up - BEAM.down) / 2} size={20} width={BEAM.half * 2 - 24} fill={I.onGold} bold />
         </g>
         <GlowLines d={[`M${pt(x - 110, eave)} L${pt(x - 110, g)}`]} stroke={C.stFigure} width={4} glow={I.warmGlow} />
         <GlowFill d={`M${pt(px - 9, eave)} L${pt(px + 9, eave)} L${pt(px + 9, g)} L${pt(px - 9, g)} Z`} glow={I.goldGlow}>

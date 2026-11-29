@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { STORY_CLIP_COLORS as C } from "@/lib/card-theme";
 import { stageBody, type StageCtx } from "@/lib/prompt-story/stage/layouts";
 import { StageSubtitle, stageContact, stagePill } from "@/lib/prompt-story/stage/chrome";
+import { SMALL_PRINT } from "@/lib/prompt-story/motion/chrome";
+import { sheetBox, subBox } from "@/lib/prompt-story/stage/sheet";
 import { stageJoin, stageLayer } from "@/lib/prompt-story/stage/clip";
 import { letters } from "@/lib/prompt-story/motion/fit";
 import { STAGE_HELPS, STAGE_TROUBLES, type PromptScene, type StageLayout } from "@/lib/prompt-story/types";
@@ -186,6 +188,10 @@ describe("the subtitle, the pill and the agent's card", () => {
       expect(html).toContain("rgba(255,255,255,0.08)");
       expect(html).toContain("font-family:Kanit");
       expect(html).toContain("font-weight:500");
+      // held by its foot: a one-line pill's top at subBox's top, so a wrapped piece grows upward
+      const { top, fs } = subBox(size);
+      expect(html).toContain(`bottom:${Math.round((SIZES[size].h - top - 1.75 * fs) * 100) / 100}px`);
+      expect(html).not.toMatch(/^<div style="[^"]*top:/);
       pure(html);
     }
   });
@@ -203,8 +209,7 @@ describe("the subtitle, the pill and the agent's card", () => {
       expect(html).toContain(CONTACT.phone);
       expect(html).toContain(VIDEO_WORDS.th.contactMore);
       for (const l of VIDEO_WORDS.th.contactLines("F")) expect(html).toContain(l);
-      expect(html).toContain(">ผู้ซื้อควรทำความเข้าใจรายละเอียดความคุ้มครอง<");
-      expect(html).toContain(">และเงื่อนไขก่อนตัดสินใจทำประกันภัยทุกครั้ง<");
+      for (const l of SMALL_PRINT) expect(html).toContain(`>${l}<`);
       expect(html).toContain("Application by www.advisortool.app");
       expect(html).not.toContain(" · LINE");
       expect(html).toContain(C.stGround);
@@ -230,13 +235,109 @@ describe("the subtitle, the pill and the agent's card", () => {
 });
 
 describe("a join between two stage scenes", () => {
-  it("fades in over the first XFADE of every scene but the first, out over the next one's", () => {
+  it("passes through black: the outgoing out over the first half of XFADE, the incoming in over the second", () => {
     expect(stageJoin(1, 0, 10).opacity).toBe(0);
-    expect(stageJoin(1, XFADE / 2, 10).opacity).toBe(0.5);
+    expect(stageJoin(1, XFADE / 2, 10).opacity).toBe(0);
+    expect(stageJoin(1, XFADE * 0.75, 10).opacity).toBe(0.5);
     expect(stageJoin(1, XFADE, 10).opacity).toBe(1);
     expect(stageJoin(0, 0, 0).opacity).toBe(1);
     expect(stageJoin(0, 4, 4, 4).opacity).toBe(1);
-    expect(stageJoin(0, 4 + XFADE / 2, 4 + XFADE / 2, 4).opacity).toBe(0.5);
-    expect(stageJoin(0, 4 + XFADE, 4 + XFADE, 4).opacity).toBe(0);
+    expect(stageJoin(0, 4 + XFADE / 4, 4 + XFADE / 4, 4).opacity).toBe(0.5);
+    expect(stageJoin(0, 4 + XFADE / 2, 4 + XFADE / 2, 4).opacity).toBe(0);
+    // at no moment of the join are both scenes partly up
+    for (let k = 0; k <= 10; k++) {
+      const T = 4 + (XFADE * k) / 10;
+      expect(Math.min(stageJoin(0, T, T, 4).opacity as number, stageJoin(1, T - 4, T).opacity as number)).toBe(0);
+    }
+  });
+});
+
+describe("ตัวเลขใหญ่ with each trouble", () => {
+  /** the trouble here has no word: no empty label, and the bills no blank big bill */
+  for (const trouble of STAGE_TROUBLES) {
+    it(`${trouble}: no word card, the column and the pill untouched`, () => {
+      for (const size of SIZE_LIST) {
+        const html = body({ kind: "number", value: 500000, unit: "บาท", tag: "ค่าผ่าตัดหัวใจ", who: "ไม่มีประกันสุขภาพ", trouble }, size, DUR - 0.3);
+        expect(html, `${trouble} ${size}`).not.toMatch(/<text[^>]*><\/text>/);
+        expect(html).not.toContain('width="156"');
+        for (const w of ["ค่าผ่าตัดหัวใจ", "บาท", "ไม่มีประกันสุขภาพ", "500,000"]) expect(html).toContain(`>${w}<`);
+        pure(html);
+      }
+    });
+  }
+  it("the storm cloud hangs over the figure, under the who-pill and left of the number's column", () => {
+    const html = body({ kind: "number", value: 500000, unit: "บาท", tag: "ค่าผ่าตัดหัวใจ", who: "ไม่มีประกันสุขภาพ", trouble: "storm" }, "portrait", DUR - 0.3);
+    const puffs = [...html.matchAll(/<circle cx="([^"]+)" cy="([^"]+)" r="([^"]+)"/g)].map((m) => m.slice(1).map(Number));
+    expect(puffs.length).toBeGreaterThanOrEqual(5);
+    for (const [cx, cy, r] of puffs.slice(0, 5)) {
+      expect(cy - r).toBeGreaterThan(115 + 33 + 17); // the who-pill's foot
+      expect(cx + r).toBeLessThan(380 - 150); // the column's left edge
+      expect(cx - r).toBeGreaterThanOrEqual(0);
+    }
+  });
+  it("counts in whole thousands while it runs, landing on the value itself", () => {
+    const value = 512345;
+    const m: StageLayout = { kind: "number", value, unit: "บาท", tag: "ค่า", who: "ก", trouble: "bills" };
+    const counts = [0.15, 0.2, 0.25, 0.3].map((k) => Number(/>([\d,]+)<\/text>/.exec(body(m, "portrait", k * DUR))![1].replace(/,/g, "")));
+    for (const c of counts) {
+      expect(c % 1000).toBe(0);
+      expect(c).toBeLessThanOrEqual(value);
+    }
+    expect(body(m, "portrait", DUR)).toContain(">512,345<");
+    const small: StageLayout = { ...m, value: 1234 } as StageLayout;
+    expect(body(small, "portrait", DUR)).toContain(">1,234<");
+  });
+});
+
+describe("the clip's heading", () => {
+  const heading: [string, string] = ["ป่วยเหมือนกัน", "ทำไมร้านไปต่อไม่เท่ากัน?"];
+  it("every scene but the hook and the end carries the opening hook lines at the top", () => {
+    for (const [kind, { m }] of Object.entries(LAYOUTS)) {
+      for (const size of SIZE_LIST) {
+        const html = body(m, size, DUR - 0.3, { heading: ["บรรทัดเล็กหัว", "คำถามใหญ่หัว"] });
+        const own = kind === "hook" || kind === "end";
+        expect(html.includes(">คำถามใหญ่หัว<"), `${kind} ${size}`).toBe(!own);
+        expect(html.includes(">บรรทัดเล็กหัว<"), `${kind} ${size}`).toBe(!own);
+        if (!own) expect(svgFont(html, "คำถามใหญ่หัว")).toBeGreaterThan(0);
+      }
+    }
+    const fig = renderToStaticMarkup(stageBody(scene(LAYOUTS.alone.m, { showFigure: true }), ctx("portrait", { heading, figure: [{ text: "ก", big: true }] }), 3));
+    expect(fig).toContain(`>${heading[1]}<`);
+  });
+  it("the heading is drawn whole from the start, a small line may be empty", () => {
+    const html = body(LAYOUTS.split.m, "square", 0, { heading: ["", heading[1]] });
+    expect(html).toMatch(new RegExp(`y="72"[^>]*>${heading[1].replace("?", "\\?")}<`));
+    expect(html).not.toMatch(/<text[^>]*><\/text>/);
+  });
+});
+
+describe("the frame behind the sheet", () => {
+  const frame = (html: string) => /<svg[^>]*>[\s\S]*?<\/svg>/.exec(html)![0];
+  it("the rain falls by the clip's time when given, so it runs on across a join", () => {
+    const end = LAYOUTS.end.m;
+    expect(frame(body(end, "portrait", 1, { clipT: 10 }))).toBe(frame(body(end, "portrait", 2, { clipT: 10 })));
+    expect(frame(body(end, "portrait", 1))).not.toBe(frame(body(end, "portrait", 2)));
+  });
+  it("the split's divider spans the frame, and a storm lights the sky edge to edge with no seam at the sheet", () => {
+    for (const size of SIZE_LIST) {
+      const b = sheetBox(size);
+      const x0 = -b.x / b.scale;
+      const vw = SIZES[size].w / b.scale;
+      for (const m of [LAYOUTS.split.m, { kind: "alone", who: "ก", trouble: "storm", troubleWord: "ป่วยหนัก" } as StageLayout]) {
+        const html = body(m, size, (m.kind === "split" ? 0.43 : 0.5) * DUR);
+        if (m.kind === "split") {
+          const divider = /<rect x="([^"]+)" y="351" width="([^"]+)" height="2"/.exec(frame(html));
+          expect(divider, size).not.toBeNull();
+          expect(Number(divider![1])).toBeCloseTo(x0, 1);
+          expect(Number(divider![2])).toBeCloseTo(vw, 1);
+        }
+        const sky = /<rect data-flash="frame" x="([^"]+)" y="[^"]+" width="([^"]+)"/.exec(frame(html));
+        expect(sky, `${m.kind} ${size}`).not.toBeNull();
+        expect(Number(sky![1])).toBeCloseTo(x0, 1);
+        expect(Number(sky![2])).toBeCloseTo(vw, 1);
+        // the sheet lights no sky of its own over it
+        expect(html).not.toContain('data-flash="1"');
+      }
+    }
   });
 });

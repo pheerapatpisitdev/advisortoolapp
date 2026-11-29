@@ -4,7 +4,7 @@ import type { ReactElement } from "react";
 import { STORY_CLIP_COLORS as C } from "@/lib/card-theme";
 import { HELP_NAMES, STAGE_HELPS, STAGE_TROUBLES, TROUBLE_NAMES } from "@/lib/prompt-story/types";
 import { LOWER, pillTop, SHEET, sheetBox, STAGE_BEATS, subBox, UPPER, WHOLE } from "@/lib/prompt-story/stage/sheet";
-import { Cone, Figure, GoldWords, Help, Pill, Rain, StageDefs, Tick, Trouble, umbrellaShelter } from "@/lib/prompt-story/stage/pieces";
+import { BEAM, Cone, Figure, GoldWords, Help, Pill, Rain, StageDefs, Tick, Trouble, umbrellaShelter } from "@/lib/prompt-story/stage/pieces";
 import { letters } from "@/lib/prompt-story/motion/fit";
 import { SIZES, type VideoSize } from "@/lib/quote-video/timeline";
 
@@ -277,6 +277,37 @@ describe("the longest words fit their props", () => {
     const matched = inside(svg(<Help kind={kind} stage={WHOLE} x={x} p={1} word={HELP_WORD} t={1} />), HELP_WORD, x + a, x + b);
     expect(matched).toBe(true);
     expect(inside(svg(<Help kind={kind} stage={LOWER} x={270} p={1} word={HELP_WORD} t={1} />), HELP_WORD, 0, SHEET.w)).toBe(true);
+  });
+  it("the pillar's word sits on its beam, in front of every roof line, clear of the figure's head", () => {
+    for (const stage of [LOWER, WHOLE]) {
+      const html = svg(<Help kind="pillar" stage={stage} x={300} p={1} word={HELP_WORD} t={1} />);
+      const eave = stage.ground - 176;
+      const beam = new RegExp(`<rect x="([^"]+)" y="([^"]+)" width="${BEAM.half * 2}" height="${BEAM.up + BEAM.down}"`).exec(html);
+      expect(beam).not.toBeNull();
+      const [bx, by] = [Number(beam![1]), Number(beam![2])];
+      expect(by).toBe(eave - BEAM.up);
+      // the beam is drawn after the roof's lines, so it covers them where the word is
+      const roof = html.indexOf(`M${300 - 132} ${eave + 8}`);
+      expect(roof).toBeGreaterThan(-1);
+      expect(html.lastIndexOf(`M${300 - 132} ${eave + 8}`)).toBeLessThan(beam!.index);
+      const word = new RegExp(`<text x="([^"]+)" y="([^"]+)" font-size="([^"]+)"[^>]*>${HELP_WORD}<`).exec(html)!;
+      const [wx, wy, fs] = [Number(word[1]), Number(word[2]), Number(word[3])];
+      expect(html.indexOf(word[0])).toBeGreaterThan(beam!.index);
+      expect(fs).toBeGreaterThanOrEqual(18);
+      expect(wx - (letters(HELP_WORD) * 0.6 * fs) / 2).toBeGreaterThanOrEqual(bx);
+      expect(wx + (letters(HELP_WORD) * 0.6 * fs) / 2).toBeLessThanOrEqual(bx + BEAM.half * 2);
+      expect(wy - fs / 2).toBeGreaterThanOrEqual(by);
+      expect(wy + fs / 2).toBeLessThanOrEqual(by + BEAM.up + BEAM.down);
+      // a figure's head (162 tall at s 1, its line 3.5 wide) stays under the beam
+      expect(by + BEAM.up + BEAM.down).toBeLessThan(stage.ground - 162 - 3.5);
+    }
+  });
+  it("a trouble with no word draws no label, and the bills no big bill", () => {
+    for (const kind of STAGE_TROUBLES) {
+      const html = svg(<Trouble kind={kind} stage={WHOLE} x={150} p={1} strike={1} word="" t={1} />);
+      expect(html, kind).not.toMatch(/<text[^>]*><\/text>/);
+      if (kind === "bills") expect(html).not.toContain('width="156"');
+    }
   });
   it("a tick's words stop inside the sheet", () => {
     const html = svg(<Tick text="ค่ารักษาประกันจ่ายให้ทั้งหมดเลย" x={300} y={420} p={1} />);

@@ -5,7 +5,8 @@ import { SIZES, XFADE } from "@/lib/quote-video/timeline";
 import type { PromptScene } from "../types";
 import { clamp, r2 } from "../motion/ease";
 import { StageSubtitle, stageContact, stagePill } from "./chrome";
-import { KANIT, stageBody, type StageCtx } from "./layouts";
+import { stageBody, type StageCtx } from "./layouts";
+import { KANIT } from "./pieces";
 
 /**
  * A ละครตัวเส้น clip's scene as Remotion's StoryClip draws it (owner, 2026-11-29): the stage's ground, the scene's
@@ -15,12 +16,18 @@ import { KANIT, stageBody, type StageCtx } from "./layouts";
 
 /**
  * One scene's layer at scene time t. `scene` null is the agent's card; `c.words` and `c.voiceSec` are the voice the
- * subtitle follows; the figure card's lines (frames.tsx figureLines) are handed in, as motionLayer's are.
+ * subtitle follows; the figure card's lines (frames.tsx figureLines) are handed in, as motionLayer's are, and so are
+ * the clip's opening hook lines (the heading of every scene that has none of its own) and the clip's time `clipT`,
+ * which the rain falls by.
  */
-export function stageLayer(p: { scene: PromptScene | null; c: StoryContext; t: number; dur: number; figure: StageCtx["figure"] }): JSX.Element {
-  const { scene, c, t, dur } = p;
+export function stageLayer(p: {
+  scene: PromptScene | null; c: StoryContext; t: number; dur: number; figure: StageCtx["figure"]; heading?: StageCtx["heading"]; clipT?: number;
+}): JSX.Element {
+  const { scene, c, t, dur, clipT } = p;
   const { w, h } = SIZES[c.size];
-  const body = scene ? stageBody(scene, { size: c.size, dur, figure: p.figure }, t) : stageContact({ contact: c.contact, customer: c.customer, narrator: c.narrator, size: c.size, t });
+  const body = scene
+    ? stageBody(scene, { size: c.size, dur, figure: p.figure, heading: p.heading, clipT }, t)
+    : stageContact({ contact: c.contact, customer: c.customer, narrator: c.narrator, size: c.size, t, clipT });
   return (
     <div style={{ display: "flex", position: "relative", width: w, height: h, overflow: "hidden", background: STORY_CLIP_COLORS.stGround, fontFamily: KANIT }}>
       {body}
@@ -31,12 +38,13 @@ export function stageLayer(p: { scene: PromptScene | null; c: StoryContext; t: n
 }
 
 /**
- * How scene `s`'s layer stands at a join, a fade through the stage's black: in over its first XFADE (the first scene
- * is there from the start), out over the next scene's first XFADE once it starts at `nextStart`. `t` is the scene's
- * own time, `T` the clip's.
+ * How scene `s`'s layer stands at a join, a fade through the stage's black (spec "Motion"): the outgoing scene fades
+ * out over the first half of the XFADE after the next one starts at `nextStart`, the incoming one in over the second
+ * half (the first scene is there from the start). `t` is the scene's own time, `T` the clip's.
  */
+const HALF = XFADE / 2;
 export function stageJoin(s: number, t: number, T: number, nextStart?: number): CSSProperties {
-  const fadeIn = s > 0 ? clamp(t / XFADE) : 1;
-  const fadeOut = nextStart !== undefined ? 1 - clamp((T - nextStart) / XFADE) : 1;
+  const fadeIn = s > 0 ? clamp((t - HALF) / HALF) : 1;
+  const fadeOut = nextStart !== undefined ? 1 - clamp((T - nextStart) / HALF) : 1;
   return { opacity: r2(Math.min(fadeIn, fadeOut)) };
 }

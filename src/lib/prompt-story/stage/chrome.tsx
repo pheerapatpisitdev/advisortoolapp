@@ -4,11 +4,12 @@ import { captionShown, wordAt } from "@/lib/quote-video/caption";
 import type { StoryContext } from "@/lib/quote-video/story-motion";
 import { LEAD, SIZES, wordTimes, type VideoSize } from "@/lib/quote-video/timeline";
 import { VIDEO_WORDS } from "@/lib/quote-video/video-words";
+import { SMALL_PRINT } from "../motion/chrome";
 import { abs, box } from "../motion/css";
 import { ease, r2, rise } from "../motion/ease";
 import { fitSize } from "../motion/fit";
-import { frameRain, KANIT, KANIT_LETTER, SheetSvg } from "./layouts";
-import { Cone, STAGE_INK } from "./pieces";
+import { frameRain, SheetSvg } from "./layouts";
+import { Cone, KANIT, KANIT_LETTER, STAGE_INK } from "./pieces";
 import { pillTop, SHEET, sheetBox, subBox, WHOLE } from "./sheet";
 
 /**
@@ -23,18 +24,23 @@ const KANIT_WIDE = 1.1;
 /** the subtitle band's widest, so a landscape line stays a line a viewer reads at a glance */
 const SUB_MAX = 1400;
 const SUB_BACK = "rgba(255,255,255,0.08)";
-/** the small print every agent's card carries (story-motion.tsx Contact), in its two halves: Thai breaks only at the space */
-const SMALL_PRINT = ["ผู้ซื้อควรทำความเข้าใจรายละเอียดความคุ้มครอง", "และเงื่อนไขก่อนตัดสินใจทำประกันภัยทุกครั้ง"];
+/** the subtitle pill's line: its type's line height and its padding above and below, in type sizes */
+const SUB_LINE = 1.35 + 0.4;
 
-/** the voice's words a line-sized piece at a time (caption.ts), white on a faint pill, the word being spoken in gold */
+/**
+ * the voice's words a line-sized piece at a time (caption.ts), white on a faint pill, the word being spoken in gold.
+ * A one-line piece sits at subBox's top; the pill is held by its foot, so a piece that wraps grows upward, never into
+ * the agent's pill below.
+ */
 export function StageSubtitle({ words, voiceSec, size, t }: { words: string[]; voiceSec: number; size: VideoSize; t: number }): JSX.Element {
-  const { w } = SIZES[size];
+  const { w, h } = SIZES[size];
   const { top, fs } = subBox(size);
+  const bottom = r2(h - top - SUB_LINE * fs);
   const maxWidth = Math.min(w - 120, SUB_MAX);
   const times = wordTimes(words.join(" "), voiceSec, LEAD);
   const shown = captionShown(words, (maxWidth - 1.2 * fs) / (fs * KANIT_WIDE), wordAt(words, t, voiceSec, LEAD));
   return (
-    <div style={abs({ left: 60, width: w - 120, top, justifyContent: "center", fontFamily: KANIT })}>
+    <div style={abs({ left: 60, width: w - 120, bottom, justifyContent: "center", alignItems: "flex-end", fontFamily: KANIT })}>
       <div style={box({ flexWrap: "wrap", justifyContent: "center", maxWidth, background: SUB_BACK, color: C.white, borderRadius: r2(0.3 * fs), padding: `${r2(0.2 * fs)}px ${r2(0.6 * fs)}px`, fontSize: fs, fontWeight: 500, lineHeight: 1.35, columnGap: r2(0.3 * fs) })}>
         {shown.map((i) => {
           const at = times[i];
@@ -63,9 +69,10 @@ export function stagePill({ contact, size }: { contact: StoryContext["contact"];
 /**
  * The clip's last scene on the stage: a gold light, the agent's photo or initial, name and own lines, the kicker for
  * the customer or the general one, the two closing lines in the narrator's voice, phone and LINE, the small print
- * every agent's card carries (motion/chrome.tsx motionContact), and the footer. Laid out on the sheet's box.
+ * every agent's card carries (motion/chrome.tsx SMALL_PRINT, in its two halves so Thai breaks only at the space), and
+ * the footer. Laid out on the sheet's box.
  */
-export function stageContact({ contact, customer, narrator, size, t }: { contact: StoryContext["contact"]; customer: string; narrator: "F" | "M"; size: VideoSize; t: number }): JSX.Element {
+export function stageContact({ contact, customer, narrator, size, t, clipT }: { contact: StoryContext["contact"]; customer: string; narrator: "F" | "M"; size: VideoSize; t: number; clipT?: number }): JSX.Element {
   const { w, h } = SIZES[size];
   const b = sheetBox(size);
   const s = b.scale;
@@ -81,7 +88,7 @@ export function stageContact({ contact, customer, narrator, size, t }: { contact
   const tag = { fontSize: u(22), fontWeight: 500, lineHeight: 1.3, whiteSpace: "nowrap", borderRadius: 999, padding: `${u(6)}px ${u(16)}px` } as const;
   return (
     <div style={{ display: "flex", position: "relative", width: w, height: h, overflow: "hidden", background: C.stGround, fontFamily: KANIT }}>
-      {frameRain({ size, t, amount: 0.3 })}
+      {frameRain({ size, t: clipT ?? t, amount: 0.3 })}
       <SheetSvg size={size}>
         <Cone stage={WHOLE} rgb={C.stGold} x={SHEET.w / 2} spread={170} opacity={0.6 * ease(t / 0.7)} />
       </SheetSvg>
