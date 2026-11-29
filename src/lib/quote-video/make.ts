@@ -27,7 +27,7 @@ import { fhcScript, isFhcInput, type FhcSceneKey, type FhcVideoInput } from "./f
 import { fhcWindows } from "./fhc-motion";
 import { topicOf } from "@/lib/story/topics";
 import { isPromptStory, paints, pictureScenes, promptFreePrice, promptPicturePrice, promptStoryPrice, type MotionKind, type PromptStoryInput } from "@/lib/prompt-story/types";
-import { motionReason } from "@/lib/prompt-story/motion-words";
+import { motionReason, stageReason } from "@/lib/prompt-story/motion-words";
 import { allowedFor, checkScene, checkScript } from "@/lib/prompt-story/check";
 import { drawScenePicture } from "@/lib/prompt-story/pictures";
 import { assetPicture } from "@/lib/prompt-story/asset-picture";
@@ -184,10 +184,10 @@ async function keptInput(viewer: Viewer, input: ClipInput): Promise<ClipInput> {
   const { fx: _asked, noMusic, ...plain } = input as ClipInput & FxChoice;
   void _asked;
   // ดีไซน์พิเศษ (Shotstack) was removed 2026-11-11 (owner): a stale form's choice of it is dropped here
-  // — except a คลิปตามโจทย์'s "motion", the โมชันกราฟิก look (2026-11-26): that one is kept, it says which scenes paint
+  // — except a คลิปตามโจทย์'s "motion", the โมชันกราฟิก look (2026-11-26), and "stage", the ละครตัวเส้น look: those are kept, they say which scenes paint
   const { design: _design, ...kept } = plain as ClipInput & { design?: unknown };
-  const keepsDesign = isPromptStory(plain) && _design === "motion";
-  return { ...kept, ...(keepsDesign ? { design: "motion" } : {}), engine: "remotion", ...(fx ? { fx: true, ...(noMusic ? { noMusic: true } : {}) } : {}) } as ClipInput;
+  const keepsDesign = isPromptStory(plain) && (_design === "motion" || _design === "stage");
+  return { ...kept, ...(keepsDesign ? { design: _design } : {}), engine: "remotion", ...(fx ? { fx: true, ...(noMusic ? { noMusic: true } : {}) } : {}) } as ClipInput;
 }
 
 /**
@@ -1031,7 +1031,7 @@ const renderKeyOf = (): Promise<string | null> => providerKey("gcp");
 const FIELD: Record<string, string> = { voice: "คำพูด", screen: "ข้อความบนจอ", picture: "ภาพ", device: "อุปกรณ์" };
 // a โมชันกราฟิก layout's reason ("motion.lines[0]: ยาวเกิน 22") is the แบบฉาก's, its box named as the editor labels it
 const reasonWords = (r: string, kind?: MotionKind) =>
-  /^motion[.:]/.test(r) ? motionReason(r, kind) : r.replace(/^(voice|screen|picture|device): /, (_, f: string) => `${FIELD[f]}: `);
+  /^motion[.:]/.test(r) ? motionReason(r, kind) : /^stage[.:]/.test(r) ? stageReason(r) : r.replace(/^(voice|screen|picture|device): /, (_, f: string) => `${FIELD[f]}: `);
 
 /**
  * Starts a คลิปตามโจทย์ (spec 2026-10-16, Money): the script, as the agent may have edited it, is

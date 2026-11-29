@@ -75,8 +75,8 @@ export async function writePromptStory(v: { brief: string; scenes: SceneCount; f
 
   // ตามโจทย์ · ละครสั้น 3 ฉาก · รีวิวเคสเคลม; anything else is written as ตามโจทย์
   const format = isPromptFormat(v.format) ? v.format : undefined;
-  // โมชันกราฟิก only as the exact word; anything else is หน้าตาเดิม and nothing is kept
-  const design = v.design === "motion" ? ("motion" as const) : undefined;
+  // โมชันกราฟิก and ละครตัวเส้น only as the exact words; anything else is หน้าตาเดิม and nothing is kept
+  const design = v.design === "motion" || v.design === "stage" ? v.design : undefined;
   const asked = { brief, scenes: v.scenes, figure: figure ?? null, ...(format ? { format } : {}), ...(design ? { design } : {}) };
   // the draft's row is taken first and then counted, so presses at once each see the others
   // and the hour's cap holds (owner, 2026-10-18); one over the cap gives its row back
@@ -186,7 +186,7 @@ export async function rewritePromptScene(draftId: string, scene: number): Promis
       scene,
       figure: typeof f === "object" ? withoutMonthly(f, await hiddenFor(viewer.agentId)) : undefined,
       format: isPromptFormat(a.format) ? a.format : undefined,
-      ...(a.design === "motion" ? { design: "motion" as const } : {}),
+      ...(a.design === "motion" || a.design === "stage" ? { design: a.design } : {}),
     });
     if (!r.ok) return { ...r, left };
     await keepRewrite(viewer.agentId, draftId, taken.n, scene, r.scene).catch((e) =>

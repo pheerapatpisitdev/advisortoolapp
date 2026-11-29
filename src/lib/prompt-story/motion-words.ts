@@ -42,3 +42,18 @@ export function motionReason(reason: string, kind?: MotionKind): string {
 
 /** every failing box of a scene's layout, each once, joined with " · " */
 export const motionReasons = (reasons: string[], kind?: MotionKind): string => [...new Set(reasons.map((r) => motionReason(r, kind)))].join(" · ");
+
+const STAGE_ONE: Record<string, string> = {
+  bad: "คนแรก", good: "คนที่สอง", trouble: "เรื่องที่เจอ", troubleWord: "คำของเรื่องที่เจอ", help: "ของที่มาช่วย", helpWord: "คำของที่มาช่วย",
+  value: "ตัวเลข", unit: "หน่วย", tag: "ป้าย", who: "ชื่อคน", kind: "",
+};
+
+/** "stage.<path>: why" (checkStage) as "แบบฉาก <box>: why", the box named for the agent; any other reason as it is */
+export function stageReason(reason: string): string {
+  const m = /^stage(?:\.([^:]+))?: ([\s\S]*)$/.exec(reason);
+  if (!m) return reason;
+  const p = /^(\w+)(?:\[(\d+)\])?$/.exec(m[1] ?? "");
+  const n = p?.[2] === undefined ? undefined : Number(p[2]) + 1;
+  const label = !p ? "" : p[1] === "lines" ? (n ? `บรรทัดที่ ${n}` : "บรรทัด") : p[1] === "ticks" ? (n ? `ข้อ ${n}` : "ข้อ") : (STAGE_ONE[p[1]] ?? "");
+  return `แบบฉาก${label ? ` ${label}` : ""}: ${m[2]}`;
+}
