@@ -27,7 +27,7 @@ export function stageLayer(p: {
 }): JSX.Element {
   const { scene, c, t, dur, clipT } = p;
   const { w, h } = SIZES[c.size];
-  const air = sceneAir(scene, p.rainy);
+  const air = sceneAir(scene, p.rainy, Boolean(p.figure));
   const body = scene
     ? stageBody(scene, { size: c.size, dur, figure: p.figure, heading: p.heading, clipT, air }, t)
     : stageContact({ contact: c.contact, customer: c.customer, narrator: c.narrator, size: c.size, t, clipT, air });

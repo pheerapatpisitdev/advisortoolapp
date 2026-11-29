@@ -4,7 +4,7 @@ import { checkScript } from "@/lib/prompt-story/check";
 import { figureLines, freeTail, freeWindows } from "@/lib/prompt-story/frames";
 import { clipRainy, sceneAir } from "@/lib/prompt-story/stage/air";
 import { stageLayer } from "@/lib/prompt-story/stage/clip";
-import { STAGE_HELPS, STAGE_KINDS, STAGE_TROUBLES, type StageLayout } from "@/lib/prompt-story/types";
+import { STAGE_HELPS, STAGE_KINDS, STAGE_TROUBLES, type PromptScene, type StageLayout } from "@/lib/prompt-story/types";
 import { MOTION_FPS } from "@/lib/quote-video/motion";
 import type { StoryContext } from "@/lib/quote-video/story-motion";
 import { planScenes } from "@/lib/quote-video/timeline";
@@ -81,6 +81,15 @@ describe("the stage sample clips", () => {
     expect(shop.scenes.map((sc) => sceneAir(sc, true))).toEqual(["rain", "rain", "dust", "dust", "dust", "rain"]);
     expect(clipRainy(home.scenes)).toBe(false);
     expect(home.scenes.map((sc) => sceneAir(sc, false))).toEqual(["dust", "dust", "dust", "dust", "dust", "dust"]);
+  });
+
+  it("a figure scene is dust, and its layout does not make the clip rainy, when the card is drawn", () => {
+    const storm: StageLayout = { kind: "alone", who: "ก", trouble: "storm", troubleWord: "ฝน" };
+    const sc: PromptScene = { voice: "ก", screen: "ข", picture: "", stage: storm, showFigure: true };
+    expect(sceneAir(sc, false)).toBe("rain");
+    expect(sceneAir(sc, false, true)).toBe("dust");
+    expect(clipRainy([sc])).toBe(true);
+    expect(clipRainy([sc], true)).toBe(false);
   });
 
   it("a figure scene shows the plan's figure lines in place of its layout", () => {

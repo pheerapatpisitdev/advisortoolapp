@@ -39,20 +39,22 @@ const mid = ([a, b]: readonly [number, number]) => (a + b) / 2;
  * stage), each with its start and length in seconds; `total` the clip's length
  */
 export function stageSounds(input: PromptStoryInput, scenes: { start: number; dur: number; voiceSec: number }[], total: number): StageSoundPlan {
-  const rainy = clipRainy(input.scenes);
+  const figured = Boolean(input.figure);
+  const rainy = clipRainy(input.scenes, figured);
   const rain: StageSpan[] = [];
   const loops: StageSpan[] = [];
   const cues: StageSoundPlan["cues"] = [];
   scenes.forEach(({ start, dur }, s) => {
     const scene = input.scenes[s] ?? null;
     const end = r3(start + dur);
-    if (sceneAir(scene, rainy) === "rain") {
+    if (sceneAir(scene, rainy, figured) === "rain") {
       // one span over consecutive rain scenes, so the bed does not dip at their joins
       const last = rain[rain.length - 1];
-      if (last && s > 0 && sceneAir(input.scenes[s - 1] ?? null, rainy) === "rain") last.to = end;
+      if (last && s > 0 && sceneAir(input.scenes[s - 1] ?? null, rainy, figured) === "rain") last.to = end;
       else rain.push({ file: RAIN, from: start, to: end });
     }
-    const m = scene?.stage;
+    // under the premium card the layout is not drawn: no loop, no cues
+    const m = scene?.showFigure && figured ? undefined : scene?.stage;
     if (!m) return;
     const at = (share: number) => r3(start + share * dur);
     if (m.kind === "split" || m.kind === "number" || m.kind === "alone") loops.push({ file: TROUBLE_LOOP[m.trouble], from: start, to: end });

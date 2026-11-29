@@ -3,7 +3,7 @@ import { storyFigure, type StoryFigure } from "@/lib/quote-video/story";
 import { sizeOf } from "@/lib/quote-video/timeline";
 import { DEFAULT_NARRATOR_FACE, FACES } from "@/lib/story/faces";
 import { allowedFor, briefTax, checkDevice, checkMotion, checkStage, deviceAllowed } from "./check";
-import { motionReasons } from "./motion-words";
+import { motionReasons, stageReason } from "./motion-words";
 import { BRIEF_MAX, isPromptFormat, MOTION_KINDS, paints, REWRITES_DONE, REWRITES_PER_DRAFT, SCENE_COUNTS, SCREEN_MAX, TITLE_MAX, type PictureStyle, type PromptScene, type PromptStoryInput } from "./types";
 
 /**
@@ -75,11 +75,15 @@ export function checkedPromptStory(v: Record<string, unknown>, narrator: "F" | "
     // a ละครตัวเส้น scene must carry a layout that passes its check
     if (design === "stage") {
       const st = checkStage(o.stage, allowedFor(brief, figure), allowed);
-      if (Array.isArray(st)) return `ฉากที่ ${i + 1}: แบบฉากใช้ไม่ได้`;
+      if (Array.isArray(st)) {
+        // a scene with no layout at all has no box to name
+        if (!o.stage || typeof o.stage !== "object") return `ฉากที่ ${i + 1}: ยังไม่มีแบบฉาก`;
+        return `ฉากที่ ${i + 1}: ${st.length ? [...new Set(st.map(stageReason))].join(" · ") : "แบบฉากใช้ไม่ได้"}`;
+      }
       sc.stage = st;
     }
     // a layout (โมชันกราฟิก only) that fails its check refuses the request, naming each box as the editor does; without
-    // the look it is dropped, and so it is under the premium card, which draws the figure in its place
+    // that look (motion only: ละครตัวเส้น's is checked above) it is dropped, and so it is under the premium card, which draws the figure in its place
     if (design === "motion" && !sc.showFigure && o.motion !== undefined && o.motion !== null) {
       const m = checkMotion(o.motion, allowedFor(brief, figure), allowed);
       if (Array.isArray(m)) return `ฉากที่ ${i + 1}: ${motionReasons(m, MOTION_KINDS.find((k) => k.id === (o.motion as { kind?: unknown }).kind)?.id)}`;
@@ -99,7 +103,8 @@ export function checkedPromptStory(v: Record<string, unknown>, narrator: "F" | "
     ...(isPromptFormat(v.format) ? { format: v.format } : {}),
     style: v.style as PictureStyle, painter: v.painter as PromptStoryInput["painter"],
     // ภาพสไตล์: an upload's id; whether it is still an approved style is makePromptStory's to ask
-    ...(isUploadId(v.styleRef) ? { styleRef: v.styleRef } : {}),
+    // (ละครตัวเส้น draws no pictures: a reference left from another look would only block the clip)
+    ...(design !== "stage" && isUploadId(v.styleRef) ? { styleRef: v.styleRef } : {}),
     size: sizeOf(v), narrator, ...(voice ? { voice } : {}),
     faces: { narrator: typeof face === "string" && FACES.some((f) => f.id === face) ? face : DEFAULT_NARRATOR_FACE },
     ...(figure ? { figure } : {}),

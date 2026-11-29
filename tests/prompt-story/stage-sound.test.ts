@@ -86,6 +86,19 @@ describe("stageSounds", () => {
     ]);
   });
 
+  it("a premium-card scene (showFigure with a priced plan) has no rain, loop or cue from its hidden layout", () => {
+    const fig = { plan: "LIFEPROTECT" } as never;
+    const carded: PromptScene = { ...sc(SPLIT), showFigure: true };
+    const inp = (figure: unknown): PromptStoryInput => ({ ...input([HOOK]), scenes: [sc(HOOK), carded, sc(END)], ...(figure ? { figure: figure as never } : {}) });
+    const withCard = stageSounds(inp(fig), PLAN, TOTAL);
+    expect(withCard.rain).toEqual([]);
+    expect(withCard.loops).toEqual([]);
+    expect(withCard.cues).toEqual([]);
+    // no plan priced: the card is not drawn, the layout is, and it sounds as before
+    const noCard = stageSounds(inp(undefined), PLAN, TOTAL);
+    expect(noCard.loops).toEqual([{ file: "st-storm", from: 3.5, to: 9.5 }]);
+    expect(noCard.rain.length).toBeGreaterThan(0);
+  });
   it("every trouble has its loop", () => {
     expect(Object.keys(TROUBLE_LOOP).sort()).toEqual([...STAGE_TROUBLES].sort());
     expect(TROUBLE_LOOP).toEqual({ storm: "st-storm", hospital: "st-monitor", fire: "st-fire", bills: "st-paper", closed: "st-wind", cane: "st-clock" });

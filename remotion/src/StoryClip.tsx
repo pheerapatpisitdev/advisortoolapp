@@ -110,7 +110,7 @@ export function StoryClip(p: StoryClipProps) {
   const hook = stage ? freeIn?.scenes.find((x) => x.stage?.kind === "hook")?.stage : undefined;
   const heading = hook?.kind === "hook" ? hook.lines : undefined;
   // ละครตัวเส้น: whether the clip has rain anywhere, so its hook, end and card rain too (air.ts)
-  const rainy = stage && freeIn ? clipRainy(freeIn.scenes) : false;
+  const rainy = stage && freeIn ? clipRainy(freeIn.scenes, Boolean(figure)) : false;
   const wipes: number[] = [];
   const layers = p.scenes.map((sc, s) => {
     if (T < sc.start || T >= sc.start + sc.dur) return null;

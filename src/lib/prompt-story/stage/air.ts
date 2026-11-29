@@ -12,13 +12,23 @@ export type StageAir = "rain" | "dust";
 export const aboutRain = (m: StageLayout): boolean =>
   ("trouble" in m && m.trouble === "storm") || ("help" in m && m.help === "umbrella");
 
+/**
+ * the layout a scene is drawn with, or none: under the premium card (showFigure, and the plan priced: `figured`) the card
+ * takes the layout's place (layouts.tsx stageBody), so the layout's rain, loop and cues are not drawn or heard
+ */
+const shownLayout = (sc: PromptScene, figured: boolean): StageLayout | null => (sc.showFigure && figured ? null : sc.stage ?? plainStage(sc.screen));
+
 /** does the clip have rain anywhere, so its hook, end and card rain too */
-export const clipRainy = (scenes: PromptScene[]): boolean => scenes.some((sc) => aboutRain(sc.stage ?? plainStage(sc.screen)));
+export const clipRainy = (scenes: PromptScene[], figured = false): boolean => scenes.some((sc) => {
+  const m = shownLayout(sc, figured);
+  return m ? aboutRain(m) : false;
+});
 
 /** a scene's air; `null` is the agent's card. A scene with no layout is drawn as its plainStage hook */
-export function sceneAir(scene: PromptScene | null, rainy: boolean): StageAir {
-  const m = scene ? scene.stage ?? plainStage(scene.screen) : null;
+export function sceneAir(scene: PromptScene | null, rainy: boolean, figured = false): StageAir {
+  const m = scene ? shownLayout(scene, figured) : null;
   if (m && aboutRain(m)) return "rain";
+  if (scene && !m) return "dust";
   if (!m || m.kind === "hook" || m.kind === "end") return rainy ? "rain" : "dust";
   return "dust";
 }

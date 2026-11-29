@@ -79,7 +79,7 @@ describe("the remembered design", () => {
 
 describe("the write and make payloads", () => {
   const asked = { brief: "b", scenes: 5 as const, format: "free" as const, figure: null };
-  it("write carries design: motion by default and no design for หน้าตาเดิม", () => {
+  it("write carries the design it is given and no design for หน้าตาเดิม", () => {
     expect(writeArgs({ ...asked, design: "motion" })).toEqual({ brief: "b", scenes: 5, format: "free", design: "motion" });
     expect("design" in writeArgs({ ...asked, design: "classic" })).toBe(false);
   });

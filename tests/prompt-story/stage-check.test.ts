@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { allowedFor, checkScene, checkStage, deviceAllowed } from "@/lib/prompt-story/check";
 import { checkedPromptStory } from "@/lib/prompt-story/checked";
+import { isUploadId } from "@/lib/scene-library/upload-rules";
 import { paints, type StageLayout } from "@/lib/prompt-story/types";
 
 const brief = "ค่าผ่าตัด 500,000 บาท";
@@ -104,12 +105,27 @@ describe("checkedPromptStory with stage", () => {
     }
     expect(v.scenes.filter((s) => paints(s as never, v.design as "stage")).length).toBe(0);
   });
-  it("refuses a scene without a stage layout, naming the scene", () => {
+  it("refuses a scene without a stage layout, naming the scene and why", () => {
     const r = checkedPromptStory(form([base(), base({ stage: undefined }), base()]), "F");
-    expect(r).toBe("ฉากที่ 2: แบบฉากใช้ไม่ได้");
+    expect(r).toBe("ฉากที่ 2: ยังไม่มีแบบฉาก");
   });
-  it("refuses a scene whose stage fails", () => {
-    expect(checkedPromptStory(form([base(), base({ stage: { ...layouts[4], trouble: "flood" } }), base()]), "F")).toBe("ฉากที่ 2: แบบฉากใช้ไม่ได้");
+  it("refuses a scene whose stage fails, naming the scene and the box", () => {
+    const r = checkedPromptStory(form([base(), base({ stage: { ...layouts[4], trouble: "flood" } }), base()]), "F");
+    expect(r).toMatch(/^ฉากที่ 2: แบบฉาก เรื่องที่เจอ: /);
+  });
+  it("names the pill with a forbidden word, and the tick with a figure the brief never gave", () => {
+    const pill = checkedPromptStory(form([base(), base({ stage: { ...layouts[1], good: "การันตี" } }), base()]), "F");
+    expect(pill).toMatch(/^ฉากที่ 2: แบบฉาก คนที่สอง: /);
+    const tick = checkedPromptStory(form([base(), base(), base({ stage: { ...layouts[3], ticks: ["จ่ายแทน 77,777", "สบายใจ"] } })]), "F");
+    expect(tick).toMatch(/^ฉากที่ 3: แบบฉาก ข้อ 1: /);
+    expect(tick).toContain("77777");
+  });
+  it("drops a style reference under stage, keeps it elsewhere", () => {
+    const ref = "5853e0d0-6fbf-4a38-91d5-474b108a4906";
+    const withRef = (design: string) => checkedPromptStory(form([base(), base(), base()], { design, styleRef: ref }), "F") as { styleRef?: string };
+    expect(isUploadId(ref)).toBe(true);
+    expect(withRef("stage").styleRef).toBeUndefined();
+    expect(withRef("motion").styleRef).toBe(ref);
   });
   it("still keeps motion and drops an unknown design", () => {
     expect((checkedPromptStory(form([base(), base(), base()], { design: "motion" }), "F") as Out).design).toBe("motion");

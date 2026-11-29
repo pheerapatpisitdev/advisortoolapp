@@ -76,4 +76,15 @@ describe("the price line in ละครตัวเส้น", () => {
     expect(t.baht).toBe("5");
     expect(t.text).toBe("ค่าคลิป ฿5 + รูป 0 × ฿1 = ฿5 · เสียง ElevenLabs +฿2 (ถ้าเลือก)");
   });
+  it("reads ค่ารูป ฿0 (ระบบวาด) in stage, on a paid clip and on a free one; other looks keep รูป n × ฿y", () => {
+    const paid = totalLine({ scenes: 5, pictures: 0, painter: "standard", prices, kind: "wallet", design: "stage" });
+    expect(paid.baht).toBe("5");
+    expect(paid.text).toBe("ค่าคลิป ฿5 + ค่ารูป ฿0 (ระบบวาด) = ฿5 · เสียง ElevenLabs +฿2 (ถ้าเลือก)");
+    const withVoice = totalLine({ scenes: 5, pictures: 0, painter: "standard", prices, kind: "wallet", design: "stage", voice: "abc" });
+    expect(withVoice.text).toBe("ค่าคลิป ฿5 + ค่ารูป ฿0 (ระบบวาด) + เสียง ElevenLabs ฿2 = ฿7");
+    const free = totalLine({ scenes: 5, pictures: 0, painter: "standard", prices, kind: "free", design: "stage" });
+    expect(free.text).toContain("ใช้สิทธิ์ฟรี 1 ครั้งกับค่าคลิป · ค่ารูป ฿0 (ระบบวาด) = ฿");
+    expect(free.text).not.toContain("รูป 0 ×");
+    expect(totalLine({ scenes: 5, pictures: 0, painter: "standard", prices, kind: "wallet", design: "motion" }).text).toContain("รูป 0 × ฿1");
+  });
 });
