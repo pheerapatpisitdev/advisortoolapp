@@ -592,6 +592,26 @@ it.skipIf(Boolean(process.env.IHEALTHY))("prepares the story clip samples", asyn
   for (const [name, size] of [["st-free-motion", "portrait"], ["st-free-motion-wide", "landscape"]] as const) {
     writeFileSync(join(PUB, `props/${name}.json`), JSON.stringify(storyClipProps({ ...motion, size }, size, "", "F", CONTACT, mgPlans, mgScript, mgSecs, clipLength(mgPlans), "audio/st-free-motion.wav", shown.map((x) => x ?? undefined))));
   }
+
+  // ละครตัวเส้น (design "stage", owner 2026-11-29): two clips, props/st-free-stage.json portrait and st-free-stage-2.json
+  // landscape (stage-samples.ts), every kind, trouble and help among them, every layout held to its brief by the app's
+  // own check, no scene painting a picture; their ambience comes from public/fx (remotion/sounds' st-*.mp3)
+  const { checkStage } = await import("@/lib/prompt-story/check");
+  const { STAGE_SAMPLES } = await import("./stage-samples");
+  for (const { name, size, input } of STAGE_SAMPLES) {
+    const bad = checkScript(input.scenes, input.brief);
+    if (bad.length) throw new Error(`${name}: ${JSON.stringify(bad)}`);
+    for (const sc of input.scenes) {
+      const m = checkStage(sc.stage, allowedFor(input.brief), deviceAllowed(input.brief));
+      if (Array.isArray(m) || JSON.stringify(m) !== JSON.stringify(sc.stage)) throw new Error(`${name} ${sc.stage?.kind}: ${Array.isArray(m) ? m.join(", ") : `changed to ${JSON.stringify(m)}`}`);
+    }
+    if (pictureScenes(input) !== 0 || input.scenes.some((sc) => paints(sc, input.design))) throw new Error(`${name}: a stage scene paints a picture`);
+    const sScript = [...input.scenes.map((sc) => ({ key: "freeScene" as const, voice: sc.voice })), { key: "storyContact" as const, voice: `สนใจรายละเอียดเพิ่มเติม ทักมาได้เลยนะ${input.narrator === "M" ? "ครับ" : "คะ"}` }];
+    const sSecs = sScript.map((sc) => secsOf(sc.voice));
+    const sPlans = planScenes(sScript.map((sc, i) => ({ key: sc.key, voice: sc.voice, voiceSec: sSecs[i], windows: sc.key === "storyContact" ? card : freeWindows(), fps: MOTION_FPS, ...(sc.key === "storyContact" ? {} : freeTail(input.scenes[i], sSecs[i])) })));
+    writeFileSync(join(PUB, `audio/${name}.wav`), silentWav(clipLength(sPlans)));
+    writeFileSync(join(PUB, `props/${name}.json`), JSON.stringify(storyClipProps(input, size, "", input.narrator ?? "F", CONTACT, sPlans, sScript, sSecs, clipLength(sPlans), `audio/${name}.wav`, sScript.map(() => undefined))));
+  }
 });
 
 /**
