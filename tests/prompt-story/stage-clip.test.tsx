@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { checkScript } from "@/lib/prompt-story/check";
-import { freeTail, freeWindows } from "@/lib/prompt-story/frames";
+import { figureLines, freeTail, freeWindows } from "@/lib/prompt-story/frames";
+import { clipRainy, sceneAir } from "@/lib/prompt-story/stage/air";
 import { stageLayer } from "@/lib/prompt-story/stage/clip";
 import { STAGE_HELPS, STAGE_KINDS, STAGE_TROUBLES, type StageLayout } from "@/lib/prompt-story/types";
 import { MOTION_FPS } from "@/lib/quote-video/motion";
@@ -49,6 +50,7 @@ describe("the stage sample clips", () => {
       })));
       const first = input.scenes.find((sc) => sc.stage?.kind === "hook")?.stage;
       const heading = first?.kind === "hook" ? first.lines : undefined;
+      const rainy = clipRainy(input.scenes);
       input.scenes.forEach((sc, s) => {
         const { start, dur } = plans[s];
         const c: StoryContext = {
@@ -57,11 +59,38 @@ describe("the stage sample clips", () => {
         };
         for (const share of [0.78, 0.88, 0.97]) {
           const t = share * dur;
-          const html = renderToStaticMarkup(stageLayer({ scene: sc, c, t, dur, figure: null, heading, clipT: start + t }));
+          const html = renderToStaticMarkup(stageLayer({ scene: sc, c, t, dur, figure: null, heading, rainy, clipT: start + t }));
           for (const w of wordsOf(sc.stage!)) expect(html, `${name} scene ${s + 1} (${sc.stage!.kind}) at ${share}: ${w}`).toContain(`>${w}<`);
           expect(html).not.toContain("NaN");
         }
       });
+      // the agent's card closes the clip: its name and LINE, in the clip's air
+      const card = renderToStaticMarkup(stageLayer({
+        scene: null, c: { input: {} as StoryContext["input"], size, customer: "", narrator: input.narrator ?? "F", contact: CONTACT, crowd: [], faces: {}, words: ["ทัก"], voiceSec: 2 },
+        t: 3, dur: 5, figure: null, heading, rainy, clipT: 40,
+      }));
+      expect(card).toContain(CONTACT.name);
+      expect(card).toContain(`LINE ${CONTACT.line}`);
+      expect(card).not.toContain("NaN");
     });
   }
+
+  it("rain only where the owner wants it: st-free-stage's storm and umbrella make its hook and end rain too; st-free-stage-2 has none", () => {
+    const [shop, home] = STAGE_SAMPLES.map((x) => x.input);
+    expect(clipRainy(shop.scenes)).toBe(true);
+    expect(shop.scenes.map((sc) => sceneAir(sc, true))).toEqual(["rain", "rain", "dust", "dust", "dust", "rain"]);
+    expect(clipRainy(home.scenes)).toBe(false);
+    expect(home.scenes.map((sc) => sceneAir(sc, false))).toEqual(["dust", "dust", "dust", "dust", "dust", "dust"]);
+  });
+
+  it("a figure scene shows the plan's figure lines in place of its layout", () => {
+    const { input } = STAGE_SAMPLES[0];
+    const figure = figureLines({ ...input, figure: { plan: "LIFEPROTECT", variant: "WLF19H", sex: "M", age: 35, sumAssured: 1_000_000, annual: 25_000, monthly: 2_200 } as never });
+    expect(figure?.length).toBeGreaterThan(0);
+    const sc = { ...input.scenes[4], showFigure: true };
+    const c: StoryContext = { input: {} as StoryContext["input"], size: "portrait", customer: "", narrator: "M", contact: CONTACT, crowd: [], faces: {}, words: ["ก"], voiceSec: 2 };
+    const html = renderToStaticMarkup(stageLayer({ scene: sc, c, t: 3, dur: 5, figure, rainy: true }));
+    for (const l of figure!) expect(html).toContain(`>${l.text}<`);
+    expect(html).not.toContain(">นอนโรงพยาบาล<");
+  });
 });

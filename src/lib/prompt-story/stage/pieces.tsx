@@ -18,29 +18,31 @@ export const KANIT = "Kanit";
 /** Kanit's letters run about 0.6 of the type size */
 export const KANIT_LETTER = 0.6;
 
-/** the mockup's in-between shades, made from nothing the palette holds */
+/** the mockup's in-between shades: the solid ones held in the palette (card-theme.ts st*), the see-through ones here */
 export const STAGE_INK = {
   /** plain words on the dark: the heading, the cloud's word, a tick's words */
-  words: "#f2f4f8",
+  words: C.stWords,
   warmGlow: "rgba(255,240,210,0.7)",
   coldGlow: "rgba(140,180,230,0.7)",
   goldGlow: "rgba(242,181,58,0.6)",
   /** the puddle a soaked figure stands in */
-  puddle: "#5d7ea8",
+  puddle: C.stPuddle,
   /** the cloud lit by its own lightning, and the sky in that light */
-  flash: "#55617a",
+  flash: C.stFlash,
   flashSky: "rgba(200,215,240,0.35)",
   /** an umbrella's ribs and a gold edge; words written on gold */
-  goldDeep: "#c98a12",
-  onGold: "#3a2600",
+  goldDeep: C.stGoldDeep,
+  onGold: C.stOnGold,
   /** a bill's paper and its printed lines */
-  paper: "#e9e4d6",
-  paperLine: "#9a927f",
+  paper: C.stPaper,
+  paperLine: C.stPaperLine,
   /** a shop window's light, as an rgb triple */
   shopLight: "255,214,120",
+  /** a dust mote in the light, warm white, as an rgb triple */
+  dust: "255,238,212",
   /** under a pill, and a dark window or ribbon */
   pillBack: "rgba(0,0,0,0.35)",
-  dark: "#0d1118",
+  dark: C.stDark,
 };
 const I = STAGE_INK;
 
@@ -199,6 +201,69 @@ export function Rain({ stage, t, amount, shelter }: { stage: StageBand; t: numbe
       </g>
     </g>
   );
+}
+
+/** a spotlight as the dust sees it: Cone's band, middle, spread and how lit it is */
+export type Light = { stage: StageBand; x: number; spread: number; opacity: number };
+
+/** how far (x, y) is inside a light's cone, 0–1: its opacity, softened over the cone's last 14 units to its edge */
+function inLight(l: Light, x: number, y: number): number {
+  const foot = l.stage.ground + 18;
+  if (l.opacity <= 0 || y < l.stage.y0 || y > foot) return 0;
+  const half = 26 + ((l.spread - 26) * (y - l.stage.y0)) / (foot - l.stage.y0);
+  return clamp(l.opacity) * clamp((half - Math.abs(x - l.x)) / 14);
+}
+
+/** the dust's motes in one 540-wide tile: where each starts, how fast it rises (units a second), how far it sways, its size */
+const MOTES = Array.from({ length: 48 }, (_, i) => ({
+  x: scatter(i + 200) * SHEET.w, o: scatter(i + 250), sp: 6 + scatter(i + 300) * 10, sway: 8 + scatter(i + 350) * 14,
+  ph: scatter(i + 400) * Math.PI * 2, r: 1.3 + scatter(i + 450) * 1.7,
+}));
+/** the motes that float in each light: across its cone (-1 left edge to 1 right), up it, rising, swaying, their size */
+const CONE_MOTES = Array.from({ length: 18 }, (_, i) => ({
+  u: scatter(i + 500) * 2 - 1, o: scatter(i + 540), sp: 0.05 + scatter(i + 580) * 0.08, sway: 4 + scatter(i + 620) * 8,
+  ph: scatter(i + 660) * Math.PI * 2, r: 1.6 + scatter(i + 700) * 1.8,
+}));
+
+const mote = (key: string, x: number, y: number, r: number, opacity: number) => (
+  <circle key={key} data-mote="1" cx={r2(x)} cy={r2(y)} r={r2(r)} fill={`rgb(${I.dust})`} opacity={r2(opacity)} />
+);
+
+/**
+ * the look's dust (owner chose ข, 2026-11-30): slow warm-white motes over the area (x0, y0, w, h), rising and swaying
+ * by `t` and wrapping top to bottom, tiled every 540 across, faint in the dark and bright in a light's cone; and in
+ * each light, motes that float up its cone, as bright as the light is, fading in at its foot and out at its top
+ */
+export function Dust({ x0, y0, w, h, t, lights }: { x0: number; y0: number; w: number; h: number; t: number; lights: Light[] }) {
+  const first = Math.floor(x0 / SHEET.w) - 1;
+  const last = Math.ceil((x0 + w) / SHEET.w);
+  const motes: JSX.Element[] = [];
+  for (let tile = first; tile <= last; tile++) {
+    MOTES.forEach((m, i) => {
+      const y = y0 + ((((m.o * h - t * m.sp) % h) + h) % h);
+      const x = tile * SHEET.w + m.x + Math.sin(t * 0.35 + m.ph) * m.sway;
+      if (x < x0 - 6 || x > x0 + w + 6) return;
+      const lit = Math.max(0, ...lights.map((l) => inLight(l, x, y)));
+      const twinkle = 0.75 + 0.25 * Math.sin(t * 1.3 + m.ph * 3);
+      motes.push(mote(`${tile}-${i}`, x, y, m.r * (1 + 0.4 * lit), (0.1 + 0.75 * lit) * twinkle));
+    });
+  }
+  lights.forEach((l, k) => {
+    if (l.opacity <= 0) return;
+    const foot = l.stage.ground + 18;
+    const tall = foot - l.stage.y0;
+    CONE_MOTES.forEach((m, i) => {
+      const up = (((m.o - t * m.sp) % 1) + 1) % 1;
+      const y = l.stage.y0 + up * tall;
+      const half = 26 + ((l.spread - 26) * up);
+      const x = l.x + m.u * half * 0.85 + Math.sin(t * 0.4 + m.ph) * m.sway;
+      const ends = clamp(up / 0.15) * clamp((1 - up) / 0.15);
+      const twinkle = 0.75 + 0.25 * Math.sin(t * 1.1 + m.ph * 2);
+      const o = (0.2 + 0.65 * clamp(l.opacity)) * ends * twinkle;
+      if (o >= 0.01) motes.push(mote(`l${k}-${i}`, x, y, m.r, o));
+    });
+  });
+  return <g>{motes}</g>;
 }
 
 /** a who's-who pill: left at `x`, its middle at `y`; red for the one who did not prepare, gold for the one who did */

@@ -7,6 +7,7 @@ import { clamp, r2 } from "../motion/ease";
 import { StageSubtitle, stageContact, stagePill } from "./chrome";
 import { stageBody, type StageCtx } from "./layouts";
 import { KANIT } from "./pieces";
+import { sceneAir } from "./air";
 
 /**
  * A ละครตัวเส้น clip's scene as Remotion's StoryClip draws it (owner, 2026-11-29): the stage's ground, the scene's
@@ -18,16 +19,18 @@ import { KANIT } from "./pieces";
  * One scene's layer at scene time t. `scene` null is the agent's card; `c.words` and `c.voiceSec` are the voice the
  * subtitle follows; the figure card's lines (frames.tsx figureLines) are handed in, as motionLayer's are, and so are
  * the clip's opening hook lines (the heading of every scene that has none of its own) and the clip's time `clipT`,
- * which the rain falls by.
+ * which the rain falls and the dust drifts by. `rainy` is whether the clip has rain anywhere (air.ts clipRainy): the scene's
+ * air is sceneAir's.
  */
 export function stageLayer(p: {
-  scene: PromptScene | null; c: StoryContext; t: number; dur: number; figure: StageCtx["figure"]; heading?: StageCtx["heading"]; clipT?: number;
+  scene: PromptScene | null; c: StoryContext; t: number; dur: number; figure: StageCtx["figure"]; heading?: StageCtx["heading"]; rainy: boolean; clipT?: number;
 }): JSX.Element {
   const { scene, c, t, dur, clipT } = p;
   const { w, h } = SIZES[c.size];
+  const air = sceneAir(scene, p.rainy);
   const body = scene
-    ? stageBody(scene, { size: c.size, dur, figure: p.figure, heading: p.heading, clipT }, t)
-    : stageContact({ contact: c.contact, customer: c.customer, narrator: c.narrator, size: c.size, t, clipT });
+    ? stageBody(scene, { size: c.size, dur, figure: p.figure, heading: p.heading, clipT, air }, t)
+    : stageContact({ contact: c.contact, customer: c.customer, narrator: c.narrator, size: c.size, t, clipT, air });
   return (
     <div style={{ display: "flex", position: "relative", width: w, height: h, overflow: "hidden", background: STORY_CLIP_COLORS.stGround, fontFamily: KANIT }}>
       {body}

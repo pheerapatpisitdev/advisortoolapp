@@ -6,6 +6,7 @@ import { StageSubtitle, stageContact, stagePill } from "@/lib/prompt-story/stage
 import { SMALL_PRINT } from "@/lib/prompt-story/motion/chrome";
 import { sheetBox, subBox } from "@/lib/prompt-story/stage/sheet";
 import { stageJoin, stageLayer } from "@/lib/prompt-story/stage/clip";
+import { clipRainy, sceneAir } from "@/lib/prompt-story/stage/air";
 import { letters } from "@/lib/prompt-story/motion/fit";
 import { STAGE_HELPS, STAGE_TROUBLES, type PromptScene, type StageLayout } from "@/lib/prompt-story/types";
 import type { StoryContext } from "@/lib/quote-video/story-motion";
@@ -203,7 +204,7 @@ describe("the subtitle, the pill and the agent's card", () => {
 
   it("closes on the agent's card: name, phone, LINE, both lines, small print, footer; no pill", () => {
     for (const size of SIZE_LIST) {
-      const html = renderToStaticMarkup(stageLayer({ scene: null, c: c(size), t: 3, dur: 5, figure: null }));
+      const html = renderToStaticMarkup(stageLayer({ scene: null, c: c(size), t: 3, dur: 5, figure: null, rainy: true }));
       expect(html).toContain(CONTACT.name);
       expect(html).toContain(`LINE ${CONTACT.line}`);
       expect(html).toContain(CONTACT.phone);
@@ -225,7 +226,7 @@ describe("the subtitle, the pill and the agent's card", () => {
 
   it("a scene's layer has its body, its subtitle and the pill", () => {
     for (const size of SIZE_LIST) {
-      const html = renderToStaticMarkup(stageLayer({ scene: scene(LAYOUTS.end.m), c: c(size), t: 4.5, dur: 5, figure: null }));
+      const html = renderToStaticMarkup(stageLayer({ scene: scene(LAYOUTS.end.m), c: c(size), t: 4.5, dur: 5, figure: null, rainy: true }));
       expect(html).toContain(">ร่ม<");
       expect(html).toContain(`${CONTACT.name} · LINE ${CONTACT.line}`);
       expect(html).toContain(`>${words[words.length - 1]}<`);
@@ -339,5 +340,88 @@ describe("the frame behind the sheet", () => {
         expect(html).not.toContain('data-flash="1"');
       }
     }
+  });
+});
+
+/**
+ * the look's air (owner chose ข, 2026-11-30): rain in a scene about rain (a storm trouble or an umbrella help), and in
+ * the hook, the end and the agent's card of a clip that has one; slow dust motes in the light everywhere else
+ */
+describe("the air: rain or dust", () => {
+  const frame = (html: string) => /<svg[^>]*>[\s\S]*?<\/svg>/.exec(html)![0];
+  const HOSPITAL: StageLayout = { kind: "alone", who: "ก", trouble: "hospital", troubleWord: "นอน รพ." };
+  const FIRE: StageLayout = { kind: "split", bad: "ก", good: "ข", trouble: "fire", troubleWord: "ไฟ", help: "shield", helpWord: "โล่" };
+  const UMBRELLA_RESCUE: StageLayout = { kind: "rescue", who: "ข", help: "umbrella", helpWord: "ร่ม", ticks: ["หนึ่ง", "สอง"] };
+  const drops = (html: string) => (frame(html).match(/<line /g) ?? []).length;
+  // the motes lie over the sheet, in their own frame-wide svg
+  const motes = (html: string) => [...html.matchAll(/<circle data-mote="1"[^>]*opacity="([^"]+)"/g)].map((m) => Number(m[1]));
+  const moteSvg = (html: string) => /<svg[^>]*>(?:(?!<\/svg>)[\s\S])*data-mote[\s\S]*?<\/svg>/.exec(html)?.[0] ?? "";
+
+  it("a scene is about rain when its trouble is the storm or its help the umbrella; hook, end and the card follow the clip", () => {
+    expect(sceneAir(scene(LAYOUTS.split.m), false)).toBe("rain");
+    expect(sceneAir(scene(UMBRELLA_RESCUE), false)).toBe("rain");
+    expect(sceneAir(scene({ kind: "number", value: 1, unit: "บาท", tag: "ก", who: "ข", trouble: "storm" }), false)).toBe("rain");
+    for (const m of [HOSPITAL, FIRE, LAYOUTS.number.m, LAYOUTS.rescue.m]) {
+      expect(sceneAir(scene(m), true), m.kind).toBe("dust");
+      expect(sceneAir(scene(m), false), m.kind).toBe("dust");
+    }
+    for (const m of [LAYOUTS.hook.m, LAYOUTS.end.m]) {
+      expect(sceneAir(scene(m), true)).toBe("rain");
+      expect(sceneAir(scene(m), false)).toBe("dust");
+    }
+    // a scene with no layout is drawn as a hook; the agent's card closes the clip
+    expect(sceneAir(scene(undefined), true)).toBe("rain");
+    expect(sceneAir(null, true)).toBe("rain");
+    expect(sceneAir(null, false)).toBe("dust");
+    expect(clipRainy([scene(HOSPITAL), scene(LAYOUTS.split.m)])).toBe(true);
+    expect(clipRainy([scene(HOSPITAL), scene(UMBRELLA_RESCUE)])).toBe(true);
+    expect(clipRainy([scene(HOSPITAL), scene(FIRE), scene(LAYOUTS.end.m)])).toBe(false);
+  });
+
+  it("rain is the default; dust draws motes and no drops, in every size", () => {
+    for (const size of SIZE_LIST) {
+      const rain = body(HOSPITAL, size, 3, { clipT: 7 });
+      expect(drops(rain), size).toBeGreaterThan(10);
+      expect(motes(rain)).toHaveLength(0);
+      const dust = body(HOSPITAL, size, 3, { clipT: 7, air: "dust" });
+      expect(drops(dust), size).toBe(0);
+      expect(motes(dust).length, size).toBeGreaterThan(20);
+      expect(dust).not.toContain(C.stRain);
+      pure(dust);
+    }
+  });
+
+  it("the motes are brighter in the cone than out of it, and drift by the clip's time", () => {
+    const dust = body(HOSPITAL, "portrait", 3, { clipT: 7, air: "dust" });
+    const o = motes(dust);
+    expect(Math.max(...o)).toBeGreaterThan(3 * Math.min(...o));
+    expect(Math.min(...o)).toBeGreaterThan(0);
+    expect(moteSvg(body(HOSPITAL, "portrait", 1, { clipT: 10, air: "dust" }))).toBe(moteSvg(body(HOSPITAL, "portrait", 2, { clipT: 10, air: "dust" })));
+    expect(moteSvg(body(HOSPITAL, "portrait", 3, { clipT: 7, air: "dust" }))).not.toBe(moteSvg(body(HOSPITAL, "portrait", 3, { clipT: 9, air: "dust" })));
+    // over the sheet, so the cone does not cover the motes that shine in it
+    expect(dust.indexOf("data-mote")).toBeGreaterThan(dust.indexOf('viewBox="0 0 540 600"'));
+  });
+
+  it("the split's divider still spans the frame in dust", () => {
+    expect(frame(body(FIRE, "landscape", 3, { air: "dust" }))).toMatch(/<rect x="[^"]+" y="351" width="[^"]+" height="2"/);
+  });
+
+  it("the umbrella still keeps the rain off what it covers", () => {
+    const m = LAYOUTS.split.m;
+    const open = body(m, "portrait", DUR - 0.3, { clipT: 5 });
+    const shut = body({ ...m, help: "shield" } as StageLayout, "portrait", DUR - 0.3, { clipT: 5 });
+    expect(drops(open)).toBeLessThan(drops(shut));
+  });
+
+  it("a stage layer takes its air from its scene and the clip", () => {
+    const cOf = (size: VideoSize): StoryContext => ({ input: {} as StoryContext["input"], size, customer: "", narrator: "F", contact: { name: "ก", phone: "081" }, crowd: [], faces: {}, words: ["ก"], voiceSec: 1 });
+    const layer = (sc: PromptScene | null, rainy: boolean) => renderToStaticMarkup(stageLayer({ scene: sc, c: cOf("portrait"), t: 2, dur: 5, figure: null, rainy, clipT: 4 }));
+    expect(drops(layer(scene(HOSPITAL), true))).toBe(0);
+    expect(drops(layer(scene(LAYOUTS.split.m), false))).toBeGreaterThan(10);
+    expect(drops(layer(scene(LAYOUTS.end.m), true))).toBeGreaterThan(10);
+    expect(drops(layer(scene(LAYOUTS.end.m), false))).toBe(0);
+    expect(drops(layer(null, true))).toBeGreaterThan(10);
+    expect(drops(layer(null, false))).toBe(0);
+    expect(motes(layer(null, false)).length).toBeGreaterThan(20);
   });
 });

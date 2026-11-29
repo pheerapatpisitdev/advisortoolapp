@@ -449,6 +449,17 @@ export const STORY_CLIP_COLORS = {
   stLine: "#7d8696",
   stTick: "#6fd39d",
   stContact: "#e8d6a8",
+  /* the mockup's in-between shades the pieces draw with (stage/pieces.tsx STAGE_INK): plain words on the dark, a soaked
+     figure's puddle, the cloud in its own lightning, an umbrella's ribs and a gold edge, words on gold, a bill's paper
+     and its printed lines, a dark window or ribbon */
+  stWords: "#f2f4f8",
+  stPuddle: "#5d7ea8",
+  stFlash: "#55617a",
+  stGoldDeep: "#c98a12",
+  stOnGold: "#3a2600",
+  stPaper: "#e9e4d6",
+  stPaperLine: "#9a927f",
+  stDark: "#0d1118",
 } as const;
 
 /**

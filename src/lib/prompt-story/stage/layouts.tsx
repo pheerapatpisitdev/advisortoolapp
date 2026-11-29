@@ -4,13 +4,14 @@ import { SIZES, type VideoSize } from "@/lib/quote-video/timeline";
 import { plainStage, type PromptScene, type StageHelp, type StageLayout } from "../types";
 import { clamp, ease, r2 } from "../motion/ease";
 import { fitSize } from "../motion/fit";
-import { Cone, Figure, GOLD_FILL, Help, KANIT, KANIT_LETTER, Pill, Rain, StageDefs, STAGE_INK, Tick, Trouble, umbrellaShelter, Words, type Shelter } from "./pieces";
+import { Cone, Dust, Figure, GOLD_FILL, Help, KANIT, KANIT_LETTER, Pill, Rain, StageDefs, STAGE_INK, Tick, Trouble, umbrellaShelter, Words, type Light, type Shelter } from "./pieces";
+import type { StageAir } from "./air";
 import { LOWER, SHEET, sheetBox, STAGE_BEATS, UPPER, WHOLE, type StageBand } from "./sheet";
 
 /**
  * ละครตัวเส้น's scenes (owner, 2026-11-29, mockup v2's DRAW.hook/split/number/rescue/end; spec "Motion"): each kind
  * drawn on the 540 × 600 sheet (sheet.ts) as a pure function of the scene's time `t`, its beats from STAGE_BEATS, and
- * the look's light rain over the whole frame behind it. A `showFigure` scene with the plan's figure card shows the
+ * the look's air over the whole frame behind it: light rain, or dust motes in the spotlights (air.ts). A `showFigure` scene with the plan's figure card shows the
  * card's lines in ตัวเลขใหญ่'s look in place of its layout. Every scene but the ones that write their own top lines
  * (hook, end) carries the clip's opening question as its heading, as the mockup's split does.
  */
@@ -19,9 +20,10 @@ const C = STORY_CLIP_COLORS;
 
 /**
  * what a scene is drawn with: the frame's size, the scene's length, the figure card's lines (frames.tsx figureLines),
- * the clip's opening hook lines for the heading, and the clip's time, which the rain falls by so it runs on across joins
+ * the clip's opening hook lines for the heading, the clip's time, which the rain falls and the dust drifts by so they run
+ * on across joins, and the scene's air (air.ts sceneAir; none = rain)
  */
-export type StageCtx = { size: VideoSize; dur: number; figure: { text: string; big?: boolean }[] | null; heading?: [string, string]; clipT?: number };
+export type StageCtx = { size: VideoSize; dur: number; figure: { text: string; big?: boolean }[] | null; heading?: [string, string]; clipT?: number; air?: StageAir };
 
 /** 0 before a, 1 after b, a straight line between */
 const ramp = (t: number, a: number, b: number) => (b > a ? clamp((t - a) / (b - a)) : t >= b ? 1 : 0);
@@ -78,6 +80,37 @@ export function frameRain({ size, t, amount, shelter, extra }: { size: VideoSize
   );
 }
 
+/** a view over the whole frame in the sheet's units, lined up with the sheet, and its edges */
+function frameView(size: VideoSize, children: (x0: number, y0: number, vw: number, vh: number) => JSX.Element | (JSX.Element | null)[] | null): JSX.Element {
+  const { w, h } = SIZES[size];
+  const b = sheetBox(size);
+  const x0 = -b.x / b.scale;
+  const y0 = -b.y / b.scale;
+  const vw = w / b.scale;
+  const vh = h / b.scale;
+  return (
+    <svg width={w} height={h} viewBox={`${r2(x0)} ${r2(y0)} ${r2(vw)} ${r2(vh)}`} style={{ position: "absolute", left: 0, top: 0 }}>
+      {children(x0, y0, vw, vh)}
+    </svg>
+  );
+}
+
+/**
+ * the look's dust over the whole frame (owner chose ข, 2026-11-30): slow motes drifting up and swaying by the clip's
+ * time, bright in a spotlight's cone (`lights`, in the sheet's units) and faint outside it. Laid over the sheet, so the
+ * cones' light does not hide the motes that shine in it (frameAir draws what lies behind the sheet)
+ */
+export function frameDust({ size, t, lights }: { size: VideoSize; t: number; lights: Light[] }): JSX.Element {
+  return frameView(size, (x0, y0, vw, vh) => <Dust x0={x0} y0={y0} w={vw} h={vh} t={t} lights={lights} />);
+}
+
+/** behind the sheet: the scene's rain (frameRain), or in dust only its frame extras (the dust itself is frameDust, over the sheet) */
+export function frameAir(p: { size: VideoSize; t: number; air: StageAir; amount: number; shelter?: Shelter; extra?: FrameExtra }): JSX.Element {
+  if (p.air === "rain") return frameRain(p);
+  const extra = p.extra;
+  return frameView(p.size, (x0, _y0, vw) => (extra ? extra(x0, x0 + vw) : null));
+}
+
 /** the sheet placed in the frame: its svg, scaled by sheetBox, with the pieces' defs */
 export function SheetSvg({ size, children }: { size: VideoSize; children: JSX.Element | (JSX.Element | null)[] }) {
   const b = sheetBox(size);
@@ -121,20 +154,25 @@ function frameFlash(stage: StageBand, flash: number, x0: number, x1: number) {
 }
 const flashOf = (hit: number) => Math.sin(Math.PI * clamp(hit));
 
-/** a drawn scene: the sheet's drawing, the frame's rain amount and shelter, whether it takes the heading, and its frame extras */
-type Drawn = { sheet: JSX.Element; rain: number; shelter?: Shelter; heading: boolean; frame?: FrameExtra };
+/**
+ * a drawn scene: the sheet's drawing, the frame's rain amount and shelter, its spotlights (the dust shines in them),
+ * whether it takes the heading, and its frame extras
+ */
+type Drawn = { sheet: JSX.Element; rain: number; shelter?: Shelter; lights: Light[]; heading: boolean; frame?: FrameExtra };
 type Kind<K extends StageLayout["kind"]> = (m: Extract<StageLayout, { kind: K }>, ctx: StageCtx, t: number) => Drawn;
 
 /** เปิดคำถาม: the figure under a white light, the question over it */
 const hook: Kind<"hook"> = (m, _ctx, t) => {
   const B = STAGE_BEATS.hook;
   const i = ease(ramp(t, B.figureSec[0], B.figureSec[1]));
+  const L: Light = { stage: WHOLE, x: SHEET.w / 2, spread: 130, opacity: 0.55 * i };
   return {
     rain: 0.5,
     heading: false,
+    lights: [L],
     sheet: (
       <>
-        <Cone stage={WHOLE} rgb={C.stWhite} x={SHEET.w / 2} spread={130} opacity={0.55 * i} />
+        <Cone {...L} rgb={C.stWhite} />
         <Figure x={SHEET.w / 2} ground={WHOLE.ground} s={1.25} pose="stand" wet={0} glow="warm" opacity={i} />
         <Heading small={m.lines[0]} big={m.lines[1]} k={ease(ramp(t, B.linesSec[0], B.linesSec[1]))} />
       </>
@@ -155,9 +193,12 @@ const split: Kind<"split"> = (m, { dur: d }, t) => {
   const hit = ramp(t, B.strike[0] * d, B.strike[1] * d);
   const hp = ramp(t, B.helpIn[0] * d, B.helpIn[1] * d);
   const hx = HELP_X[m.help] ?? SPLIT_X;
+  const top: Light = { stage: UPPER, x: SPLIT_X, spread: 100, opacity: topOn };
+  const bottom: Light = { stage: LOWER, x: hx, spread: 100, opacity: botOn };
   return {
     rain: 1,
     heading: true,
+    lights: [top, bottom],
     shelter: m.help === "umbrella" ? umbrellaShelter(LOWER, hx, hp) : undefined,
     // the divider across the frame (the sheet is narrower in square and landscape), and the storm's flash out to its edges
     frame: (x0, x1) => (
@@ -168,14 +209,14 @@ const split: Kind<"split"> = (m, { dur: d }, t) => {
     ),
     sheet: (
       <>
-        <Cone stage={UPPER} rgb={C.stRed} x={SPLIT_X} spread={100} opacity={topOn} />
+        <Cone {...top} rgb={C.stRed} />
         {m.trouble === "storm" ? <Rain stage={UPPER} t={t} amount={0.6 * hit} /> : null}
         <g opacity={r2(topOn)}>
           <Trouble kind={m.trouble} stage={UPPER} x={SPLIT_X} p={tp} strike={hit} word={m.troubleWord} t={t} sky={false} />
         </g>
         {struck(UPPER, SPLIT_X, hit, topOn)}
         <StagePill text={m.bad} stage={UPPER} red opacity={0.45 + 0.55 * topOn} />
-        <Cone stage={LOWER} rgb={C.stGold} x={hx} spread={100} opacity={botOn} />
+        <Cone {...bottom} rgb={C.stGold} />
         <Figure x={hx} ground={LOWER.ground} s={1} pose={hp > 0.2 ? "hold" : "stand"} wet={0} glow="warm" opacity={botOn} />
         <g opacity={r2(botOn)}>
           <Help kind={m.help} stage={LOWER} x={hx} p={hp} word={m.helpWord} t={t} />
@@ -209,12 +250,14 @@ const number: Kind<"number"> = (m, { dur: d }, t) => {
   const fs = fitSize(m.value.toLocaleString("en-US"), 300, 84, KANIT_LETTER);
   const k = ease(ramp(t, 0, B.countFrom * d));
   const g = WHOLE.ground;
+  const L: Light = { stage: WHOLE, x: SIDE_X, spread: 90, opacity: 0.8 };
   return {
     rain: 0.6,
     heading: true,
+    lights: [L],
     sheet: (
       <>
-        <Cone stage={WHOLE} rgb={C.stRed} x={SIDE_X} spread={90} opacity={0.8} />
+        <Cone {...L} rgb={C.stRed} />
         {m.trouble === "storm" ? (
           <Trouble kind="storm" stage={NUMBER_CLOUD.stage} x={NUMBER_CLOUD.x} p={1} strike={1} word="" t={t} />
         ) : (
@@ -243,13 +286,15 @@ const rescue: Kind<"rescue"> = (m, { dur: d }, t) => {
   // the shop's window lights with the light; every other help stands whole
   const p = m.help === "shop" ? 0.25 + 0.75 * light : 1;
   const tick = (at: number) => ease(ramp(t, at * d, at * d + DIM_SEC));
+  const L: Light = { stage: WHOLE, x: SIDE_X, spread: 100, opacity: 0.25 + 0.65 * light };
   return {
     rain: 0.55,
     heading: true,
+    lights: [L],
     shelter: m.help === "umbrella" ? umbrellaShelter(WHOLE, SIDE_X, 1) : undefined,
     sheet: (
       <>
-        <Cone stage={WHOLE} rgb={C.stGold} x={SIDE_X} spread={100} opacity={0.25 + 0.65 * light} />
+        <Cone {...L} rgb={C.stGold} />
         <Figure x={SIDE_X} ground={WHOLE.ground} s={1} pose="hold" wet={0} glow="warm" opacity={1} />
         <Help kind={m.help} stage={WHOLE} x={SIDE_X} p={p} word={m.helpWord} t={t} />
         <StagePill text={m.who} stage={WHOLE} red={false} />
@@ -272,13 +317,15 @@ const alone: Kind<"alone"> = (m, { dur: d }, t) => {
   const hit = ramp(t, B.strike[0] * d, B.strike[1] * d);
   const g = WHOLE.ground;
   const inner: StageBand = { y0: g - (g - WHOLE.y0) / ALONE_SCALE, y1: g + (WHOLE.y1 - g) / ALONE_SCALE, ground: g };
+  const L: Light = { stage: WHOLE, x: ALONE_X, spread: 120, opacity: 0.85 };
   return {
     rain: 0.8,
     heading: true,
+    lights: [L],
     frame: m.trouble === "storm" ? (x0, x1) => frameFlash(WHOLE, flashOf(hit), x0, x1) : undefined,
     sheet: (
       <>
-        <Cone stage={WHOLE} rgb={C.stRed} x={ALONE_X} spread={120} opacity={0.85} />
+        <Cone {...L} rgb={C.stRed} />
         {m.trouble === "storm" ? <Rain stage={WHOLE} t={t} amount={0.6 * hit} /> : null}
         <g transform={`translate(${ALONE_X} ${g}) scale(${ALONE_SCALE}) translate(${-ALONE_X} ${-g})`}>
           <Trouble kind={m.trouble} stage={inner} x={ALONE_X} p={tp} strike={hit} word={m.troubleWord} t={t} sky={false} />
@@ -299,6 +346,8 @@ const end: Kind<"end"> = (m, { dur: d }, t) => {
   return {
     rain: 0.3,
     heading: false,
+    // no spotlight: the dust hangs faint over the dark stage
+    lights: [],
     sheet: (
       <>
         {at(B.small) > 0 ? <Words text={m.lines[0]} x={mid} y={250} size={34} width={470} fill={STAGE_INK.words} opacity={at(B.small)} /> : null}
@@ -319,12 +368,14 @@ function figureCard(lines: { text: string; big?: boolean }[], t: number): Drawn 
   const steps = lines.map((l) => (l.big ? 64 : 48));
   const total = steps.reduce((a, b) => a + b, 0);
   let y = 320 - total / 2;
+  const L: Light = { stage: WHOLE, x: 110, spread: 90, opacity: 0.85 };
   return {
     rain: 0.5,
     heading: true,
+    lights: [L],
     sheet: (
       <>
-        <Cone stage={WHOLE} rgb={C.stGold} x={110} spread={90} opacity={0.85} />
+        <Cone {...L} rgb={C.stGold} />
         <Figure x={110} ground={WHOLE.ground} s={0.95} pose="stand" wet={0} glow="warm" opacity={1} />
         <g opacity={r2(k)} transform={`translate(0 ${r2((1 - k) * 18)})`}>
           {lines.map((l, i) => {
@@ -352,8 +403,8 @@ function drawn(m: StageLayout, ctx: StageCtx, t: number): Drawn {
 }
 
 /**
- * A stage scene at scene time t, the whole frame: the ground, the look's rain over it (falling by the clip's time when
- * given), and the sheet with the scene's kind under the clip's heading. A scene with no layout is drawn as plainStage of
+ * A stage scene at scene time t, the whole frame: the ground, the scene's air over it (rain or dust, falling or drifting
+ * by the clip's time when given), and the sheet with the scene's kind under the clip's heading. A scene with no layout is drawn as plainStage of
  * its screen words.
  */
 export function stageBody(scene: PromptScene, ctx: StageCtx, t: number): JSX.Element {
@@ -362,11 +413,12 @@ export function stageBody(scene: PromptScene, ctx: StageCtx, t: number): JSX.Ele
   const head = d.heading && ctx.heading && ctx.heading[1] ? <Heading small={ctx.heading[0]} big={ctx.heading[1]} /> : null;
   return (
     <div style={{ display: "flex", position: "relative", width: w, height: h, overflow: "hidden", background: C.stGround, fontFamily: KANIT }}>
-      {frameRain({ size: ctx.size, t: ctx.clipT ?? t, amount: d.rain, shelter: d.shelter, extra: d.frame })}
+      {frameAir({ size: ctx.size, t: ctx.clipT ?? t, air: ctx.air ?? "rain", amount: d.rain, shelter: d.shelter, extra: d.frame })}
       <SheetSvg size={ctx.size}>
         {d.sheet}
         {head}
       </SheetSvg>
+      {ctx.air === "dust" ? frameDust({ size: ctx.size, t: ctx.clipT ?? t, lights: d.lights }) : null}
     </div>
   );
 }

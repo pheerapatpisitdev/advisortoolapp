@@ -7,6 +7,7 @@ import { motionBars, motionWipe } from "@/lib/prompt-story/motion/chrome";
 import { motionJoin, motionLayer } from "@/lib/prompt-story/motion/clip";
 import { stageJoin, stageLayer } from "@/lib/prompt-story/stage/clip";
 import { stageSounds } from "@/lib/prompt-story/stage/sound";
+import { clipRainy } from "@/lib/prompt-story/stage/air";
 import { STORY_CLIP_COLORS } from "@/lib/card-theme";
 import { TRANSITIONS } from "@/lib/quote-video/job";
 import { XFADE } from "@/lib/quote-video/timeline";
@@ -108,6 +109,8 @@ export function StoryClip(p: StoryClipProps) {
   // ละครตัวเส้น: the clip's opening hook lines, the heading of every scene that has none of its own
   const hook = stage ? freeIn?.scenes.find((x) => x.stage?.kind === "hook")?.stage : undefined;
   const heading = hook?.kind === "hook" ? hook.lines : undefined;
+  // ละครตัวเส้น: whether the clip has rain anywhere, so its hook, end and card rain too (air.ts)
+  const rainy = stage && freeIn ? clipRainy(freeIn.scenes) : false;
   const wipes: number[] = [];
   const layers = p.scenes.map((sc, s) => {
     if (T < sc.start || T >= sc.start + sc.dur) return null;
@@ -122,7 +125,7 @@ export function StoryClip(p: StoryClipProps) {
       const scene = sc.key === "storyContact" ? null : freeIn.scenes[s];
       return (
         <AbsoluteFill key={`${sc.key}-${s}`} style={{ overflow: "hidden", ...stageJoin(s, t, T, next?.start) }}>
-          <KeepWords>{stageLayer({ scene, c, t, dur: sc.dur, figure, heading, clipT: T })}</KeepWords>
+          <KeepWords>{stageLayer({ scene, c, t, dur: sc.dur, figure, heading, rainy, clipT: T })}</KeepWords>
         </AbsoluteFill>
       );
     }

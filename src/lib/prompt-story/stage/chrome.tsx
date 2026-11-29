@@ -8,8 +8,9 @@ import { SMALL_PRINT } from "../motion/chrome";
 import { abs, box } from "../motion/css";
 import { ease, r2, rise } from "../motion/ease";
 import { fitSize } from "../motion/fit";
-import { frameRain, SheetSvg } from "./layouts";
-import { Cone, KANIT, KANIT_LETTER, STAGE_INK } from "./pieces";
+import { frameAir, frameDust, SheetSvg } from "./layouts";
+import type { StageAir } from "./air";
+import { Cone, KANIT, KANIT_LETTER, STAGE_INK, type Light } from "./pieces";
 import { pillTop, SHEET, sheetBox, subBox, WHOLE } from "./sheet";
 
 /**
@@ -70,9 +71,11 @@ export function stagePill({ contact, size }: { contact: StoryContext["contact"];
  * The clip's last scene on the stage: a gold light, the agent's photo or initial, name and own lines, the kicker for
  * the customer or the general one, the two closing lines in the narrator's voice, phone and LINE, the small print
  * every agent's card carries (motion/chrome.tsx SMALL_PRINT, in its two halves so Thai breaks only at the space), and
- * the footer. Laid out on the sheet's box.
+ * the footer. Laid out on the sheet's box, in the clip's air (rain when the clip has rain, else dust; none = rain).
  */
-export function stageContact({ contact, customer, narrator, size, t, clipT }: { contact: StoryContext["contact"]; customer: string; narrator: "F" | "M"; size: VideoSize; t: number; clipT?: number }): JSX.Element {
+export function stageContact({ contact, customer, narrator, size, t, clipT, air = "rain" }: {
+  contact: StoryContext["contact"]; customer: string; narrator: "F" | "M"; size: VideoSize; t: number; clipT?: number; air?: StageAir;
+}): JSX.Element {
   const { w, h } = SIZES[size];
   const b = sheetBox(size);
   const s = b.scale;
@@ -85,13 +88,15 @@ export function stageContact({ contact, customer, narrator, size, t, clipT }: { 
   const inner = 480 * s;
   const face = u(136);
   const fit = (text: string, px: number) => fitSize(text, inner, u(px), KANIT_LETTER);
+  const light: Light = { stage: WHOLE, x: SHEET.w / 2, spread: 170, opacity: 0.6 * ease(t / 0.7) };
   const tag = { fontSize: u(22), fontWeight: 500, lineHeight: 1.3, whiteSpace: "nowrap", borderRadius: 999, padding: `${u(6)}px ${u(16)}px` } as const;
   return (
     <div style={{ display: "flex", position: "relative", width: w, height: h, overflow: "hidden", background: C.stGround, fontFamily: KANIT }}>
-      {frameRain({ size, t: clipT ?? t, amount: 0.3 })}
+      {frameAir({ size, t: clipT ?? t, air, amount: 0.3 })}
       <SheetSvg size={size}>
-        <Cone stage={WHOLE} rgb={C.stGold} x={SHEET.w / 2} spread={170} opacity={0.6 * ease(t / 0.7)} />
+        <Cone {...light} rgb={C.stGold} />
       </SheetSvg>
+      {air === "dust" ? frameDust({ size, t: clipT ?? t, lights: [light] }) : null}
       <div style={abs({ left: b.x, top: b.y, width: u(SHEET.w), height: u(SHEET.h), flexDirection: "column", alignItems: "center", justifyContent: "center" })}>
         <div style={box({ fontSize: fit(kicker, 24), fontWeight: 500, lineHeight: 1.3, whiteSpace: "nowrap", color: C.stContact, ...rise(t, 0.15, u(12)) })}>{kicker}</div>
         <div style={box({ fontSize: fit(lines[0], 32), fontWeight: 800, lineHeight: 1.25, whiteSpace: "nowrap", color: STAGE_INK.words, marginTop: u(8), ...rise(t, 0.33, u(16)) })}>{lines[0]}</div>
