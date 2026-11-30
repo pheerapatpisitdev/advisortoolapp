@@ -494,6 +494,8 @@ export const STORY_CLIP_COLORS = {
   /* the accent as an rgb triple (a lit shop window), and an umbrella's soft ribs */
   stwAccentRgb: "232,137,43",
   stwRib: "#f3b06c",
+  /* ละครตัวเส้น round 2's props (stage/sets.tsx): a parcel's cardboard, the same in both looks (the storyboard mockup's) */
+  stBox: "#d8a465",
 } as const;
 
 /**

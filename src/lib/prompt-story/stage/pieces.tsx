@@ -74,7 +74,7 @@ export function Words({ text, x, y, size, width, fill, bold = false, anchor = "m
 }
 
 /** stroked lines that glow: a blurred copy in `glow` under the crisp ones in `stroke` (no glow: the crisp ones alone) */
-function GlowLines({ d, stroke, width, glow }: { d: string[]; stroke: string; width: number; glow?: string }) {
+export function GlowLines({ d, stroke, width, glow }: { d: string[]; stroke: string; width: number; glow?: string }) {
   return (
     <>
       {glow ? (
@@ -89,7 +89,7 @@ function GlowLines({ d, stroke, width, glow }: { d: string[]; stroke: string; wi
   );
 }
 /** a filled shape that glows: its blurred copy in `glow`, then the shape (no glow: the shape alone) */
-const GlowFill = ({ d, glow, children }: { d: string; glow?: string; children: ReactNode }) => (
+export const GlowFill = ({ d, glow, children }: { d: string; glow?: string; children: ReactNode }) => (
   <>
     {glow ? <path d={d} fill={glow} filter={GLOW} /> : null}
     {children}

@@ -104,6 +104,10 @@ export type StagePalette = {
   edge: string | null;
   /** the hospital bed's blanket */
   blanket: string;
+  /** a parcel's cardboard (the box prop) */
+  box: string;
+  /** a screen's face: the bedside monitor, the office computer, a phone */
+  screen: string;
   /** a flame's outside, middle and heart */
   flame: [string, string, string];
   /** the subtitle's pill, its words and the word being spoken */
@@ -161,6 +165,8 @@ const dark: StagePalette = {
   ringBand: C.stFigure,
   edge: null,
   blanket: C.blanket,
+  box: C.stBox,
+  screen: C.stDark,
   flame: [C.stRedPill, C.stGoldBottom, C.stGoldTop],
   subBack: C.stSubBack,
   subWords: C.white,
@@ -220,6 +226,8 @@ const white: StagePalette = {
   ringBand: null,
   edge: C.stwInk,
   blanket: C.stwBlanket,
+  box: C.stBox,
+  screen: C.stwPaper,
   flame: [C.stwRed, C.stwAccent, C.stwAccentPale],
   subBack: C.stwSub,
   subWords: C.white,
