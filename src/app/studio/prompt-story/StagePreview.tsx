@@ -4,15 +4,16 @@ import type { StageAir } from "@/lib/prompt-story/stage/air";
 import { StageSubtitle } from "@/lib/prompt-story/stage/chrome";
 import { stageBody } from "@/lib/prompt-story/stage/layouts";
 import { KANIT } from "@/lib/prompt-story/stage/pieces";
-import type { PromptScene } from "@/lib/prompt-story/types";
+import type { PromptScene, StageLook } from "@/lib/prompt-story/types";
 import { SIZES, type VideoSize } from "@/lib/quote-video/timeline";
 
 /**
  * A ละครตัวเส้น scene's small preview beside its words in the script editor: the very drawing the clip is made with
  * (stage/layouts.tsx stageBody and its subtitle), at the real frame's px, scaled down to the box. A clock plays the scene,
  * holds its end and plays it again; with reduced motion it stands still where every word is in. The clip's heading (its first
- * hook scene's lines) and the scene's air (air.ts sceneAir, clipRainy) are handed in so the preview matches the clip. The premium
- * card's scene is drawn only when the clip is made, and is said so in words.
+ * hook scene's lines) and the scene's air (air.ts sceneAir, clipRainy) are handed in so the preview matches the clip, and its look
+ * (white or the dark stage). A storyboard's shot card hands in a scene of that shot alone. The premium card's scene is drawn only
+ * when the clip is made, and is said so in words.
  */
 
 /** a scene's length here: there is no voice to time it by yet */
@@ -25,6 +26,10 @@ const FONT = "https://fonts.googleapis.com/css2?family=Kanit:wght@500;800&displa
 /** the clock redraws at most this often: a dozen scenes may be on the page */
 const FRAME_MS = 1000 / 30;
 
+/** what moves in a scene's shots, for its clock to start again on: never the words typed */
+const shotsMotion = (shots: NonNullable<PromptScene["shots"]>): string =>
+  shots.map((x) => [x.place, x.camera, ...x.cast.map((a) => `${a.action}>${a.then ?? ""}`), ...x.props.map((p) => p.kind)].join(",")).join("|");
+
 /** the scene's time `sec` seconds after its preview started */
 export const previewTime = (sec: number): number => Math.min(STILL, sec % LOOP);
 
@@ -36,9 +41,11 @@ function onReducedChange(then: () => void) {
 }
 const reducedNow = () => typeof window.matchMedia === "function" && window.matchMedia(REDUCED).matches;
 
-export function StagePreview({ scene, size, heading, air, still = false, label = "ภาพตัวอย่างฉาก" }: {
+export function StagePreview({ scene, size, heading, air, look, still = false, label = "ภาพตัวอย่างฉาก" }: {
   scene: PromptScene;
   size: VideoSize;
+  /** the clip's look (the form's chips); none draws white, as the clip does */
+  look?: StageLook;
   /** the clip's opening hook lines, the heading of a scene that has none of its own */
   heading?: [string, string];
   /** the scene's air as the clip draws it (sceneAir over the draft's scenes) */
@@ -54,7 +61,8 @@ export function StagePreview({ scene, size, heading, air, still = false, label =
   const [width, setWidth] = useState(PREVIEW_W[size]);
   const ref = useRef<HTMLDivElement>(null);
   const drawn = !scene.showFigure;
-  const kind = scene.stage?.kind;
+  // a story shot's preview starts again when what moves in it changes (place, camera, actions, props), as a layout's does with its kind; never for a word typed
+  const kind = scene.stage?.kind ?? (scene.shots?.length ? shotsMotion(scene.shots) : undefined);
 
   // the box's width as laid out: the drawing is scaled to it
   useEffect(() => {
@@ -114,7 +122,7 @@ export function StagePreview({ scene, size, heading, air, still = false, label =
       <div ref={ref} role="img" aria-label={label} style={{ ...frame, position: "relative", overflow: "hidden" }} className="rounded-lg bg-[var(--ct-ground)] ring-1 ring-[var(--ct-hair)]">
         <div aria-hidden style={{ position: "absolute", left: 0, top: 0, width: w, height: h, transform: `scale(${(width / w).toFixed(4)})`, transformOrigin: "0 0", pointerEvents: "none", fontFamily: KANIT }}>
           <div style={{ display: "flex", position: "relative", width: w, height: h }}>
-            {stageBody(scene, { size, dur: PREVIEW_DUR, figure: null, heading, air }, t)}
+            {stageBody(scene, { size, dur: PREVIEW_DUR, figure: null, heading, air, look }, t)}
             <StageSubtitle words={words.length ? words : [scene.screen]} voiceSec={PREVIEW_DUR - 0.5} size={size} t={t} />
           </div>
         </div>
