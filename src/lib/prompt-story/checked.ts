@@ -2,9 +2,9 @@ import { isUploadId } from "@/lib/scene-library/upload-rules";
 import { storyFigure, type StoryFigure } from "@/lib/quote-video/story";
 import { sizeOf } from "@/lib/quote-video/timeline";
 import { DEFAULT_NARRATOR_FACE, FACES } from "@/lib/story/faces";
-import { allowedFor, briefTax, checkDevice, checkMotion, checkStage, deviceAllowed } from "./check";
-import { motionReasons, stageReason } from "./motion-words";
-import { BRIEF_MAX, isPromptFormat, MOTION_KINDS, paints, REWRITES_DONE, REWRITES_PER_DRAFT, SCENE_COUNTS, SCREEN_MAX, TITLE_MAX, type PictureStyle, type PromptScene, type PromptStoryInput } from "./types";
+import { allowedFor, briefTax, checkDevice, checkMotion, checkShots, checkStage, deviceAllowed } from "./check";
+import { motionReasons, shotReason, stageReason } from "./motion-words";
+import { BRIEF_MAX, isPromptFormat, MOTION_KINDS, paints, REWRITES_DONE, readStageLook, REWRITES_PER_DRAFT, SCENE_COUNTS, SCREEN_MAX, TITLE_MAX, type PictureStyle, type PromptScene, type PromptStoryInput } from "./types";
 
 /**
  * คลิปตามโจทย์'s form, checked on the server before anything is held: the brief and the script as
@@ -72,15 +72,24 @@ export function checkedPromptStory(v: Record<string, unknown>, narrator: "F" | "
       sc.showFigure = true;
       shown = true;
     }
-    // a ละครตัวเส้น scene must carry a layout that passes its check
+    // a ละครตัวเส้น scene carries a layout that passes its check, or story shots: one of the two, never both
     if (design === "stage") {
-      const st = checkStage(o.stage, allowedFor(brief, figure), allowed);
-      if (Array.isArray(st)) {
-        // a scene with no layout at all has no box to name
-        if (!o.stage || typeof o.stage !== "object") return `ฉากที่ ${i + 1}: ยังไม่มีแบบฉาก`;
-        return `ฉากที่ ${i + 1}: ${st.length ? [...new Set(st.map(stageReason))].join(" · ") : "แบบฉากใช้ไม่ได้"}`;
+      const hasStage = o.stage !== undefined && o.stage !== null;
+      const hasShots = o.shots !== undefined && o.shots !== null;
+      if (hasStage && hasShots) return `ฉากที่ ${i + 1}: ใส่ได้แบบฉากหรือช็อตอย่างใดอย่างหนึ่ง ไม่ใช่ทั้งสองอย่าง`;
+      if (hasShots) {
+        const sh = checkShots(o.shots, allowedFor(brief, figure), allowed);
+        if (sh.length && typeof sh[0] === "string") return `ฉากที่ ${i + 1}: ${[...new Set((sh as string[]).map(shotReason))].join(" · ")}`;
+        sc.shots = sh as NonNullable<PromptScene["shots"]>;
+      } else {
+        const st = checkStage(o.stage, allowedFor(brief, figure), allowed);
+        if (Array.isArray(st)) {
+          // a scene with no layout at all has no box to name
+          if (!o.stage || typeof o.stage !== "object") return `ฉากที่ ${i + 1}: ยังไม่มีแบบฉาก`;
+          return `ฉากที่ ${i + 1}: ${st.length ? [...new Set(st.map(stageReason))].join(" · ") : "แบบฉากใช้ไม่ได้"}`;
+        }
+        sc.stage = st;
       }
-      sc.stage = st;
     }
     // a layout (โมชันกราฟิก only) that fails its check refuses the request, naming each box as the editor does; without
     // that look (motion only: ละครตัวเส้น's is checked above) it is dropped, and so it is under the premium card, which draws the figure in its place
@@ -99,6 +108,7 @@ export function checkedPromptStory(v: Record<string, unknown>, narrator: "F" | "
   const face = v.faces && typeof v.faces === "object" ? (v.faces as Record<string, unknown>).narrator : undefined;
   return {
     ...(design ? { design } : {}),
+    ...(design === "stage" ? { stageLook: readStageLook(v.stageLook) } : {}),
     product: "FREESTORY", draftId: v.draftId, brief, title, caption, scenes,
     ...(isPromptFormat(v.format) ? { format: v.format } : {}),
     style: v.style as PictureStyle, painter: v.painter as PromptStoryInput["painter"],
