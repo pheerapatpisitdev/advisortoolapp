@@ -210,6 +210,32 @@ describe("a story shot keeps its words on the sheet and its heading over the act
   });
 });
 
+describe("a moving camera never cuts the figures at the sheet's foot", () => {
+  // the sheet's geometry is one in every size (sheet.ts sheetBox only places it), so the plan's boxes hold for all three
+  for (const camera of ["zoomIn", "zoomOut", "follow"] as const) {
+    it(`${camera}: with a cloud, a number or a bill, every place and action, the whole action stays above the sheet's foot`, () => {
+      const highs: StageProp[][] = [[PROP.cloud], [PROP.number], [PROP.bill], [PROP.number, PROP.cloud]];
+      for (const props of highs) {
+        for (const place of STAGE_PLACES) {
+          for (const action of STAGE_ACTIONS) {
+            const s: ActShot = { place, cast: [{ action, label: LABEL1 }], props, camera, words: [SMALL, BIG] };
+            for (const u of [0, 0.5, 1]) {
+              const plan = shotPlan(s, u, u * 4);
+              const at = `${camera} ${place} ${action} ${props.map((p) => p.kind).join("+")} u${u}`;
+              for (const box of plan.action) {
+                expect(box.y1, `${at} foot`).toBeLessThanOrEqual(SHEET.h);
+                expect(box.y0, `${at} under the heading`).toBeGreaterThanOrEqual(plan.ceiling - 0.01);
+              }
+              const g = Math.max(...plan.bands[0].actors.map((a) => a.ground)) * plan.camera.s + plan.camera.ty;
+              expect(g, `${at} ground`).toBeLessThanOrEqual(SHEET.h - 6);
+            }
+          }
+        }
+      }
+    });
+  }
+});
+
 describe("two actors never overlap", () => {
   it("every pair of actions, in every place and camera", () => {
     for (const place of STAGE_PLACES) {
@@ -274,6 +300,11 @@ describe("a scene of shots", () => {
     expect(sceneShotAt(sc, 9, 3 - SHOT_BEATS.fadeSec).fade).toBe(1);
     expect(sceneShotAt(sc, 9, 6.1).index).toBe(2);
     expect(sceneShotAt(sc, 9, 9)).toMatchObject({ index: 2, u: 1, fade: 1 });
+    // a short middle shot still comes up to full between its cuts: each fade is at most half the shorter shot beside it
+    const short = scene([two[0], two[1], two[2]]);
+    expect(sceneShotAt(short, 0.9, 0.45).fade).toBeCloseTo(1, 6);
+    expect(sceneShotAt(short, 0.9, 0.3).fade).toBe(0);
+    expect(sceneShotAt(short, 0.9, 0.375).fade).toBeCloseTo(0.5, 6);
     // one shot: no cut, no fade
     for (const t of [0, 2, 4]) expect(sceneShotAt(scene([two[0]]), 4, t)).toMatchObject({ index: 0, fade: 1 });
   });
@@ -335,6 +366,16 @@ describe("rain and sound for shots", () => {
     expect(sceneAir(scene([dry, hospital]), true)).toBe("dust");
     expect(clipRainy([scene([dry]), scene([hospital, umbrella])])).toBe(true);
     expect(clipRainy([scene([dry]), scene([hospital])])).toBe(false);
+  });
+
+  it("a cloud's flash fades toward its band's foot, no hard edge", () => {
+    for (const look of ["white", "dark"] as const) {
+      const html = renderToStaticMarkup(stageBody(scene([cloud]), ctx("portrait", { dur: 4, look, air: "rain" }), 0.5 * 4));
+      const flash = /<rect data-flash="frame"[^>]*>/.exec(html);
+      expect(flash, look).not.toBeNull();
+      expect(flash![0], look).toMatch(/fill="url\(#stShotFlash\)"/);
+      expect(html, look).toMatch(/<linearGradient id="stShotFlash"[^>]*>.*stop-opacity="0"/);
+    }
   });
 
   it("only the rain shots draw rain", () => {

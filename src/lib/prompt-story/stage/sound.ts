@@ -142,7 +142,8 @@ const ramp = (x: number) => Math.max(0, Math.min(1, x));
  */
 export function spanVolume(kind: "bed" | "loop", T: number, span: Pick<StageSpan, "from" | "to" | "cutFrom" | "cutTo">, scenes: { start: number; voiceSec: number }[], total: number): number {
   const half = XFADE / 2;
-  const cut = SHOT_BEATS.fadeSec;
+  // a short shot's cut fades over at most half of it (shots.tsx sceneShotAt)
+  const cut = Math.min(SHOT_BEATS.fadeSec, (span.to - span.from) / 2);
   // at a shot cut the picture comes up over the fade after it and goes down over the fade before it
   const rise = span.cutFrom ? ramp((T - span.from) / cut) : span.from <= 0 ? 1 : ramp((T - span.from - half) / half);
   const fall = span.cutTo ? ramp((span.to - T) / cut) : span.to >= total ? 1 : ramp((span.to - half - T) / half);

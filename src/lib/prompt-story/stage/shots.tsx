@@ -64,7 +64,8 @@ export const ZOOM = { in: 1.35, out: 1.25, follow: 1.15 } as const;
 
 /**
  * which of a scene's shots shows at scene time `t`, its share `u`, its start `at` and length `dur`, and `fade`: 0 at a
- * cut between two of them, back to 1 SHOT_BEATS.fadeSec either side (a scene of one shot never fades)
+ * cut between two of them, back to 1 SHOT_BEATS.fadeSec either side, or half the shorter shot beside it when that is
+ * less (a scene of one shot never fades)
  */
 export function sceneShotAt(scene: PromptScene, dur: number, t: number): { index: number; u: number; fade: number; at: number; dur: number } {
   const n = Math.max(1, scene.shots?.length ?? 1);
@@ -73,7 +74,8 @@ export function sceneShotAt(scene: PromptScene, dur: number, t: number): { index
   for (let i = 1; i < n; i++) if (t >= times[i].at) index = i;
   const { at, dur: d } = times[index];
   let fade = 1;
-  for (let i = 1; i < n; i++) fade = Math.min(fade, clamp(Math.abs(t - times[i].at) / SHOT_BEATS.fadeSec));
+  // each cut's fade is at most half the shorter shot beside it, so a short shot still comes up to full between its cuts
+  for (let i = 1; i < n; i++) fade = Math.min(fade, clamp(Math.abs(t - times[i].at) / Math.min(SHOT_BEATS.fadeSec, times[i - 1].dur / 2, times[i].dur / 2)));
   return { index, u: d > 0 ? clamp((t - at) / d) : 1, fade, at, dur: d };
 }
 
@@ -145,8 +147,25 @@ const samplesU = (a: ActorSpot) => (a.from === null ? [0, 0.2, 0.4, 0.55, 0.7, 0
 /** the line's half width and a little: what a box keeps round the joints */
 const LINE_PAD = 4;
 
+/** what actorExtent and headOf found, by what they depend on (never the time): a shot's frames ask the same every frame */
+const EXTENTS = new Map<string, { box: Box; heldBox: Box | null }>();
+const HEADS = new Map<string, P2>();
+const extentKey = (a: ActorSpot) => JSON.stringify([a.actor.action, a.actor.then ?? "", a.face, a.from !== null, a.carrier, a.caller]);
+/** a cache that never grows past a few shots' worth */
+function remember<T>(m: Map<string, T>, key: string, make: () => T): T {
+  const hit = m.get(key);
+  if (hit) return hit;
+  if (m.size > 400) m.clear();
+  const v = make();
+  m.set(key, v);
+  return v;
+}
+
 /** an actor's box about its mark and ground (x 0, ground 0) over the whole shot, and its held prop's middle at each sample */
 function actorExtent(a: ActorSpot): { box: Box; heldBox: Box | null } {
+  return remember(EXTENTS, extentKey(a), () => measureActor(a));
+}
+function measureActor(a: ActorSpot): { box: Box; heldBox: Box | null } {
   const pts: P2[] = [];
   const held: Box[] = [];
   for (const u of samplesU(a)) {
@@ -595,7 +614,7 @@ function placeProps(shot: ActShot, s: Slot, actors: ActorSpot[], ext: { box: Box
           break;
         }
         case "shield":
-          cands.push(...near(112, g - 108), ...near(112, g - 140), ...across([380, 160, 270], g - 120));
+          cands.push(...near(112, g - 108), ...near(112, g - 140), ...across([380, 160, 270], g - 120), ...near(112, g - 190), ...across([380, 160, MID], topL + 70));
           break;
         case "closed":
           cands.push(...near(130, g - 120), ...across([400, 140], g - 120), ...near(130, g - 180), ...across([140, MID, 400], topL + 60));
@@ -619,10 +638,7 @@ function placeProps(shot: ActShot, s: Slot, actors: ActorSpot[], ext: { box: Box
   return { props: result, score: total };
 }
 /** an actor's head about its mark and ground, in the pose it ends the shot in */
-const headOf = (a: ActorSpot): P2 => {
-  const p = rigPoints({ x: 0, ground: 0, s: 1, face: a.face, pose: poseAt(a, 1, 0) });
-  return p.head;
-};
+const headOf = (a: ActorSpot): P2 => remember(HEADS, extentKey(a), () => rigPoints({ x: 0, ground: 0, s: 1, face: a.face, pose: poseAt(a, 1, 0) }).head);
 
 /* ---------------------------------------------------------------- the camera */
 
@@ -642,41 +658,62 @@ function cameraAt(shot: ActShot, u: number, bands: BandWork[], { words, wordsFin
   const slot = bands[0].slot;
   const feet = toSheet(slot, [first.spot.mark, first.spot.ground]);
   const g = toSheet(slot, [0, slot.band.ground])[1];
-  let s = 1;
-  let tx = 0;
-  let ty = 0;
+  // the camera's own zoom at u, and where it aims at a zoom s
+  let want: number;
+  let aim: (s: number) => [number, number];
   if (shot.camera === "zoomIn") {
-    s = 1 + (Math.min(ZOOM.in, fit) - 1) * inout(u);
-    tx = feet[0] * (1 - s);
-    ty = feet[1] * (1 - s);
+    want = 1 + (Math.min(ZOOM.in, fit) - 1) * inout(u);
+    aim = (s) => [feet[0] * (1 - s), feet[1] * (1 - s)];
   } else if (shot.camera === "zoomOut") {
     const z = Math.min(ZOOM.out, fit);
-    s = z - (z - 1) * inout(u);
+    want = z - (z - 1) * inout(u);
     const xs = bands[0].actors.map((a) => toSheet(slot, [a.spot.mark, 0])[0]);
     const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
-    tx = cx * (1 - s);
-    ty = g * (1 - s);
+    aim = (s) => [cx * (1 - s), g * (1 - s)];
   } else {
-    s = Math.min(ZOOM.follow, fit);
-    const vmin = MID / s;
-    const vmax = W - MID / s;
+    want = Math.min(ZOOM.follow, fit);
     const walker = first.spot.from !== null;
-    let v: number;
-    if (walker) {
-      const q = inout(clamp(u / SHOT_BEATS.walkIn));
-      v = first.spot.face > 0 ? vmin + (vmax - vmin) * q : vmax - (vmax - vmin) * q;
-    } else v = clamp(feet[0], vmin, vmax);
-    tx = MID - v * s;
-    ty = g * (1 - s);
+    const q = inout(clamp(u / SHOT_BEATS.walkIn));
+    aim = (s) => {
+      const vmin = MID / s;
+      const vmax = W - MID / s;
+      const v = walker ? (first.spot.face > 0 ? vmin + (vmax - vmin) * q : vmax - (vmax - vmin) * q) : clamp(feet[0], vmin, vmax);
+      return [MID - v * s, g * (1 - s)];
+    };
   }
-  // slide to keep the words on the sheet and the action under the ceiling
-  let xr: [number, number] = [-Infinity, Infinity];
-  let yr: [number, number] = [-Infinity, Infinity];
-  for (const w of words) {
-    xr = both(xr, [EDGE - w.x0 * s, W - EDGE - w.x1 * s]);
-    yr = both(yr, [ceiling - w.y0 * s, H - EDGE - w.y1 * s]);
+  /**
+   * the slides that keep, at zoom s, every word on the sheet and the whole action (the figures' feet too) between the
+   * ceiling and the sheet's foot; empty when no slide can
+   */
+  const room = (s: number): { xr: [number, number]; yr: [number, number] } => {
+    let xr: [number, number] = [-Infinity, Infinity];
+    let yr: [number, number] = [-Infinity, Infinity];
+    for (const w of words) {
+      xr = both(xr, [EDGE - w.x0 * s, W - EDGE - w.x1 * s]);
+      yr = both(yr, [ceiling - w.y0 * s, H - EDGE - w.y1 * s]);
+    }
+    for (const a of action) yr = both(yr, [ceiling - a.y0 * s, H - EDGE - a.y1 * s]);
+    return { xr, yr };
+  };
+  const fits = (s: number) => {
+    const { xr, yr } = room(s);
+    return xr[0] <= xr[1] && yr[0] <= yr[1];
+  };
+  // when a moving word asks for more room than the zoom leaves, zoom less rather than cut a word or the feet
+  let s = want;
+  if (!fits(s) && fits(1)) {
+    let lo = 1;
+    let hi = s;
+    for (let i = 0; i < 24; i++) {
+      const mid = (lo + hi) / 2;
+      if (fits(mid)) lo = mid;
+      else hi = mid;
+    }
+    s = lo;
   }
-  for (const a of action) yr = both(yr, [ceiling - a.y0 * s, Infinity]);
+  let [tx, ty] = aim(s);
+  const { xr, yr } = room(s);
+  // and, when it can, never show the sheet's edge
   const xs = both(xr, [W - W * s, 0]);
   const ys = both(yr, [H - H * s, 0]);
   tx = within(tx, xs[0] <= xs[1] ? xs : xr);
@@ -684,7 +721,7 @@ function cameraAt(shot: ActShot, u: number, bands: BandWork[], { words, wordsFin
   return { s: r4(s), tx: r2(tx), ty: r2(ty) };
 }
 
-/** the furthest zoom that keeps every word across the sheet and the action from the ceiling to the words' foot */
+/** the furthest zoom that keeps every word across the sheet and the whole action, words and feet, between the ceiling and the sheet's foot */
 function maxZoom(words: Box[], action: Box[], ceiling: number): number {
   let fit = Infinity;
   if (words.length) {
@@ -692,7 +729,7 @@ function maxZoom(words: Box[], action: Box[], ceiling: number): number {
     if (span > 0) fit = Math.min(fit, (W - 2 * EDGE) / span);
   }
   const top = Math.min(...action.map((a) => a.y0), ...words.map((w) => w.y0));
-  const foot = words.length ? Math.max(...words.map((w) => w.y1)) : -Infinity;
+  const foot = Math.max(...action.map((a) => a.y1), ...words.map((w) => w.y1));
   if (foot > top) fit = Math.min(fit, (H - EDGE - ceiling) / (foot - top));
   // the margin a slide needs as words move a little within a shot (a sign's swing, a shield's rise)
   return Math.max(1, Math.min(fit * 0.98, 10));
@@ -762,7 +799,19 @@ export function shotDrawn(shot: ActShot, ctx: StageCtx, u: number, t: number, pa
   const frame = (x0: number, x1: number) => (
     <>
       {plan.bands.length > 1 ? <rect x={r2(x0)} y={DIVIDER_Y} width={r2(x1 - x0)} height="2" fill={pal.soft} /> : null}
-      {struck && flash > 0.05 ? <rect data-flash="frame" x={r2(x0)} y={struck.band.y0} width={r2(x1 - x0)} height={struck.band.y1 - struck.band.y0} fill={pal.flashSky} opacity={r2(flash)} /> : null}
+      {struck && flash > 0.05 ? (
+        <>
+          {/* the flash lights the sky most and fades out toward the band's foot: no hard edge across the frame */}
+          <defs>
+            <linearGradient id="stShotFlash" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor={pal.flashSky} stopOpacity="1" />
+              <stop offset="0.55" stopColor={pal.flashSky} stopOpacity="0.6" />
+              <stop offset="1" stopColor={pal.flashSky} stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          <rect data-flash="frame" x={r2(x0)} y={struck.band.y0} width={r2(x1 - x0)} height={struck.band.y1 - struck.band.y0} fill="url(#stShotFlash)" opacity={r2(flash)} />
+        </>
+      ) : null}
     </>
   );
   return {
