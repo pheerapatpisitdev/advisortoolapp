@@ -22,7 +22,8 @@ export const KANIT = "Kanit";
 export const KANIT_LETTER = 0.6;
 
 const GLOW_ID = "stGlow";
-const GLOW = `url(#${GLOW_ID})`;
+/** the glow filter a drawing names (StageDefs defines it when the look glows); the rig names it too */
+export const GLOW = `url(#${GLOW_ID})`;
 
 /** the gold words' fill: the palette's goldTop at a word's top to its goldBottom at its foot (the dark look's goldFill names it) */
 export const GoldWords = ({ pal }: { pal: StagePalette }) => (
