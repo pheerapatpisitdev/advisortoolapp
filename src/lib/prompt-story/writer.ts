@@ -60,10 +60,12 @@ const replyMs = (count: number) => TIMEOUT_MS + 2_500 * Math.max(0, count - 8);
 /**
  * motion's layouts: about 450 tokens a scene. ละครตัวเส้น's storyboard runs up to 3 shots a scene, each with two actors,
  * two props and a heading: a 12-scene reply of 3-shot scenes is sized at 5,400–9,200 tokens (11,600 pessimistically,
- * a Thai letter a token), so 1,000 a scene, and the time in step (12 scenes 123 s; the retry too fits the page's 300 s)
+ * a Thai letter a token), so 1,000 a scene, and the time in step: 12 s a scene over 3 (12 scenes 168 s, about 77 tokens a
+ * second). The app runs on Cloudflare Workers, where a request has no wall-clock limit while the client is connected
+ * (wrangler.jsonc's cpu_ms counts CPU only); the page's 300 s maxDuration binds only on the paused Vercel standby
  */
 const layoutTokens = (count: number, design: PromptDesign) => (design === "stage" ? 900 + 1000 * count : Math.max(3000, 900 + 450 * count));
-const layoutMs = (count: number, design: PromptDesign) => (design === "stage" ? 60_000 + 7_000 * Math.max(0, count - 3) : 60_000 + 3_000 * Math.max(0, count - 8));
+const layoutMs = (count: number, design: PromptDesign) => (design === "stage" ? 60_000 + 12_000 * Math.max(0, count - 3) : 60_000 + 3_000 * Math.max(0, count - 8));
 const defaultAsk = (count: number, design?: PromptDesign): Ask => async (system, user) => {
   const messages = [{ role: "user" as const, content: `${system}\n\n${user}` }];
   if (!design) return (await chat({ tier: "small", task: WRITER_TASK, json: true, maxTokens: replyTokens(count), timeoutMs: replyMs(count), messages })).text;
@@ -73,6 +75,15 @@ const defaultAsk = (count: number, design?: PromptDesign): Ask => async (system,
     maxTokens: layoutTokens(count, design), timeoutMs: layoutMs(count, design), messages,
   })).text;
 };
+
+/** a heading cut to at most `max` letters, never just before a Thai vowel or tone mark (the editor's cutTo) */
+function cutHeading(text: string, max: number): string {
+  const c = [...text.trim()];
+  if (c.length <= max) return c.join("");
+  let n = max;
+  while (n > 1 && /[ัิ-ฺ็-๎]/.test(c[n])) n--;
+  return c.slice(0, n).join("").trim();
+}
 
 /** a scene's layout when the writer's failed twice, its device failed, or the cap took its picture: its screen words as an opening line, free */
 export function plainMotion(screen: string): MotionLayout {
@@ -540,9 +551,14 @@ export async function writeStory(input: { brief: string; scenes: SceneCount; fig
     // ละครตัวเส้น (spec: a scene failing twice becomes one empty-place stand shot with its screen words as the heading):
     // the scene keeps its words when they and that shot pass; else the fixed outline, as one such shot whose heading fits
     if (design === "stage") {
-      const own = [plainShot(s.screen)];
-      scenes[i] = ownWords(s) && !failed(checkShots(own, allowed, forDevice))
-        ? { voice: s.voice, screen: s.screen, picture: "", ...(s.showFigure ? { showFigure: true } : {}), shots: own }
+      // the screen as the heading, else cut to fit (the editor's firstShot), else no heading: `words` is optional on a shot,
+      // so an unsplittable screen never costs the scene its own voice and screen
+      const whole = plainShot(s.screen);
+      const { words, ...bare } = whole;
+      const fits = [whole, ...(words ? [{ ...bare, words: [cutHeading(words[0], SH.small), cutHeading(words[1], SH.big)] as [string, string] }] : []), bare]
+        .map((shot) => [shot]).find((own) => !failed(checkShots(own, allowed, forDevice)));
+      scenes[i] = ownWords(s) && fits
+        ? { voice: s.voice, screen: s.screen, picture: "", ...(s.showFigure ? { showFigure: true } : {}), shots: fits }
         : { ...plainLine(i), picture: "", shots: [{ ...plainShot(""), words: [...PLAIN_STAGE_LINES[i % PLAIN_STAGE_LINES.length]] }] };
       continue;
     }

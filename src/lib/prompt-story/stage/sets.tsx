@@ -315,6 +315,8 @@ type PropProps = {
 
 /** how far a falling paper (36 × 22, turned up to 34°) reaches above and below its middle, and a little air */
 const PAPER_REACH = 22;
+/** air kept round the big number besides the paper's reach, so a falling paper never touches its digits */
+const NUMBER_MARGIN = 10;
 
 /**
  * the band the falling bills fall down: the whole of it, or, kept off a stretch [top, foot], the larger of the gaps above
@@ -323,8 +325,8 @@ const PAPER_REACH = 22;
  */
 export function billFall(band: StageBand, keepOff?: [number, number]): StageBand | null {
   if (!keepOff) return band;
-  const above: [number, number] = [band.y0, keepOff[0] - PAPER_REACH];
-  const below: [number, number] = [keepOff[1] + PAPER_REACH, band.ground - 10];
+  const above: [number, number] = [band.y0, keepOff[0] - PAPER_REACH - NUMBER_MARGIN];
+  const below: [number, number] = [keepOff[1] + PAPER_REACH + NUMBER_MARGIN, band.ground - 10];
   const [lo, hi] = above[1] - above[0] >= below[1] - below[0] ? above : below;
   if (hi - lo < 2 * PAPER_REACH) return null;
   return { ...band, y0: lo, ground: hi + 10 };

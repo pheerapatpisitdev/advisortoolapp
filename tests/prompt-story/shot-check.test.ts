@@ -28,6 +28,12 @@ describe("checkShot", () => {
     expect(why(oks([one]))).toContain("shots[0].cast");
     expect(ok({ ...shot, camera: "wide", cast: [{ action: "sad" }] })).toEqual({ ...shot, camera: "wide", cast: [{ action: "sad" }] });
   });
+  it("refuses another insurer's name and a stray figure in an actor label and in a prop word", () => {
+    expect(why(ok({ ...shot, cast: [{ action: "sit", label: "ลูกค้า AIA" }, { action: "stand" }] }))).toContain("shot.cast[0].label");
+    expect(why(ok({ ...shot, props: [{ kind: "umbrella", word: "ไทยประกันชีวิต" }] }))).toContain("shot.props[0].word");
+    expect(why(ok({ ...shot, cast: [{ action: "sit", label: "คุณ 77777" }, { action: "stand" }] }))).toContain("shot.cast[0].label");
+    expect(why(ok({ ...shot, props: [{ kind: "umbrella", word: "จ่าย 99999" }] }))).toContain("shot.props[0].word");
+  });
   it("fails an empty big heading", () => {
     expect(why(ok({ ...shot, words: ["ก", ""] }))).toContain("shot.words[1]");
   });

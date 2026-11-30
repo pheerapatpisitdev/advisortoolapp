@@ -124,16 +124,17 @@ describe("writer: ละครตัวเส้น storyboard shots", () => {
     expect(r.scenes[1].shots).toEqual([plainShot(words.screen)]);
   });
 
-  it("a screen too long for the heading falls further, to the fixed outline as one passing shot", async () => {
+  it("a screen too long for the heading keeps the scene's own words, the heading cut to fit", async () => {
     const long = { screen: "ค่ารักษาแพงขึ้นทุกปีไม่หยุดเลย" };
     expect(passes([plainShot(long.screen)])).toBe(false);
     const ask = vi.fn().mockResolvedValue(reply([withStage(hook), withShots([{ ...walk, place: "moon" }], long), withStage(end)]));
     const r = await writeStory({ brief: BRIEF, scenes: 3, design: "stage", ask });
     if (!r.ok) throw new Error("not ok");
     expect(r.notes).toEqual([1]);
-    expect(r.scenes[1].screen).toBe("ช่วยให้ครอบครัวไปต่อได้");
+    expect(r.scenes[1].screen).toBe(long.screen);
+    expect(r.scenes[1].voice).toBe(words.voice);
     expect(r.scenes[1].stage).toBeUndefined();
-    expect(r.scenes[1].shots).toEqual([{ place: "empty", cast: [{ action: "stand" }], props: [], camera: "wide", words: ["ช่วยให้ครอบครัว", "ไปต่อได้"] }]);
+    expect(r.scenes[1].shots).toEqual([{ place: "empty", cast: [{ action: "stand" }], props: [], camera: "wide", words: ["", "ค่ารักษาแพงขึ้นทุกปีไ"] }]);
     expect(passes(r.scenes[1].shots)).toBe(true);
   });
 
@@ -207,7 +208,7 @@ describe("writer: ละครตัวเส้น storyboard shots", () => {
     const stage = chat.mock.calls[0][0] as { maxTokens: number; timeoutMs: number };
     expect(tokens).toBeGreaterThan(900 + 450 * 12); // the round-1 budget would have cut it
     expect(tokens).toBeLessThanOrEqual(stage.maxTokens);
-    expect(stage).toMatchObject({ maxTokens: 12_900, timeoutMs: 123_000 });
+    expect(stage).toMatchObject({ maxTokens: 12_900, timeoutMs: 168_000 });
     chat.mockClear();
     await writeStory({ brief: BRIEF, scenes: 12, design: "motion" });
     expect(chat.mock.calls[0][0]).toMatchObject({ maxTokens: 6300, timeoutMs: 72_000 });

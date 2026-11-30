@@ -27,7 +27,7 @@ import { fhcScript, isFhcInput, type FhcSceneKey, type FhcVideoInput } from "./f
 import { fhcWindows } from "./fhc-motion";
 import { topicOf } from "@/lib/story/topics";
 import { isPromptStory, paints, pictureScenes, promptFreePrice, promptPicturePrice, promptStoryPrice, type MotionKind, type PromptStoryInput } from "@/lib/prompt-story/types";
-import { motionReason, stageReason } from "@/lib/prompt-story/motion-words";
+import { motionReason, shotReason, stageReason } from "@/lib/prompt-story/motion-words";
 import { allowedFor, checkScene, checkScript } from "@/lib/prompt-story/check";
 import { drawScenePicture } from "@/lib/prompt-story/pictures";
 import { assetPicture } from "@/lib/prompt-story/asset-picture";
@@ -1029,9 +1029,10 @@ const renderKeyOf = (): Promise<string | null> => providerKey("gcp");
 
 /** the script's fields as the agent knows them */
 const FIELD: Record<string, string> = { voice: "คำพูด", screen: "ข้อความบนจอ", picture: "ภาพ", device: "อุปกรณ์" };
+// a ละครตัวเส้น shot's reason ("shots[0].words[1]: …") is its ช็อต's, named the same way
 // a โมชันกราฟิก layout's reason ("motion.lines[0]: ยาวเกิน 22") is the แบบฉาก's, its box named as the editor labels it
 const reasonWords = (r: string, kind?: MotionKind) =>
-  /^motion[.:]/.test(r) ? motionReason(r, kind) : /^stage[.:]/.test(r) ? stageReason(r) : r.replace(/^(voice|screen|picture|device): /, (_, f: string) => `${FIELD[f]}: `);
+  /^motion[.:]/.test(r) ? motionReason(r, kind) : /^stage[.:]/.test(r) ? stageReason(r) : /^shots?[.:[]/.test(r) ? shotReason(r) : r.replace(/^(voice|screen|picture|device): /, (_, f: string) => `${FIELD[f]}: `);
 
 /**
  * Starts a คลิปตามโจทย์ (spec 2026-10-16, Money): the script, as the agent may have edited it, is

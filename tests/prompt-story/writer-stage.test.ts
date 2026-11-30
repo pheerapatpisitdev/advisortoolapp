@@ -116,7 +116,7 @@ describe("writer: ละครตัวเส้น", () => {
     expect(r.scenes[1]).toEqual({ ...own, picture: "", shots: [{ place: "empty", cast: [{ action: "stand" }], props: [], camera: "wide", words: ["ค่ารักษาแพงขึ้นทุกปี", "ไม่หยุดนะ"] }] });
   });
 
-  it("a 30-letter screen with no space, failing twice, takes the fixed outline with a shot that passes", async () => {
+  it("a 30-letter screen with no space, failing twice, keeps its own words with a heading cut to fit", async () => {
     const long = { screen: "ค่ารักษาแพงขึ้นทุกปีไม่หยุดเลย" };
     expect([...long.screen].length).toBe(30);
     const ask = vi.fn().mockResolvedValue(reply([sc(hook), sc({ kind: "nope" }, long), sc(end)]));
@@ -124,9 +124,9 @@ describe("writer: ละครตัวเส้น", () => {
     if (!r.ok) throw new Error("not ok");
     expect(r.notes).toEqual([1]);
     expect(r.scenes[1].picture).toBe("");
-    expect(r.scenes[1].screen).toBe("ช่วยให้ครอบครัวไปต่อได้");
+    expect(r.scenes[1].screen).toBe(long.screen);
     expect(r.scenes[1].stage).toBeUndefined();
-    expect(r.scenes[1].shots?.[0].words).toEqual(["ช่วยให้ครอบครัว", "ไปต่อได้"]);
+    expect(r.scenes[1].shots?.[0].words?.[1].length).toBeLessThanOrEqual(22);
     expect(shotsOk(r.scenes[1].shots)).toBe(true);
   });
 
@@ -174,7 +174,7 @@ describe("writer: ละครตัวเส้น", () => {
     await writeStory({ brief: BRIEF, scenes: 5, design: "stage" });
     expect(chat).toHaveBeenCalledWith(expect.objectContaining({
       tier: "small", task: "prompt-story-script", json: true, prefer: "claude-sonnet-5", within: ["gemini-3.7-flash", "gpt-5"], effort: "low",
-      maxTokens: 5900, timeoutMs: 74_000,
+      maxTokens: 5900, timeoutMs: 84_000,
     }));
   });
 

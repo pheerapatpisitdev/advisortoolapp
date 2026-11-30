@@ -13,7 +13,7 @@ export function designArg(d: FormDesign): PromptDesign | undefined {
   return d === "motion" || d === "stage" ? d : undefined;
 }
 
-/** the arguments of writePromptStory */
+/** the arguments of writePromptStory; stageLook is drawing-only (the script reads the same in both looks) and is not stored on the draft */
 export function writeArgs(v: { brief: string; scenes: SceneCount; format: PromptFormat; figure: unknown; design: FormDesign; stageLook?: StageLook }) {
   const design = designArg(v.design);
   return {

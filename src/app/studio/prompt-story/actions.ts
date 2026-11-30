@@ -54,6 +54,8 @@ export type WrittenPromptStory =
   | { ok: true; id: string; title: string; caption: string; scenes: PromptScene[]; notes: number[]; figureNums: FigureNums | null }
   | { ok: false; error: string };
 
+// stageLook rides along with the page's write call but is drawing-only: the script is the same in both looks, so it is
+// neither read here nor stored on the draft (makePromptStory carries it to the clip)
 export async function writePromptStory(v: { brief: string; scenes: SceneCount; figure?: unknown; format?: unknown; design?: unknown; stageLook?: unknown }): Promise<WrittenPromptStory> {
   const viewer = await requireMember();
   if (!mayPromptStory(viewer)) return { ok: false, error: PROMPT_STORY_CLOSED };

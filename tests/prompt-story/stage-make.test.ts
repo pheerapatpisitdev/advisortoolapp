@@ -233,6 +233,16 @@ describe("ละครตัวเส้น clip", () => {
     expect(db.rows).toHaveLength(0);
   });
 
+  it("names a shot fault by ช็อต and the box, never 'shots['", async () => {
+    const v = stage();
+    v.scenes[1] = { ...v.scenes[1], stage: undefined, shots: [{ place: "empty", cast: [{ action: "stand" }], props: [], camera: "wide", words: ["ก", "ข".repeat(23)] }] };
+    const made = await createPromptStory(agent, v, "");
+    const refusal = "refusal" in made ? made.refusal : "";
+    expect(refusal).toContain("ฉากที่ 2 ใช้ไม่ได้ — ช็อตที่ 1 หัวข้อใหญ่:");
+    expect(refusal).not.toContain("shots[");
+    expect(db.rows).toHaveLength(0);
+  });
+
   it("refuses to draw any scene of a stage clip again, and takes nothing", async () => {
     const id = await doneStage();
     await finishVideo(structuredClone(rowOf(id)) as never, "done", `${id}/quote.mp4`);
