@@ -4,7 +4,7 @@ import { HEALTH2_LAYOUTS, HEALTH2_LIMITS, META_LAYOUTS, META_LIMITS, SAVE_LAYOUT
 import { deviceInfo } from "@/lib/scene-library/devices";
 import { HEALTH2_FIXED as FIXED } from "@/lib/scene-library/health2-fixed";
 import { isTaxRate, TAX_WORD_FIGURES } from "@/lib/scene-library/tax-th";
-import { MOTION_ICONS, MOTION_LIMITS, SCREEN_MAX, SHOT_LIMITS, STAGE_ACTIONS, STAGE_CAMERAS, STAGE_HELPS, STAGE_LIMITS, STAGE_PLACES, STAGE_PROPS, STAGE_TROUBLES, type ActShot, type DeviceScene, type StageAction, type StageActor, type StageCamera, type StagePlace, type StageProp, type StagePropKind, type MotionLayout, type MotionSide, type PromptScene, type StageHelp, type StageLayout, type StageTrouble } from "./types";
+import { MOTION_ICONS, MOTION_LIMITS, SCREEN_MAX, SHOT_LIMITS, STAGE_ACTIONS, STAGE_CAMERAS, STAGE_HELPS, STAGE_LIMITS, STAGE_PLACES, STAGE_PROPS, STAGE_TROUBLES, WORD_PROPS, type ActShot, type DeviceScene, type StageAction, type StageActor, type StageCamera, type StagePlace, type StageProp, type StagePropKind, type MotionLayout, type MotionSide, type PromptScene, type StageHelp, type StageLayout, type StageTrouble } from "./types";
 
 /**
  * Other insurers and brands a คลิปตามโจทย์ may not name (spec: no named company comparisons). The
@@ -661,9 +661,6 @@ export function checkScript(scenes: PromptScene[], brief: string, figure?: Story
     return reasons.length ? [{ scene, reasons }] : [];
   });
 }
-
-/** a prop kind that carries a word of its own */
-const WORD_PROPS: readonly StagePropKind[] = ["umbrella", "shield", "closed", "cloud"];
 
 /**
  * One ละครตัวเส้น story shot, as the writer or the agent left it, made fit to draw: only its own fields are kept,

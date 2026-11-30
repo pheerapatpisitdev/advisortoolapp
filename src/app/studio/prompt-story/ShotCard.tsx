@@ -1,60 +1,69 @@
 "use client";
-import { useState } from "react";
-import { MOTION_GAP, setCamera, setPropKind, shotGaps, type Dir } from "@/lib/prompt-story/editor-state";
+import { memo, useMemo, useState } from "react";
+import { MOTION_GAP, setCamera, setPropKind, shotGaps, shotWords, type Dir } from "@/lib/prompt-story/editor-state";
 import {
-  ACTION_NAMES, CAMERA_NAMES, PLACE_NAMES, PROP_NAMES, SHOT_LIMITS as L, STAGE_ACTIONS, STAGE_CAMERAS, STAGE_PLACES, STAGE_PROPS, type ActShot, type PromptScene,
-  type StageAction, type StageActor, type StageCamera, type StageLook, type StagePlace, type StagePropKind,
+  ACTION_NAMES, CAMERA_NAMES, PLACE_NAMES, PROP_NAMES, SHOT_LIMITS as L, STAGE_ACTIONS, STAGE_CAMERAS, STAGE_PLACES, STAGE_PROPS, WORD_PROPS, type ActShot,
+  type PromptScene, type StageAction, type StageActor, type StageCamera, type StageLook, type StagePlace, type StagePropKind,
 } from "@/lib/prompt-story/types";
 import type { VideoSize } from "@/lib/quote-video/timeline";
-import { field } from "./editor-ui";
+import { field, small as mini } from "./editor-ui";
 import { StagePreview, PREVIEW_W } from "./StagePreview";
 
 /**
- * One story shot of a ละครตัวเส้น scene as a storyboard card (owner's mockup, 2026-11-30, ก ทุกข้อ): its own looping preview (the
+ * One story shot of a ละครตัวเส้น scene as a storyboard card (owner's mockup, 2026-11-30, ก ทุกข้อ): its own preview (the
  * scene with this shot alone, in the clip's look), then lists to pick from: สถานที่ and มุมกล้อง, each actor's ท่าทางตัวละคร, the
  * action it turns into and its pill (1–2 actors), ของในฉาก (0–2, a word on umbrella, shield, closed sign and cloud; a big number's
  * figure shown, never typed: it is one of the brief's or the plan's), and คำบนจอ, the heading's two lines. Every box at
  * SHOT_LIMITS. The shot moves up or down in its scene or is removed (never the last). The server checks it all again (checkShot).
+ *
+ * The preview stands still mid-shot until tapped, then plays (one shot at a time: the editor says which), its subtitle the shot's
+ * share of the voice line (shotWords). Memoised, and every change goes through one `onShot` the editor keeps the same, so a word
+ * typed in one card draws no other card again.
  */
+
+/** what a shot card asks of its scene: the shot changed, moved, removed, or its preview played or stopped */
+export type ShotOp = { edit: ActShot } | { move: Dir } | { drop: true } | { play: true };
 
 const label = "mb-0.5 block text-xs text-[var(--ct-mute)]";
 const grid2 = "grid grid-cols-1 gap-2 sm:grid-cols-2";
-/** a small button: move, remove, add */
-const mini = "min-h-11 rounded-lg border border-[var(--ct-line)] px-3 text-sm text-[var(--ct-mute)] hover:bg-[var(--ct-ground)] disabled:opacity-40";
 /** the shot with its heading typed: two lines, or none when both are cleared (checkShot refuses a heading with an empty big line) */
 function withWords(shot: ActShot, small: string, big: string): ActShot {
   const { words: _was, ...rest } = shot;
   void _was;
   return small || big ? { ...rest, words: [small, big] } : rest;
 }
-const WORD_PROPS: readonly StagePropKind[] = ["umbrella", "shield", "closed", "cloud"];
-
-export function ShotCard({ shot, k, count, n, scene, numbers, size, look, onEdit, onMove, onDrop }: {
+function ShotCardBox({ shot, sceneKey, shotKey, k, count, n, voice, screen, numbers, size, look, playing = false, onShot }: {
   shot: ActShot;
+  /** the scene's and the shot's keys (SceneKeys): what onShot names, and the move buttons' marks for the focus to follow */
+  sceneKey: string;
+  shotKey: string;
   /** the shot's place in its scene, from 0 */
   k: number;
   /** how many shots the scene has */
   count: number;
   /** the scene's number, from 1 */
   n: number;
-  /** the scene, for its voice (the preview's subtitle) and the figure a big number takes */
-  scene: PromptScene;
+  /** the scene's voice line (the preview's subtitle) and screen words, for the figure a big number takes */
+  voice: string;
+  screen: string;
   /** the figures a big number may show: the very ones checkShot takes */
   numbers: number[];
   size: VideoSize;
   /** the clip's look; none is white */
   look?: StageLook;
-  /** the shot with one field changed */
-  onEdit: (shot: ActShot) => void;
-  onMove: (dir: Dir) => void;
-  onDrop: () => void;
+  /** whether this shot's preview is the one playing */
+  playing?: boolean;
+  /** the one way a card changes its scene: kept the same by the editor */
+  onShot: (sceneKey: string, shotKey: string, op: ShotOp) => void;
 }) {
   /** why a prop could not be made a big number */
   const [refused, setRefused] = useState("");
   const at = (what: string) => `${what} ช็อตที่ ${k + 1} ฉาก ${n}`;
-  const { stage: _special, ...rest } = scene;
-  void _special;
-  const alone: PromptScene = { ...rest, shots: [shot] };
+  const onEdit = (x: ActShot) => onShot(sceneKey, shotKey, { edit: x });
+  const scene: PromptScene = { voice, screen, picture: "" };
+  // the scene with this shot alone, the same object while the shot and its words are
+  const alone = useMemo<PromptScene>(() => ({ voice, screen, picture: "", shots: [shot] }), [voice, screen, shot]);
+  const said = useMemo(() => shotWords(voice, k, count), [voice, k, count]);
 
   const select = <T extends string>(name: string, aria: string, ids: readonly T[], names: Record<T, string>, on: T | "", set: (id: T | "") => void, none?: string) => (
     <label className="block min-w-0">
@@ -142,15 +151,18 @@ export function ShotCard({ shot, k, count, n, scene, numbers, size, look, onEdit
       <div className="flex flex-wrap items-center gap-2">
         <b className="text-sm text-[var(--ct-accent)]">ช็อตที่ {k + 1}</b>
         <div className="ml-auto flex gap-1.5">
-          <button type="button" aria-label={`เลื่อนช็อตที่ ${k + 1} ขึ้น ฉาก ${n}`} className={mini} disabled={k === 0} onClick={() => onMove(-1)}>↑</button>
-          <button type="button" aria-label={`เลื่อนช็อตที่ ${k + 1} ลง ฉาก ${n}`} className={mini} disabled={k === count - 1} onClick={() => onMove(1)}>↓</button>
-          <button type="button" aria-label={`ลบช็อตที่ ${k + 1} ฉาก ${n}`} className={mini} disabled={count <= 1} onClick={onDrop}>ลบช็อต</button>
+          <button type="button" data-move={`${shotKey}:-1`} aria-label={`เลื่อนช็อตที่ ${k + 1} ขึ้น ฉาก ${n}`} className={mini} disabled={k === 0} onClick={() => onShot(sceneKey, shotKey, { move: -1 })}>↑</button>
+          <button type="button" data-move={`${shotKey}:1`} aria-label={`เลื่อนช็อตที่ ${k + 1} ลง ฉาก ${n}`} className={mini} disabled={k === count - 1} onClick={() => onShot(sceneKey, shotKey, { move: 1 })}>↓</button>
+          <button type="button" aria-label={`ลบช็อตที่ ${k + 1} ฉาก ${n}`} className={mini} disabled={count <= 1} onClick={() => onShot(sceneKey, shotKey, { drop: true })}>ลบช็อต</button>
         </div>
       </div>
       <div className="flex flex-col gap-2 sm:flex-row">
         <div className="shrink-0 space-y-1" style={{ width: PREVIEW_W[size] }}>
-          <StagePreview scene={alone} size={size} look={look} label={`ภาพตัวอย่างช็อตที่ ${k + 1} ฉาก ${n}`} />
-          <span className="block text-xs text-[var(--ct-mute)]">ตัวอย่างช็อต</span>
+          <StagePreview
+            scene={alone} size={size} look={look} words={said} label={`ภาพตัวอย่างช็อตที่ ${k + 1} ฉาก ${n}`} playing={playing}
+            onPlay={() => onShot(sceneKey, shotKey, { play: true })} playName={`${playing ? "หยุด" : "เล่น"}ช็อตที่ ${k + 1} ฉาก ${n}`}
+          />
+          <span className="block text-xs text-[var(--ct-mute)]">{playing ? "กำลังเล่น แตะเพื่อหยุด" : "แตะภาพเพื่อเล่น"}</span>
         </div>
         <div className="min-w-0 flex-1 space-y-1.5">
           <div className={grid2}>
@@ -159,20 +171,23 @@ export function ShotCard({ shot, k, count, n, scene, numbers, size, look, onEdit
           </div>
           {shot.cast.map((a, j) => actor(j, a))}
           {shot.cast.length < L.cast && (
-            <button type="button" className={mini} onClick={() => onEdit({ ...shot, cast: [...shot.cast, { action: "stand" }] })}>+ เพิ่มตัวละคร</button>
+            <button type="button" aria-label={at("+ เพิ่มตัวละคร")} className={mini} onClick={() => onEdit({ ...shot, cast: [...shot.cast, { action: "stand" }] })}>+ เพิ่มตัวละคร</button>
           )}
           {shot.props.map((_, j) => prop(j))}
           {shot.props.length < L.props && (
-            <button type="button" className={mini} onClick={() => onEdit({ ...shot, props: [...shot.props, { kind: "box" }] })}>+ เพิ่มของในฉาก</button>
+            <button type="button" aria-label={at("+ เพิ่มของในฉาก")} className={mini} onClick={() => onEdit({ ...shot, props: [...shot.props, { kind: "box" }] })}>+ เพิ่มของในฉาก</button>
           )}
           {refused && <p role="status" className="text-xs text-[var(--ct-mute)]">{refused}</p>}
           <div className={grid2}>
             {box("คำบนจอ บรรทัดเล็ก", "คำบนจอ บรรทัดเล็ก", words[0], L.small, (x) => onEdit(withWords(shot, x, words[1])), "ไม่ใส่ก็ได้")}
             {box("คำบนจอ บรรทัดใหญ่", "คำบนจอ บรรทัดใหญ่", words[1], L.big, (x) => onEdit(withWords(shot, words[0], x)))}
           </div>
-          {shotGaps(shot) > 0 && <p className="text-xs text-[var(--ct-alert)]">{MOTION_GAP}</p>}
+          {shotGaps(shot) > 0 && <p role="status" className="text-xs text-[var(--ct-alert)]">{MOTION_GAP}</p>}
         </div>
       </div>
     </div>
   );
 }
+
+/** memoised: only a card whose own shot, words or place changed is drawn again */
+export const ShotCard = memo(ShotCardBox);

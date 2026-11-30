@@ -4,17 +4,18 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { checkShot } from "@/lib/prompt-story/check";
 import {
-  addShot, dropShot, editShot, moveScene, moveSceneAt, moveShot, NUMBER_NEEDS, setCamera, setPropKind, shotGapAt, shotGaps, stageGapAt, toShots, toShotsAt, toSpecial,
-  toStageKindAt, type StageDraft,
+  addShot, dropShot, editShot, fitKeys, moveScene, moveSceneAt, moveShot, NUMBER_NEEDS, setCamera, setPropKind, shotGapAt, shotGaps, shotWords, stageGapAt, toShots,
+  toShotsAt, toSpecial, toStageKindAt, traded, type StageDraft,
 } from "@/lib/prompt-story/editor-state";
 import {
-  ACTION_NAMES, CAMERA_NAMES, PLACE_NAMES, PROP_NAMES, SHOT_LIMITS, STAGE_KINDS, type ActShot, type PromptScene, type StageLayout,
+  ACTION_NAMES, CAMERA_NAMES, PLACE_NAMES, PROP_NAMES, SHOT_LIMITS, STAGE_KINDS, WORD_PROPS, type ActShot, type PromptScene, type StageLayout,
 } from "@/lib/prompt-story/types";
 
 // the actions are server code: the editor is drawn here only for its markup
 vi.mock("@/app/studio/prompt-story/actions", () => ({ rewritePromptScene: vi.fn() }));
 const { ScriptEditor } = await import("@/app/studio/prompt-story/ScriptEditor");
 const { ShotCard } = await import("@/app/studio/prompt-story/ShotCard");
+const { StagePreview, SHOT_STILL, PREVIEW_DUR } = await import("@/app/studio/prompt-story/StagePreview");
 
 /** ละครตัวเส้น round 2 (Task 9): the storyboard editor — per voice line 1–3 shot cards, or a special layout */
 
@@ -141,6 +142,39 @@ describe("shots and special layouts", () => {
   });
 });
 
+describe("keys and words", () => {
+  it("fitKeys keeps each key where it is, drops the extra and begins the missing, unique among their fellows", () => {
+    const scenes = [scene({ shots: [walk, pain] }), scene({ stage: hook }), scene({ shots: [bill] })];
+    const first = fitKeys([], scenes);
+    expect(first).toEqual([{ scene: "s0", shots: ["s0-f0", "s0-f1"] }, { scene: "s1", shots: [] }, { scene: "s2", shots: ["s2-f0"] }]);
+    // the same in, the same out: it may run on every render
+    expect(fitKeys([], scenes)).toEqual(first);
+    // a scene moved keeps its keys; a shot moved too
+    const moved = traded(first, 0, 1).map((x, i) => (i === 1 ? { ...x, shots: traded(x.shots, 0, 1) } : x));
+    const sc = moveScene(scenes, 0, 1).map((x, i) => (i === 1 ? moveShot(x, 0, 1) : x));
+    expect(fitKeys(moved, sc)).toEqual(moved);
+    // a shot dropped, then two added: the new keys never take a key still in use
+    const dropped = [{ scene: "s0", shots: ["s0-f1"] }];
+    const grown = fitKeys(dropped, [scene({ shots: [pain, walk, bill] })]);
+    expect(grown[0].shots[0]).toBe("s0-f1");
+    expect(new Set(grown[0].shots).size).toBe(3);
+    expect(fitKeys(first, [scene({ shots: [walk] })])).toEqual([{ scene: "s0", shots: ["s0-f0"] }]);
+  });
+
+  it("shotWords shares the voice line among the shots by time, every word once", () => {
+    const voice = "วันหนึ่ง เจ็บหน้าอก ขึ้นมา กะทันหัน";
+    expect(shotWords(voice, 0, 1)).toEqual(voice.split(" "));
+    const parts = [0, 1, 2].map((k) => shotWords(voice, k, 3));
+    expect(parts.flat()).toEqual(voice.split(" "));
+    expect(parts[0][0]).toBe("วันหนึ่ง");
+    expect(parts[2].at(-1)).toBe("กะทันหัน");
+  });
+
+  it("the word props are one list, the check's and the editor's", () => {
+    expect(WORD_PROPS).toEqual(["umbrella", "shield", "closed", "cloud"]);
+  });
+});
+
 describe("the shot's fields", () => {
   it("a split camera adds the second actor; other cameras keep the cast", () => {
     const one: ActShot = { place: "shop", cast: [{ action: "sad", label: "ไม่เตรียม" }], props: [], camera: "wide" };
@@ -207,6 +241,8 @@ describe("ScriptEditor storyboard in ละครตัวเส้น", () => {
     expect(html).toContain("ช็อตที่ 1");
     expect(html).toContain("ช็อตที่ 2");
     for (const label of ["สถานที่", "มุมกล้อง", "ท่าทางตัวละคร", "ของในฉาก", "คำบนจอ", "เสียงพากย์"]) expect(html, label).toContain(label);
+    expect(html).toMatch(/<textarea[^>]*aria-label="เสียงพากย์ ฉาก 1"/);
+    expect(html).toMatch(/<button[^>]*aria-label="\+ เพิ่มช็อต ฉาก 1"/);
     expect(html).toMatch(/<select[^>]*aria-label="สถานที่ ช็อตที่ 1 ฉาก 1"/);
     expect(html).toMatch(/<select[^>]*aria-label="มุมกล้อง ช็อตที่ 2 ฉาก 1"/);
     expect(html).toMatch(/<select[^>]*aria-label="ท่าทางตัวละคร ช็อตที่ 1 ฉาก 1"/);
@@ -258,9 +294,40 @@ describe("ScriptEditor storyboard in ละครตัวเส้น", () => {
 });
 
 describe("ShotCard", () => {
-  const card = (shot: ActShot, look?: "white" | "dark") => renderToStaticMarkup(createElement(ShotCard, {
-    shot, k: 0, count: 1, n: 1, scene: scene({ shots: [shot] }), numbers: [500000], size: "portrait", look, onEdit: () => {}, onMove: () => {}, onDrop: () => {},
+  const card = (shot: ActShot, look?: "white" | "dark", more: { k?: number; count?: number; voice?: string; playing?: boolean } = {}) => renderToStaticMarkup(createElement(ShotCard, {
+    shot, sceneKey: "s0", shotKey: "s0-f0", k: more.k ?? 0, count: more.count ?? 1, n: 1, voice: more.voice ?? "แม่ค้าออนไลน์ขายดีทุกวัน", screen: "แม่ค้า",
+    numbers: [500000], size: "portrait", look, playing: more.playing, onShot: () => {},
   }));
+
+  it("is memoised, as is the preview", () => {
+    const memo = Symbol.for("react.memo");
+    expect((ShotCard as unknown as { $$typeof: symbol }).$$typeof).toBe(memo);
+    expect((StagePreview as unknown as { $$typeof: symbol }).$$typeof).toBe(memo);
+  });
+
+  it("the preview waits mid-shot for a tap, says so, and names the shot it plays", () => {
+    expect(SHOT_STILL).toBe(PREVIEW_DUR / 2);
+    const html = card(walk);
+    expect(html).toMatch(/<button[^>]*aria-pressed="false"[^>]*aria-label="เล่นช็อตที่ 1 ฉาก 1"/);
+    expect(html).toContain("แตะภาพเพื่อเล่น");
+    const on = card(walk, undefined, { playing: true });
+    expect(on).toMatch(/<button[^>]*aria-pressed="true"[^>]*aria-label="หยุดช็อตที่ 1 ฉาก 1"/);
+    expect(on).toContain("กำลังเล่น แตะเพื่อหยุด");
+  });
+
+  it("the preview's subtitle is the shot's share of the voice line", () => {
+    const voice = "หนึ่ง สอง สาม สี่ ห้า หก";
+    const second = card(walk, undefined, { k: 1, count: 2, voice });
+    expect(second).toContain(">สี่<");
+    expect(second).not.toContain(">หนึ่ง<");
+  });
+
+  it("names its add buttons and says a gap as a status", () => {
+    const html = card({ ...pain, props: [{ kind: "cloud", word: "" }] });
+    expect(html).toMatch(/<button[^>]*aria-label="\+ เพิ่มตัวละคร ช็อตที่ 1 ฉาก 1"/);
+    expect(html).toMatch(/<button[^>]*aria-label="\+ เพิ่มของในฉาก ช็อตที่ 1 ฉาก 1"/);
+    expect(html).toMatch(/<p role="status"[^>]*>ยังมีช่องว่าง/);
+  });
 
   it("draws the shot alone in the look it is given, white by default", () => {
     const white = card(walk);

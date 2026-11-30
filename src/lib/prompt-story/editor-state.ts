@@ -5,7 +5,7 @@ import { numbersIn } from "@/lib/quote-video/brief";
 import { BAND_WORDS, HEALTH2_LAYOUTS, HEALTH2_WORDS, META_LAYOUTS, SAVE_LAYOUTS, type GroupBand } from "@/lib/quote-video/story-knowledge";
 import {
   MOTION_LIMITS, paints, plainShot, plainStage, SHOT_LIMITS, STAGE_LIMITS, type ActShot, type DeviceScene, type MotionKind, type MotionLayout, type PromptDesign, type PromptScene,
-  type StageCamera, type StageKind, type StageLayout, type StageProp, type StagePropKind,
+  WORD_PROPS, type StageCamera, type StageKind, type StageLayout, type StageProp, type StagePropKind,
 } from "./types";
 
 /**
@@ -416,7 +416,7 @@ export function layoutGapAt(scenes: PromptScene[], design?: PromptDesign): numbe
 export type Dir = -1 | 1;
 
 /** the list with item `i` and its neighbour in `dir` traded; the very list when there is no neighbour */
-function traded<T>(list: T[], i: number, dir: Dir): T[] {
+export function traded<T>(list: T[], i: number, dir: Dir): T[] {
   const j = i + dir;
   if (i < 0 || i >= list.length || j < 0 || j >= list.length) return list;
   const out = [...list];
@@ -538,9 +538,6 @@ export function setCamera(shot: ActShot, camera: StageCamera): ActShot {
   return { ...shot, camera, cast };
 }
 
-/** the props that carry a word of their own (check.ts WORD_PROPS) */
-const WORD_PROPS: readonly StagePropKind[] = ["umbrella", "shield", "closed", "cloud"];
-
 /**
  * prop `j` of the shot made a `kind` (a `j` past the end adds it, up to SHOT_LIMITS.props): a word kind keeps the word it had, a big
  * number takes its figure as a big-number layout does (motionDefault: the one the scene says, else the first of `numbers`), else
@@ -581,6 +578,52 @@ export function shotGaps(shot: ActShot): number {
 export function shotGapAt(scene: PromptScene): number | null {
   const k = (scene.shots ?? []).findIndex((x) => shotGaps(x) > 0);
   return k < 0 ? null : k;
+}
+
+/**
+ * The storyboard's keys, client state only (never sent): one per scene and one per shot, so a moved scene or shot keeps its card,
+ * its local messages and its focus. The editor trades, drops and moves them with the item they name.
+ */
+export type SceneKeys = { scene: string; shots: string[] }[];
+
+/**
+ * `keys` fitted to `scenes`: each kept where it is, the extra dropped, the missing begun (`s<i>` for a scene, `<scene>-f<k>` for a
+ * shot, made unique among its fellows). Pure: the same keys and scenes give the same answer, so it may run on every render.
+ */
+export function fitKeys(keys: SceneKeys, scenes: PromptScene[]): SceneKeys {
+  const unique = (want: string, taken: Set<string>): string => {
+    let key = want;
+    for (let n = 1; taken.has(key); n++) key = `${want}.${n}`;
+    taken.add(key);
+    return key;
+  };
+  const sceneTaken = new Set<string>();
+  return scenes.map((s, i) => {
+    const was = keys[i];
+    const scene = was && !sceneTaken.has(was.scene) ? (sceneTaken.add(was.scene), was.scene) : unique(`s${i}`, sceneTaken);
+    const count = s.shots?.length ?? 0;
+    const kept = (was?.scene === scene ? was.shots : []).slice(0, count);
+    const shotTaken = new Set(kept);
+    const shots = [...kept];
+    for (let k = kept.length; k < count; k++) shots.push(unique(`${scene}-f${k}`, shotTaken));
+    return { scene, shots };
+  });
+}
+
+/**
+ * The words of the voice line a shot of the scene says: the line shared among its `n` shots by time as the clip shares it (equal
+ * windows), each word in the window its middle falls in, its time by its share of the line's letters (timeline.ts wordTimes).
+ */
+export function shotWords(voice: string, k: number, n: number): string[] {
+  const words = voice.split(/\s+/).filter(Boolean);
+  if (n <= 1) return words;
+  const total = words.reduce((x, w) => x + w.length, 0) || 1;
+  let acc = 0;
+  return words.filter((w) => {
+    const mid = (acc + w.length / 2) / total;
+    acc += w.length;
+    return Math.min(n - 1, Math.floor(mid * n)) === k;
+  });
 }
 
 /** a headline's layouts, and how many lines each holds (checkMotion) */

@@ -164,6 +164,8 @@ export const CAMERA_NAMES: Record<StageCamera, string> = { wide: "ภาพก�
 export type StageActor = { action: StageAction; then?: StageAction; label?: string };
 /** `word` on umbrella, shield, closed, cloud; `value` + `unit` only on `number`, the value a figure in the brief or plan */
 export type StageProp = { kind: StagePropKind; word?: string; value?: number; unit?: string };
+/** the props that carry a word of their own (checkShot requires it; the editor asks for it) */
+export const WORD_PROPS: readonly StagePropKind[] = ["umbrella", "shield", "closed", "cloud"];
 /** one story shot; `words` = the heading [small, big], small may be "" */
 export type ActShot = { place: StagePlace; cast: StageActor[]; props: StageProp[]; camera: StageCamera; words?: [string, string] };
 

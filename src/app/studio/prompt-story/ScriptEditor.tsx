@@ -1,8 +1,9 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  addShot, deviceFields, dropShot, editMotionAt, editShot, keptRewrite, missingPicture, motionAside, moveSceneAt, moveShot, needPictureWords, pictureCount, rewritesLeft,
-  sceneKind, scenePart, setDeviceWord, editStageAt, toAsset, toKindAt, toPicture, toShotsAt, toStageKindAt, type Dir, type ParkedMotion, type ParkedStage, type SceneKind,
+  addShot, deviceFields, dropShot, editMotionAt, editShot, fitKeys, keptRewrite, missingPicture, motionAside, moveSceneAt, moveShot, needPictureWords, pictureCount,
+  rewritesLeft, sceneKind, scenePart, setDeviceWord, editStageAt, toAsset, toKindAt, toPicture, toShotsAt, toStageKindAt, traded, type Dir, type ParkedMotion,
+  type ParkedStage, type SceneKeys, type SceneKind,
 } from "@/lib/prompt-story/editor-state";
 import {
   MOTION_KINDS, paints, REWRITES_DONE, REWRITES_PER_DRAFT, SCREEN_MAX, SHOT_LIMITS, STAGE_KINDS, TITLE_MAX, type ActShot, type DeviceScene, type MotionKind, type MotionLayout,
@@ -12,10 +13,10 @@ import { clipRainy, sceneAir } from "@/lib/prompt-story/stage/air";
 import type { TaxSources } from "@/lib/prompt-story/check";
 import type { VideoSize } from "@/lib/quote-video/timeline";
 import { rewritePromptScene } from "./actions";
-import { chip, field, PICTURE_MAX } from "./editor-ui";
+import { chip, field, PICTURE_MAX, small as SMALL } from "./editor-ui";
 import { MotionFields } from "./MotionFields";
 import { MotionPreview, PREVIEW_W } from "./MotionPreview";
-import { ShotCard } from "./ShotCard";
+import { ShotCard, type ShotOp } from "./ShotCard";
 import { StageFields } from "./StageFields";
 import { StagePreview, PREVIEW_W as STAGE_PREVIEW_W } from "./StagePreview";
 
@@ -54,8 +55,15 @@ const KIND_NAME = Object.fromEntries(MOTION_KINDS.map((k) => [k.id, k.name])) as
 const CARD = "grid grid-cols-[24px_minmax(0,1fr)] gap-2 rounded-xl border border-[var(--ct-hair)] bg-[var(--ct-panel)] p-3";
 /** โมชันกราฟิก: the preview a third column, or under the words on a phone */
 const MOTION_CARD = `${CARD} sm:grid-cols-[24px_minmax(0,1fr)_auto]`;
-/** ละครตัวเส้น: a small button (move a scene, add a shot) */
-const SMALL = "min-h-11 rounded-lg border border-[var(--ct-line)] px-3 text-sm text-[var(--ct-mute)] hover:bg-[var(--ct-ground)] disabled:opacity-40";
+/** a record by scene with scenes `i` and `j` traded: what was said beside a scene moves with it */
+function tradedAt<V>(m: Record<number, V>, i: number, j: number): Record<number, V> {
+  const out = { ...m };
+  delete out[i];
+  delete out[j];
+  if (m[i] !== undefined) out[j] = m[i];
+  if (m[j] !== undefined) out[i] = m[j];
+  return out;
+}
 
 /** a failing device's scene as the server keeps it (the device dropped), for its preview */
 function withoutDevice(s: PromptScene): PromptScene {
@@ -125,6 +133,27 @@ export function ScriptEditor({ draft, notes, onChange, forDevice, tax, assets = 
   // the draft as it is now, for an answer that comes back after the agent kept typing
   const latest = useRef(draft);
   useEffect(() => { latest.current = draft; });
+  /** ละครตัวเส้น's storyboard: the scenes' and shots' keys (client state, never sent), fitted to the draft on every render */
+  const [stored, setStored] = useState<{ id: string; keys: SceneKeys }>({ id: draft.id, keys: [] });
+  const keys = useMemo(() => fitKeys(stored.id === draft.id ? stored.keys : [], draft.scenes), [stored, draft.id, draft.scenes]);
+  /** the one shot preview playing (its key); none plays until tapped */
+  const [playing, setPlaying] = useState<string | null>(null);
+  /** after a move, the moved item's arrow keeps the focus (its other arrow when this one shut at the end) */
+  const focusMove = useRef<string | null>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const keysNow = useRef(keys);
+  const changeNow = useRef(onChange);
+  useEffect(() => {
+    keysNow.current = keys;
+    changeNow.current = onChange;
+    const want = focusMove.current;
+    if (!want || !list.current) return;
+    focusMove.current = null;
+    const [key, dir] = [want.slice(0, want.lastIndexOf(":")), want.slice(want.lastIndexOf(":") + 1)];
+    const find = (d: string) => list.current?.querySelector<HTMLButtonElement>(`[data-move="${CSS.escape(`${key}:${d}`)}"]`);
+    const el = find(dir);
+    (el && !el.disabled ? el : find(dir === "1" ? "-1" : "1"))?.focus();
+  });
 
   const left = draft.left ?? REWRITES_PER_DRAFT;
   const kinds = draft.scenes.map((s) => sceneKind(s, forDevice, tax));
@@ -216,16 +245,45 @@ export function ScriptEditor({ draft, notes, onChange, forDevice, tax, assets = 
     setRefused((m) => ({ ...m, [i]: "" }));
     if (r !== draft) onChange(r);
   }
-  /** a change to scene `i`'s shots (add, remove, move, edit) */
-  const shotsAt = (i: number, change: (s: PromptScene) => PromptScene) =>
-    onChange({ ...draft, scenes: draft.scenes.map((x, j) => (j === i ? change(x) : x)) });
-  /** scene `i` moved up or down, with its voice, shots and all parked for it; what was said beside the two scenes goes. Shut while a scene is being rewritten: the answer lands by place */
+  /** + เพิ่มช็อต on scene `i` */
+  const addShotAt = (i: number) => onChange({ ...draft, scenes: draft.scenes.map((x, j) => (j === i ? addShot(x) : x)) });
+  /**
+   * a shot card's change (ShotOp), named by keys: kept the same across renders (it reads the draft and keys as they are now), so a
+   * word typed in one card draws no other card again. A moved or removed shot's key goes with it.
+   */
+  const onShot = useCallback((sceneKey: string, shotKey: string, op: ShotOp) => {
+    if ("play" in op) {
+      setPlaying((p) => (p === shotKey ? null : shotKey));
+      return;
+    }
+    const d = latest.current;
+    const ks = keysNow.current;
+    const i = ks.findIndex((x) => x.scene === sceneKey);
+    const k = i < 0 ? -1 : ks[i].shots.indexOf(shotKey);
+    const s = d.scenes[i];
+    if (!s || k < 0) return;
+    const next = "edit" in op ? editShot(s, k, op.edit) : "move" in op ? moveShot(s, k, op.move) : dropShot(s, k);
+    if (next === s) return;
+    if (!("edit" in op)) {
+      const shots = "move" in op ? traded(ks[i].shots, k, op.move) : ks[i].shots.filter((x) => x !== shotKey);
+      setStored({ id: d.id, keys: ks.map((x, j) => (j === i ? { ...x, shots } : x)) });
+      if ("move" in op) focusMove.current = `${shotKey}:${op.move}`;
+    }
+    const nd = { ...d, scenes: d.scenes.map((x, j) => (j === i ? next : x)) };
+    latest.current = nd;
+    changeNow.current(nd);
+  }, []);
+  /** scene `i` moved up or down, with its voice, shots, keys and all parked or said for it. Shut while a scene is being rewritten: the answer lands by place */
   function moveSceneBy(i: number, dir: Dir) {
     const r = moveSceneAt(draft, i, dir);
     if (r === draft) return;
-    const clear = (m: Record<number, unknown>) => ({ ...m, [i]: "", [i + dir]: "" });
-    setRefused((m) => clear(m) as Record<number, string>);
-    setSaid((m) => clear(m) as Record<number, string>);
+    const j = i + dir;
+    setRefused((m) => tradedAt(m, i, j));
+    setSaid((m) => tradedAt(m, i, j));
+    setAsked((m) => tradedAt(m, i, j));
+    setNoParts((m) => tradedAt(m, i, j));
+    setStored({ id: draft.id, keys: traded(keys, i, dir) });
+    focusMove.current = `${keys[i].scene}:${dir}`;
     onChange(r);
   }
   // the writer's notes name scenes as written: shown where those scenes are now
@@ -270,7 +328,7 @@ export function ScriptEditor({ draft, notes, onChange, forDevice, tax, assets = 
   }
 
   return (
-    <div className="space-y-3">
+    <div ref={list} className="space-y-3">
       <div className="space-y-2 rounded-xl border border-[var(--ct-hair)] bg-[var(--ct-panel)] p-3">
         <label className="block">
           <span className="mb-1 block text-sm font-medium">ชื่อเรื่อง</span>
@@ -313,14 +371,14 @@ export function ScriptEditor({ draft, notes, onChange, forDevice, tax, assets = 
         // ละครตัวเส้น round 2: the scene told in story shots, unless it is the premium card's
         const shots = stage && !s.showFigure && s.shots?.length ? s.shots : undefined;
         return (
-          <div key={i} className={motion || stage ? MOTION_CARD : CARD}>
+          <div key={keys[i].scene} className={motion || stage ? MOTION_CARD : CARD}>
             <b className="text-[var(--ct-accent)]">{i + 1}</b>
             <div className="min-w-0 space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
                 {stage && (
                   <div className="flex gap-1.5">
-                    <button type="button" aria-label={`เลื่อนฉาก ${i + 1} ขึ้น`} disabled={i === 0 || busy !== null} onClick={() => moveSceneBy(i, -1)} className={SMALL}>↑</button>
-                    <button type="button" aria-label={`เลื่อนฉาก ${i + 1} ลง`} disabled={i === draft.scenes.length - 1 || busy !== null} onClick={() => moveSceneBy(i, 1)} className={SMALL}>↓</button>
+                    <button type="button" data-move={`${keys[i].scene}:-1`} aria-label={`เลื่อนฉาก ${i + 1} ขึ้น`} disabled={i === 0 || busy !== null} onClick={() => moveSceneBy(i, -1)} className={SMALL}>↑</button>
+                    <button type="button" data-move={`${keys[i].scene}:1`} aria-label={`เลื่อนฉาก ${i + 1} ลง`} disabled={i === draft.scenes.length - 1 || busy !== null} onClick={() => moveSceneBy(i, 1)} className={SMALL}>↓</button>
                   </div>
                 )}
                 {stage ? (
@@ -357,8 +415,14 @@ export function ScriptEditor({ draft, notes, onChange, forDevice, tax, assets = 
                 </button>
               </div>
               {refused[i] && <p role="status" className="text-xs text-[var(--ct-mute)]">{refused[i]}</p>}
-              {stage && <span className="block text-xs text-[var(--ct-mute)]">เสียงพากย์</span>}
-              <textarea aria-label={`บทพูดฉาก ${i + 1}`} className={field} rows={2} maxLength={VOICE_MAX} value={s.voice} onChange={(e) => setScene(i, { voice: e.target.value })} />
+              {stage ? (
+                <label className="block">
+                  <span className="mb-0.5 block text-xs text-[var(--ct-mute)]">เสียงพากย์</span>
+                  <textarea aria-label={`เสียงพากย์ ฉาก ${i + 1}`} className={field} rows={2} maxLength={VOICE_MAX} value={s.voice} onChange={(e) => setScene(i, { voice: e.target.value })} />
+                </label>
+              ) : (
+                <textarea aria-label={`บทพูดฉาก ${i + 1}`} className={field} rows={2} maxLength={VOICE_MAX} value={s.voice} onChange={(e) => setScene(i, { voice: e.target.value })} />
+              )}
               {/* a device draws its own heading, never the screen words nor the premium card */}
               {isDevice ? (
                 <p className="text-xs text-[var(--ct-mute)]">ฉากนี้ใช้หัวข้อของอุปกรณ์แทนคำบนจอ</p>
@@ -366,11 +430,11 @@ export function ScriptEditor({ draft, notes, onChange, forDevice, tax, assets = 
                 <div className="space-y-2">
                   {shots.map((shot, k) => (
                     <ShotCard
-                      key={k} shot={shot} k={k} count={shots.length} n={i + 1} scene={s} numbers={numbers} size={size} look={stageLook}
-                      onEdit={(x) => shotsAt(i, (y) => editShot(y, k, x))} onMove={(dir) => shotsAt(i, (y) => moveShot(y, k, dir))} onDrop={() => shotsAt(i, (y) => dropShot(y, k))}
+                      key={keys[i].shots[k]} shot={shot} sceneKey={keys[i].scene} shotKey={keys[i].shots[k]} k={k} count={shots.length} n={i + 1}
+                      voice={s.voice} screen={s.screen} numbers={numbers} size={size} look={stageLook} playing={playing === keys[i].shots[k]} onShot={onShot}
                     />
                   ))}
-                  <button type="button" disabled={shots.length >= SHOT_LIMITS.shots} onClick={() => shotsAt(i, addShot)} className={SMALL}>+ เพิ่มช็อต</button>
+                  <button type="button" aria-label={`+ เพิ่มช็อต ฉาก ${i + 1}`} disabled={shots.length >= SHOT_LIMITS.shots} onClick={() => addShotAt(i)} className={SMALL}>+ เพิ่มช็อต</button>
                 </div>
               ) : staged ? (
                 <StageFields scene={{ ...s, stage: staged }} n={i + 1} onEdit={(m) => editStage(i, m)} />
