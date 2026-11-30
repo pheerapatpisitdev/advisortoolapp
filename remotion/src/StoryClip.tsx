@@ -8,12 +8,13 @@ import { motionJoin, motionLayer } from "@/lib/prompt-story/motion/clip";
 import { stageJoin, stageLayer } from "@/lib/prompt-story/stage/clip";
 import { stageSounds } from "@/lib/prompt-story/stage/sound";
 import { clipRainy } from "@/lib/prompt-story/stage/air";
+import { stagePalette } from "@/lib/prompt-story/stage/palette";
 import { STORY_CLIP_COLORS } from "@/lib/card-theme";
 import { TRANSITIONS } from "@/lib/quote-video/job";
 import { XFADE } from "@/lib/quote-video/timeline";
 import type { StoryClipProps } from "@/lib/quote-video/remotion";
 import type { StorySceneKey, StoryVideoInput } from "@/lib/quote-video/story";
-import type { PromptStoryInput } from "@/lib/prompt-story/types";
+import { readStageLook, type PromptStoryInput } from "@/lib/prompt-story/types";
 import { crossing, loadFonts, SATORI_CSS } from "./Clip";
 import { FxSound } from "./Fx";
 import { StageSound } from "./StageSound";
@@ -28,8 +29,9 @@ import { KeepWords } from "./KeepWords";
  * job.ts's, at every one of the 30 frames a second. A คลิปตามโจทย์ in โมชันกราฟิก (design "motion", owner 2026-11-26)
  * is drawn by its layouts instead (prompt-story/motion/clip.tsx motionLayer), each laying its own picture, joined by
  * the gold wipe, the progress bars along the top. One in ละครตัวเส้น (design "stage", owner 2026-11-29) is drawn by
- * prompt-story/stage/clip.tsx stageLayer on the stage's black, each join passing through it, under its ambience
- * (StageSound) and no music.
+ * prompt-story/stage/clip.tsx stageLayer in the clip's look (input.stageLook: the white sheet, or round 1's dark
+ * stage; none reads as white), on that look's ground, each join passing through it, under its ambience (StageSound)
+ * and no music.
  */
 
 export type { StoryClipProps };
@@ -111,6 +113,8 @@ export function StoryClip(p: StoryClipProps) {
   const heading = hook?.kind === "hook" ? hook.lines : undefined;
   // ละครตัวเส้น: whether the clip has rain anywhere, so its hook, end and card rain too (air.ts)
   const rainy = stage && freeIn ? clipRainy(freeIn.scenes, Boolean(figure)) : false;
+  // ละครตัวเส้น: the clip's look, which every layer is drawn in and whose ground the joins pass through
+  const look = readStageLook(freeIn?.stageLook);
   const wipes: number[] = [];
   const layers = p.scenes.map((sc, s) => {
     if (T < sc.start || T >= sc.start + sc.dur) return null;
@@ -125,7 +129,7 @@ export function StoryClip(p: StoryClipProps) {
       const scene = sc.key === "storyContact" ? null : freeIn.scenes[s];
       return (
         <AbsoluteFill key={`${sc.key}-${s}`} style={{ overflow: "hidden", ...stageJoin(s, t, T, next?.start) }}>
-          <KeepWords>{stageLayer({ scene, c, t, dur: sc.dur, figure, heading, rainy, clipT: T })}</KeepWords>
+          <KeepWords>{stageLayer({ scene, c, t, dur: sc.dur, figure, heading, rainy, clipT: T, look })}</KeepWords>
         </AbsoluteFill>
       );
     }
@@ -167,7 +171,7 @@ export function StoryClip(p: StoryClipProps) {
     );
   });
   return (
-    <AbsoluteFill className={lookIn?.art === "paper" ? "sat paper" : lookIn?.art === "minimal" && lookIn.ground === "warm" ? "sat warm" : "sat"} style={{ background: stage ? STORY_CLIP_COLORS.stGround : motion ? STORY_CLIP_COLORS.mgInk : "#000" }}>
+    <AbsoluteFill className={lookIn?.art === "paper" ? "sat paper" : lookIn?.art === "minimal" && lookIn.ground === "warm" ? "sat warm" : "sat"} style={{ background: stage ? stagePalette(look).ground : motion ? STORY_CLIP_COLORS.mgInk : "#000" }}>
       <style>{SATORI_CSS}{PAPER_CSS}</style>
       {layers}
       {/* โมชันกราฟิก: the gold edge of the join running now, over the scenes, and a bar a scene along the top */}

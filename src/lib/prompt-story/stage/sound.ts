@@ -31,9 +31,10 @@ export const STAGE_SOUND_FILES: string[] = [RAIN, THUNDER.file, CHIME.file, ...O
 
 /**
  * a sound under part of the clip, from and to in clip seconds; `cutFrom` / `cutTo` when that end is a cut between two
- * shots of one scene (its picture fades through the ground over SHOT_BEATS.fadeSec there, not through a join)
+ * shots of one scene: the seconds its picture fades through the ground over either side of it, not through a join
+ * (SHOT_BEATS.fadeSec, or half the shots beside the cut when that is less, as shots.tsx sceneShotAt fades it)
  */
-export type StageSpan = { file: string; from: number; to: number; cutFrom?: true; cutTo?: true };
+export type StageSpan = { file: string; from: number; to: number; cutFrom?: number; cutTo?: number };
 export type StageSoundPlan = {
   rain: StageSpan[];
   loops: StageSpan[];
@@ -41,6 +42,8 @@ export type StageSoundPlan = {
 };
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
+/** a cut's fade either side, between shots of `a` and `b` seconds: SHOT_BEATS.fadeSec, or half the shorter shot (shots.tsx sceneShotAt) */
+const cutFade = (a: number, b: number) => Math.min(SHOT_BEATS.fadeSec, a / 2, b / 2);
 const mid = ([a, b]: readonly [number, number]) => (a + b) / 2;
 
 /** the loop each kind of story shot plays: the hospital place, and the props that are round 1's troubles */
@@ -55,19 +58,19 @@ function shotLoops(shot: ActShot): string[] {
   return [...new Set(out)];
 }
 
-/** a stretch of the clip that sounds one way: a whole scene, or one story shot of it; `cutFrom` / `cutTo` when its end is a shot cut */
-type Part = { from: number; to: number; cutFrom: boolean; cutTo: boolean; rain: boolean; loops: string[] };
+/** a stretch of the clip that sounds one way: a whole scene, or one story shot of it; `cutFrom` / `cutTo` its cut's fade seconds when its end is a shot cut */
+type Part = { from: number; to: number; cutFrom?: number; cutTo?: number; rain: boolean; loops: string[] };
 
 /** lay `file` over a part: carry on the last span of it when the part follows straight on, else a new span */
 function lay(spans: StageSpan[], file: string, part: Part, follows: boolean) {
   const last = [...spans].reverse().find((sp) => sp.file === file);
   if (last && follows) {
     last.to = part.to;
-    if (part.cutTo) last.cutTo = true;
+    if (part.cutTo) last.cutTo = part.cutTo;
     else delete last.cutTo;
     return;
   }
-  spans.push({ file, from: part.from, to: part.to, ...(part.cutFrom ? { cutFrom: true as const } : {}), ...(part.cutTo ? { cutTo: true as const } : {}) });
+  spans.push({ file, from: part.from, to: part.to, ...(part.cutFrom ? { cutFrom: part.cutFrom } : {}), ...(part.cutTo ? { cutTo: part.cutTo } : {}) });
 }
 
 /**
@@ -86,11 +89,12 @@ export function stageSounds(input: PromptStoryInput, scenes: { start: number; du
     const end = r3(start + dur);
     const shots = scene ? sceneShots(scene, figured) : null;
     const parts: Part[] = shots
-      ? shotTimes(shots.length, dur).map(({ at, dur: d }, i) => ({
-          from: r3(start + at), to: i === shots.length - 1 ? end : r3(start + at + d), cutFrom: i > 0, cutTo: i < shots.length - 1,
+      ? shotTimes(shots.length, dur).map(({ at, dur: d }, i, times) => ({
+          from: r3(start + at), to: i === shots.length - 1 ? end : r3(start + at + d),
+          ...(i > 0 ? { cutFrom: cutFade(times[i - 1].dur, d) } : {}), ...(i < shots.length - 1 ? { cutTo: cutFade(d, times[i + 1].dur) } : {}),
           rain: aboutRain(shots[i]), loops: shotLoops(shots[i]),
         }))
-      : [{ from: start, to: end, cutFrom: false, cutTo: false, rain: sceneAir(scene, rainy, figured) === "rain", loops: [] }];
+      : [{ from: start, to: end, rain: sceneAir(scene, rainy, figured) === "rain", loops: [] }];
     // one span over consecutive rain scenes and shots, so the bed does not dip at their joins and cuts
     for (const part of parts) {
       if (part.rain) lay(rain, RAIN, part, Boolean(prev?.rain));
@@ -142,10 +146,9 @@ const ramp = (x: number) => Math.max(0, Math.min(1, x));
  */
 export function spanVolume(kind: "bed" | "loop", T: number, span: Pick<StageSpan, "from" | "to" | "cutFrom" | "cutTo">, scenes: { start: number; voiceSec: number }[], total: number): number {
   const half = XFADE / 2;
-  // a short shot's cut fades over at most half of it (shots.tsx sceneShotAt)
-  const cut = Math.min(SHOT_BEATS.fadeSec, (span.to - span.from) / 2);
-  // at a shot cut the picture comes up over the fade after it and goes down over the fade before it
-  const rise = span.cutFrom ? ramp((T - span.from) / cut) : span.from <= 0 ? 1 : ramp((T - span.from - half) / half);
-  const fall = span.cutTo ? ramp((span.to - T) / cut) : span.to >= total ? 1 : ramp((span.to - half - T) / half);
+  // at a shot cut the picture comes up over the cut's fade after it and goes down over the fade before it, each capped
+  // as the picture's is (cutFade, shots.tsx sceneShotAt)
+  const rise = span.cutFrom ? ramp((T - span.from) / span.cutFrom) : span.from <= 0 ? 1 : ramp((T - span.from - half) / half);
+  const fall = span.cutTo ? ramp((span.to - T) / span.cutTo) : span.to >= total ? 1 : ramp((span.to - half - T) / half);
   return Math.min(rise, fall) * stageVolume(kind, T, scenes, total);
 }

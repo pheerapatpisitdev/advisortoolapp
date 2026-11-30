@@ -4,7 +4,7 @@ import { STAGE_ACTIONS, STAGE_CAMERAS, STAGE_PLACES, STAGE_PROPS, type ActShot, 
 import { stageBody, type StageCtx } from "@/lib/prompt-story/stage/layouts";
 import { actShot, sceneShotAt, shotPlan } from "@/lib/prompt-story/stage/shots";
 import { aboutRain, clipRainy, sceneAir } from "@/lib/prompt-story/stage/air";
-import { CHIME, RAIN, spanVolume, stageSounds, THUNDER, TROUBLE_LOOP } from "@/lib/prompt-story/stage/sound";
+import { CHIME, RAIN, spanVolume, stageSounds, stageVolume, THUNDER, TROUBLE_LOOP } from "@/lib/prompt-story/stage/sound";
 import { countShown, SHEET, SHOT_BEATS } from "@/lib/prompt-story/stage/sheet";
 import { countAt, PROP_IN } from "@/lib/prompt-story/stage/sets";
 import { letters } from "@/lib/prompt-story/motion/fit";
@@ -421,6 +421,25 @@ describe("rain and sound for shots", () => {
     expect(v(3)).toBeGreaterThan(0);
     expect(v(4)).toBe(0);
     expect(v(4 - SHOT_BEATS.fadeSec)).toBeGreaterThan(0);
+  });
+
+  it("a sound's cut fade is capped as the picture's is: at half the shot beside the cut, not half the sound's own span", () => {
+    // a 1.2 s scene of three 0.4 s shots: the storm over the first two (3.5 → 4.3), the hospital the third. The picture's
+    // cut at 4.3 fades over min(fadeSec, 0.2) = 0.2 s either side (shots.tsx sceneShotAt), so the storm is full 0.2 s before it
+    const plan = [{ start: 0, dur: 4, voiceSec: 3 }, { start: 3.5, dur: 1.2, voiceSec: 1 }, { start: 4.2, dur: 4, voiceSec: 3 }];
+    const s = stageSounds(input([scene([dry]), scene([cloud, cloud, hospital])]), plan, 8.2);
+    const storm = s.loops.find((l) => l.file === TROUBLE_LOOP.storm)!;
+    expect(storm).toMatchObject({ from: 3.5, to: 4.3 });
+    const sc = scene([cloud, cloud, hospital]);
+    const cut = 0.2;
+    expect(sceneShotAt(sc, 1.2, 0.8 - cut).fade).toBeCloseTo(1, 6);
+    expect(spanVolume("loop", 4.3 - cut, storm, plan, 8.2)).toBeCloseTo(stageVolume("loop", 4.3 - cut, plan, 8.2), 6);
+    expect(spanVolume("loop", 4.3 - cut / 2, storm, plan, 8.2)).toBeCloseTo(stageVolume("loop", 4.3 - cut / 2, plan, 8.2) * sceneShotAt(sc, 1.2, 0.8 - cut / 2).fade, 6);
+    // a storm from the first cut (3.9) to the scene's end rises as its picture does
+    const late = stageSounds(input([scene([dry]), scene([hospital, cloud, cloud])]), plan, 8.2).loops.find((l) => l.file === TROUBLE_LOOP.storm)!;
+    expect(late).toMatchObject({ from: 3.9, to: 4.7 });
+    expect(spanVolume("loop", 3.9 + cut / 2, late, plan, 8.2)).toBeCloseTo(stageVolume("loop", 3.9 + cut / 2, plan, 8.2) * sceneShotAt(sc, 1.2, 0.4 + cut / 2).fade, 6);
+    expect(spanVolume("loop", 3.9 + cut, late, plan, 8.2)).toBeCloseTo(stageVolume("loop", 3.9 + cut, plan, 8.2), 6);
   });
 
   it("a special scene sounds as before", () => {

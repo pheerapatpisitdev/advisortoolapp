@@ -9,7 +9,8 @@
 #   2. the image, :drawing-<fingerprint> (skipped when a stopped run built it already)
 #   3. smoke renders of it on the trial job remotion-port (a paper วิดีโอนำเสนอ, กองกลาง 48 คน, a คลิปตามโจทย์, a แบบปกติ,
 #      a สูตรคลิป Motion เปิดด้วยคำถาม, ประกันสุขภาพ ค่าห้องเกิน ใครจ่าย, นีออน's waiting episode, ทุนชีวิตเท่าไหร่ถึงพอ,
-#      “ซื้อประกันเหมือนแช่งตัวเอง”, เก็บเงินไว้ใช้ตอนเกษียณ, ผู้ป่วยใน ผู้ป่วยนอก ต่างกันยังไง, a วิดีโอโฆษณา), which must end in clips
+#      “ซื้อประกันเหมือนแช่งตัวเอง”, เก็บเงินไว้ใช้ตอนเกษียณ, ผู้ป่วยใน ผู้ป่วยนอก ต่างกันยังไง, a วิดีโอโฆษณา,
+#      ละครตัวเส้น's round-1 pair and its round-2 story-shot pair, white and dark), which must end in clips
 #   4. the job remotion-<fingerprint> (8 vCPU / 8 GiB, as clip-runner), startable by clip-render
 #   5. the drawing jobs past the newest three deleted (no app still deployed names them)
 set -euo pipefail
@@ -53,7 +54,7 @@ fi
 #    stage kind, trouble and help, portrait and landscape, with their rain, dust and ambience), at once
 g run jobs update remotion-port --region "$REGION" --image "$IMAGE"
 pids=()
-for theme in paper st-pool48 st-free c-lp r-ask st-health-roomcost st-neon-health st-money-lifeneed st-meta-mythjinx st-save-retiresave st-health2-ipdopd ad-lp st-free-stage st-free-stage-2; do
+for theme in paper st-pool48 st-free c-lp r-ask st-health-roomcost st-neon-health st-money-lifeneed st-meta-mythjinx st-save-retiresave st-health2-ipdopd ad-lp st-free-stage st-free-stage-2 st-free-stage-white st-free-stage-mix; do
   g run jobs execute remotion-port --region "$REGION" --wait --args=node,cloudrun/smoke.mjs \
     --update-env-vars "THEME=$theme,PUBLIC=build/public,PREFIX=ship" >/dev/null 2>&1 &
   pids+=("$!:$theme")
