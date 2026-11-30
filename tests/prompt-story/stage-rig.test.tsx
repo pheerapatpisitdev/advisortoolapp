@@ -53,6 +53,41 @@ describe("the poses", () => {
     expect(gap(mid, POSES.kneel)).toBeGreaterThan(5);
     expect(gap(mid, POSES.clutch)).toBeGreaterThan(5);
   });
+  it("then: no jump where the blend starts or ends, for any pair of actions", () => {
+    for (const a of STAGE_ACTIONS) {
+      for (const then of STAGE_ACTIONS) {
+        for (const t of [0.5, 2.3]) {
+          expect(gap(actionPose(a, then, 0.39, t), actionPose(a, then, 0.41, t)), `${a}→${then} at 0.4`).toBeLessThan(1);
+          expect(gap(actionPose(a, then, 0.74, t), actionPose(a, then, 0.76, t)), `${a}→${then} at 0.75`).toBeLessThan(1);
+        }
+      }
+    }
+  });
+  it("the walk and run cycles join seamlessly: one period later is the same pose", () => {
+    for (const [run, period] of [[false, 1 / 1.6], [true, 1 / 2.4]] as const) {
+      for (const t of [0, 0.13, 0.41, 3.7]) expect(gap(walkPose(t, run), walkPose(t + period, run))).toBeLessThan(1e-6);
+    }
+  });
+  it("stays finite out of range: u before and after the shot, a very late t", () => {
+    for (const a of STAGE_ACTIONS) {
+      for (const [u, t] of [[-1, 0], [2, 1], [0.5, 1e6], [2, 1e6]]) {
+        const p = actionPose(a, "kneel", u, t);
+        const nums = [p.tilt, p.head, p.drop, p.rot, ...p.la, ...p.ra, ...p.ll, ...p.rl];
+        expect(nums.every(Number.isFinite), `${a} at u ${u} t ${t}`).toBe(true);
+        const q = at(p);
+        expect([...q.head, ...q.hand, ...q.hand2, ...q.hip].every(Number.isFinite)).toBe(true);
+        pure(svg(<Rig x={270} ground={500} s={1} face={1} pose={p} pal={W} opacity={1} />));
+      }
+    }
+  });
+  it("cheer opens its arms in a clear V and carry holds its hands apart", () => {
+    expect(POSES.cheer.ra[0]).toBeLessThanOrEqual(145);
+    expect(POSES.cheer.la[0]).toBeGreaterThanOrEqual(-145);
+    const cheer = at(POSES.cheer);
+    expect(Math.abs(cheer.hand[0] - cheer.hand2[0])).toBeGreaterThan(30);
+    const carry = at(POSES.carry);
+    expect(Math.abs(carry.hand[0] - carry.hand2[0])).toBeGreaterThan(7);
+  });
   it("walk then stand settles still", () => {
     expect(gap(actionPose("walk", "stand", 1, 0.37), POSES.stand)).toBeLessThan(1);
   });

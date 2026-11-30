@@ -107,8 +107,8 @@ export const POSES: Record<Exclude<StageAction, "walk" | "run">, Pose> = {
   kneel: posed({ tilt: 12, head: 22, ll: [88, -2], rl: [-6, -92], drop: 0, rot: 0 }, (b, l) => ({ ra: reach(b.sh, b.chest, 1), la: reach(b.sh, add(l.kneeFar, [-2, -4]), 1) })),
   // on its back, arms along its sides, the near knee up (a raised hand read as a second knee)
   lie: { tilt: 0, head: -8, la: [-4, -3], ra: [5, 3], ll: [-3, -3], rl: [35, -35], drop: 0, rot: -90 },
-  // arms up in a V, leaning back, looking up
-  cheer: { tilt: -5, head: -10, la: [-160, -172], ra: [150, 168], ll: [-7, -7], rl: [7, 7], drop: 0, rot: 0 },
+  // arms up in a wide V (upper arms ±140°), leaning back, looking up
+  cheer: { tilt: -5, head: -10, la: [-140, -150], ra: [140, 150], ll: [-7, -7], rl: [7, 7], drop: 0, rot: 0 },
   // hunched, the head bowed into both hands
   cry: posed({ tilt: 18, head: 26, ll: [-4, -4], rl: [6, 6], drop: 0, rot: 0 }, (b) => ({ ra: reach(b.sh, byHead(b, 11, 4), -1), la: reach(b.sh, byHead(b, 10, -3), -1) })),
   // the near hand at the cheek, as on a phone
@@ -117,8 +117,8 @@ export const POSES: Record<Exclude<StageAction, "walk" | "run">, Pose> = {
   think: posed({ tilt: 2, head: -8, ll: [-4, -4], rl: [6, 6], drop: 0, rot: 0 }, (b) => ({ ra: reach(b.sh, byHead(b, 9, 14), -1), la: reach(b.sh, along(b, 30, 14), -1) })),
   // the near arm straight out ahead, a little up
   point: { tilt: 2, head: -4, la: [-8, -4], ra: [82, 82], ll: [-6, -6], rl: [6, 6], drop: 0, rot: 0 },
-  // leaning back under the load, both hands out in front of the belly
-  carry: posed({ tilt: -5, head: 6, ll: [-6, -6], rl: [6, 6], drop: 0, rot: 0 }, (b) => ({ ra: reach(b.sh, along(b, 22, 30), -1), la: reach(b.sh, along(b, 24, 26), -1) })),
+  // leaning back under the load, both hands out in front of the belly, a box's width apart (near low and ahead, far higher and nearer)
+  carry: posed({ tilt: -5, head: 6, ll: [-6, -6], rl: [6, 6], drop: 0, rot: 0 }, (b) => ({ ra: reach(b.sh, along(b, 26, 36), -1), la: reach(b.sh, along(b, 14, 26), -1) })),
   // on a seat, thighs ahead, shins down, hands on the lap
   sit: posed({ tilt: -3, head: 0, ll: [86, 0], rl: [92, 4], drop: 0, rot: 0 }, (b, l) => ({ ra: reach(b.sh, add(l.knee, [-12, -4]), -1), la: reach(b.sh, add(l.kneeFar, [-16, -4]), -1) })),
   // head hung, shoulders slumped, arms hanging
