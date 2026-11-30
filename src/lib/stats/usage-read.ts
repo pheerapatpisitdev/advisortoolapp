@@ -1,5 +1,6 @@
 import { DEMO_CODE, DEMO_ID, DEMO_ROOM } from "@/lib/auth/demo";
 import { bluewealthNames } from "@/lib/auth/bluewealth";
+import { kingclubNames } from "@/lib/auth/kingclub";
 import { boardOf } from "@/lib/quote-video/board";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { calculatorName } from "./calculators";
@@ -75,35 +76,46 @@ export async function readStats(from: Date, to: Date, now = new Date()): Promise
   });
 }
 
-export interface Who { name: string; room: string | null; unit: string | null; member: boolean }
+export interface Who { name: string; code: string | null; room: string | null; unit: string | null; member: boolean }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** each person's name, สังกัด and หน่วย, the way the wallet table shows them; a member has none */
+/** Each person's name, agent code, สังกัด and หน่วย. A member has only a name. */
 export async function whoAre(ids: string[]): Promise<Map<string, Who>> {
   const uniq = [...new Set(ids)].filter((i) => UUID.test(i));
   const out = new Map<string, Who>();
   if (!uniq.length) return out;
   const db = supabaseAdmin();
-  const [agents, members, outside] = await Promise.all([
-    db.from("agents").select("id, name, agent_code, unit, tenant_id").in("id", uniq),
-    db.from("ins_members").select("id, name, email").in("id", uniq),
-    bluewealthNames(uniq),
-  ]);
-  const tenantIds = [...new Set(((agents.data ?? []) as Row[]).map((a) => str(a.tenant_id)).filter(Boolean))];
-  const tenants = tenantIds.length ? await db.from("tenants").select("id, name").in("id", tenantIds) : { data: [] };
-  const room = new Map(((tenants.data ?? []) as Row[]).map((t) => [str(t.id), str(t.name).replace(/^Krungthai-AXA Life\s+/i, "")]));
-  for (const a of (agents.data ?? []) as Row[]) {
-    out.set(str(a.id), { name: str(a.name).trim() || str(a.agent_code), room: room.get(str(a.tenant_id)) || null, unit: str(a.unit).trim() || null, member: false });
-  }
-  for (const m of (members.data ?? []) as Row[]) {
-    out.set(str(m.id), { name: str(m.name).trim() || str(m.email), room: null, unit: null, member: true });
-  }
-  // Bluewealth's agents, as of their last sign-in (src/lib/auth/bluewealth.ts)
-  for (const b of outside) {
-    out.set(b.id, { name: b.name?.trim() || b.agent_code, room: b.tenant_name, unit: b.unit?.trim() || null, member: false });
+  // UUID lists are sent in the URL. Keep each request small as the history grows.
+  const batchSize = 150;
+  for (let at = 0; at < uniq.length; at += batchSize) {
+    const batch = uniq.slice(at, at + batchSize);
+    const [agents, members, outside, kingclub] = await Promise.all([
+      db.from("agents").select("id, name, agent_code, unit, tenant_id").in("id", batch),
+      db.from("ins_members").select("id, name, email").in("id", batch),
+      bluewealthNames(batch),
+      kingclubNames(batch),
+    ]);
+    const tenantIds = [...new Set(((agents.data ?? []) as Row[]).map((a) => str(a.tenant_id)).filter(Boolean))];
+    const tenants = tenantIds.length ? await db.from("tenants").select("id, name").in("id", tenantIds) : { data: [] };
+    const rooms = new Map(((tenants.data ?? []) as Row[]).map((t) => [str(t.id), str(t.name).replace(/^Krungthai-AXA Life\s+/i, "")]));
+    for (const a of (agents.data ?? []) as Row[]) {
+      const code = str(a.agent_code);
+      out.set(str(a.id), { name: str(a.name).trim() || code, code, room: rooms.get(str(a.tenant_id)) || null, unit: str(a.unit).trim() || null, member: false });
+    }
+    for (const m of (members.data ?? []) as Row[]) {
+      out.set(str(m.id), { name: str(m.name).trim() || str(m.email), code: null, room: null, unit: null, member: true });
+    }
+    for (const b of outside) {
+      out.set(b.id, { name: b.name?.trim() || b.agent_code, code: b.agent_code, room: b.tenant_name, unit: b.unit?.trim() || null, member: false });
+    }
+    // The saved KingClub profile takes precedence over the UnitClub row left after the move.
+    for (const k of kingclub) {
+      const room = k.tenant_name?.trim().replace(/^Krungthai-AXA Life\s+/i, "") || "KingClub";
+      out.set(k.id, { name: k.name?.trim() || k.agent_code, code: k.agent_code, room, unit: k.unit?.trim() || null, member: false });
+    }
   }
   // the shared บัญชีสาธิต (2026-11-11), whose cost the owner reads here like anybody's
-  if (uniq.includes(DEMO_ID)) out.set(DEMO_ID, { name: `บัญชีสาธิต (${DEMO_CODE})`, room: DEMO_ROOM, unit: null, member: false });
+  if (uniq.includes(DEMO_ID)) out.set(DEMO_ID, { name: `บัญชีสาธิต (${DEMO_CODE})`, code: null, room: DEMO_ROOM, unit: null, member: false });
   return out;
 }

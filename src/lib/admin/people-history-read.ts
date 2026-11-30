@@ -9,6 +9,7 @@ import { passState } from "@/lib/members/pass";
 import { passRowsOf } from "@/lib/members/pass-store";
 import { VIDEO_BUCKET } from "@/lib/quote-video/rows";
 import { bluewealthNames } from "@/lib/auth/bluewealth";
+import { kingclubNames } from "@/lib/auth/kingclub";
 import { displayNames } from "@/lib/auth/viewer";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { walletSummary } from "@/lib/wallet/store";
@@ -315,7 +316,7 @@ const thaiDate = (d: Date | string) => new Date(d).toLocaleDateString("th-TH", {
 export async function readPersonHead(id: string): Promise<PersonHead | null> {
   if (!UUID.test(id)) return null;
   const db = supabaseAdmin();
-  const [agent, member, sup, staff, wallet, pages, firstSeen] = await Promise.all([
+  const [agent, member, sup, staff, wallet, pages, firstSeen, [kingclub]] = await Promise.all([
     read("agent", db.from("agents").select("id, name, agent_code, unit, created_at, tenant:tenants(name)").eq("id", id).limit(1)),
     read("member", db.from("ins_members").select("id, name, email, status, created_at").eq("id", id).limit(1)),
     read("super", db.from("ins_super_admins").select("id, name, email").eq("id", id).limit(1)),
@@ -324,10 +325,13 @@ export async function readPersonHead(id: string): Promise<PersonHead | null> {
     read("pages", db.from("ins_staff_pages").select("page_id").eq("agent_id", id)),
     // when they started here: their first line of work, else their first sign-in
     read("first", db.from("ins_audit").select("at").eq("agent_id", id).order("at").limit(1)),
+    kingclubNames([id]),
   ]);
-  // not UnitOS's: a Bluewealth agent as of their last sign-in (src/lib/auth/bluewealth.ts), shaped like UnitOS's row
-  const [outside] = agent[0] || member[0] || sup[0] ? [] : await bluewealthNames([id]);
-  const a: Row | undefined = agent[0] ?? (outside && { ...outside, tenant: { name: outside.tenant_name } });
+  const [outside] = kingclub || agent[0] || member[0] || sup[0] ? [] : await bluewealthNames([id]);
+  // A saved KingClub profile supersedes any UnitClub row from before the move.
+  const a: Row | undefined = kingclub
+    ? { ...kingclub, tenant: { name: kingclub.tenant_name?.trim() || "KingClub" } }
+    : agent[0] ?? (outside && { ...outside, tenant: { name: outside.tenant_name } });
   const m = member[0];
   const s = sup[0];
   if (!a && !m && !s) return null;
@@ -402,13 +406,13 @@ export interface PersonRow {
 
 /**
  * Everybody who uses the system: every สมาชิกทั่วไป, everybody on the staff, everybody with a
- * wallet, everybody who signed in or used a tool in the last 30 days. With what they did
+ * wallet, remembered KingClub agents, and everybody who signed in or used a tool. With what they did
  * in those 30 days and their balance now.
  */
 export async function readPeople(now = new Date()): Promise<PersonRow[]> {
   const db = supabaseAdmin();
   const since = new Date(now.getTime() - 30 * 86_400_000);
-  const [members, staff, wallets, stats, logins] = await Promise.all([
+  const [members, staff, wallets, stats, logins, kingclub] = await Promise.all([
     readAll("members", (a, b) => db.from("ins_members").select("id").order("created_at").range(a, b), 10_000),
     read("staff", db.from("ins_staff").select("agent_id")),
     walletSummary(since).catch((e) => {
@@ -420,6 +424,7 @@ export async function readPeople(now = new Date()): Promise<PersonRow[]> {
       return null;
     }),
     readAll("logins", (a, b) => db.from("ins_logins").select("agent_id, at").order("at", { ascending: false }).range(a, b), 20_000),
+    readAll("KingClub agents", (a, b) => db.from("ins_kingclub_agents").select("id").order("id").range(a, b), 10_000),
   ]);
 
   const last = new Map<string, string>();
@@ -429,16 +434,10 @@ export async function readPeople(now = new Date()): Promise<PersonRow[]> {
 
   const ids = new Set<string>([
     ...members.map((m) => str(m.id)), ...staff.map((s) => str(s.agent_id)), ...wallet.keys(), ...used.keys(), ...last.keys(),
+    ...kingclub.map((k) => str(k.id)),
   ].filter((i) => UUID.test(i)));
   // super admins have no history worth a row of their own; whoAre finds agents and members only
   const who = await whoAre([...ids]);
-  const codes = new Map<string, string>();
-  const agentIds = [...ids].filter((i) => who.get(i) && !who.get(i)!.member);
-  for (let i = 0; i < agentIds.length; i += 300) {
-    for (const r of await read("codes", db.from("agents").select("id, agent_code").in("id", agentIds.slice(i, i + 300)))) codes.set(str(r.id), str(r.agent_code));
-  }
-  const missing = agentIds.filter((i) => !codes.has(i));
-  if (missing.length) for (const b of await bluewealthNames(missing)) codes.set(b.id, b.agent_code);
 
   return [...ids].flatMap((id) => {
     const w = who.get(id);
@@ -446,7 +445,7 @@ export async function readPeople(now = new Date()): Promise<PersonRow[]> {
     const wl = wallet.get(id);
     const u = used.get(id);
     return [{
-      id, name: w.name, member: w.member, code: codes.get(id) ?? null, room: w.room, unit: w.unit,
+      id, name: w.name, member: w.member, code: w.code, room: w.room, unit: w.unit,
       lastLogin: last.get(id) ?? null,
       uses30: u?.uses ?? 0, aiThb30: u?.thb ?? 0,
       toppedUp30: wl?.toppedUpSatang ?? 0, spent30: wl?.chargedSatang ?? 0,
