@@ -309,8 +309,27 @@ type PropProps = {
   strike?: number;
   /** false: a striking cloud lights no sky of its own (the shot lights the sky across the frame) */
   sky?: boolean;
+  /** bills: a stretch of the band [top, foot] the falling papers keep out of (the big number's, when a shot has both) */
+  keepOff?: [number, number];
 };
-type PropDraw = (o: { prop: StageProp; at: P2; band: StageBand; pal: StagePalette; t: number; p: number; k: number; word: string; strike: number; sky: boolean }) => JSX.Element;
+
+/** how far a falling paper (36 × 22, turned up to 34°) reaches above and below its middle, and a little air */
+const PAPER_REACH = 22;
+
+/**
+ * the band the falling bills fall down: the whole of it, or, kept off a stretch [top, foot], the larger of the gaps above
+ * and below it (none when neither has room for a paper). pieces.tsx Trouble "bills" lets its papers fall from the
+ * band's y0 to 10 above its ground.
+ */
+export function billFall(band: StageBand, keepOff?: [number, number]): StageBand | null {
+  if (!keepOff) return band;
+  const above: [number, number] = [band.y0, keepOff[0] - PAPER_REACH];
+  const below: [number, number] = [keepOff[1] + PAPER_REACH, band.ground - 10];
+  const [lo, hi] = above[1] - above[0] >= below[1] - below[0] ? above : below;
+  if (hi - lo < 2 * PAPER_REACH) return null;
+  return { ...band, y0: lo, ground: hi + 10 };
+}
+type PropDraw = (o: { prop: StageProp; at: P2; band: StageBand; pal: StagePalette; t: number; p: number; k: number; word: string; strike: number; sky: boolean; keepOff?: [number, number] }) => JSX.Element;
 
 /** how wide a word may run on the four props that carry one: a 12-letter word is set to fit inside */
 export const PROP_WORD_BOX = { umbrella: 144, shield: 132, closed: 146, cloud: 150 } as const;
@@ -338,16 +357,18 @@ const PROPS: Record<StagePropKind, PropDraw> = {
     );
   },
   /**
-   * round 1's bills fluttering down the band round the spot (pieces.tsx Trouble "bills", no word) and, at the spot, a
-   * hospital bill swaying: a red head, printed lines, ฿ and its total underlined
+   * round 1's bills fluttering down the band round the spot (pieces.tsx Trouble "bills", no word), kept off the big
+   * number's stretch when the shot has one (billFall), and, at the spot, a hospital bill swaying: a red head, printed
+   * lines, ฿ and its total underlined
    */
-  bill: ({ at, band, pal, t, p, k }) => {
+  bill: ({ at, band, pal, t, p, k, keepOff }) => {
     const [x, y] = [at[0], at[1] + (1 - k) * 30];
     const sway = -5 + Math.sin(t * 2) * 3;
     const edge = pal.paperEdge ?? undefined;
+    const fall = billFall(band, keepOff);
     return (
       <g>
-        <Trouble pal={pal} kind="bills" stage={band} x={at[0] + 20} p={p} strike={0} word="" t={t} />
+        {fall ? <Trouble pal={pal} kind="bills" stage={fall} x={at[0] + 20} p={p} strike={0} word="" t={t} /> : null}
         <g opacity={r2(clamp(p * 3))} transform={`rotate(${r2(sway)} ${pt(x, y)})`}>
           <rect x={r2(x - 34)} y={r2(y - 44)} width="68" height="88" rx="3" fill={pal.paper} stroke={edge} strokeWidth={edge ? 2 : undefined} />
           <rect x={r2(x - 34)} y={r2(y - 44)} width="68" height="12" fill={pal.redEdge} />
@@ -469,11 +490,11 @@ export function propShelter(kind: StagePropKind, at: P2, band: StageBand, p: num
  * a prop about its middle `at`: nothing before it comes (p ≤ 0). `word` on the umbrella, shield, closed sign and cloud;
  * `value` and `unit` on the number, which counts up by `p`.
  */
-export function Prop({ prop, at, band, pal, t, p, words = true, strike = 0, sky = true }: PropProps) {
+export function Prop({ prop, at, band, pal, t, p, words = true, strike = 0, sky = true, keepOff }: PropProps) {
   if (!(p > 0)) return null;
   const q = clamp(p);
   const word = !words ? "" : prop.kind === "number" ? prop.unit ?? "" : prop.word ?? "";
-  return PROPS[prop.kind]({ prop, at, band, pal, t, p: q, k: ease(q), word, strike: clamp(strike), sky });
+  return PROPS[prop.kind]({ prop, at, band, pal, t, p: q, k: ease(q), word, strike: clamp(strike), sky, ...(keepOff ? { keepOff } : {}) });
 }
 
 /** each prop's default middle in a band: ground props by the actor's right, held ones at hand height, the rest over the heads */

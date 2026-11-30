@@ -743,6 +743,14 @@ export type ShotDrawn = { sheet: JSX.Element; rain: number; shelter?: Shelter; l
 /** the split's divider, across the frame (layouts.tsx's) */
 const DIVIDER_Y = 351;
 
+/** the stretch of its band [top, foot] a shot's big number covers, headline and unit, which the bills' papers keep out of */
+function numberStretch(props: BandPlan["props"]): [number, number] | undefined {
+  const n = props.find((p) => p.prop.kind === "number");
+  if (!n) return undefined;
+  const box = propBox(n.prop);
+  return [n.at[1] + box.y0, n.at[1] + box.y1];
+}
+
 /** a story shot at share u, time t (its own seconds): the sheet's drawing and what it asks of the frame */
 export function shotDrawn(shot: ActShot, ctx: StageCtx, u: number, t: number, pal: StagePalette = stagePalette(ctx.look)): ShotDrawn {
   const plan = shotPlan(shot, u, t);
@@ -773,7 +781,10 @@ export function shotDrawn(shot: ActShot, ctx: StageCtx, u: number, t: number, pa
         <Place kind={shot.place} band={b.local} pal={pal} t={t} closed={b.shut} plate={false} />
         {b.actors.map((a, i) => (a.stool ? <Seat key={i} x={a.x} band={b.local} pal={pal} /> : null))}
         {b.actors.map((a, i) => <Rig key={i} x={a.x} ground={a.ground} s={1} face={a.face} pose={a.pose} pal={pal} cold={hurts(a.actor)} opacity={1} />)}
-        {b.props.map((p, i) => <Prop key={i} prop={p.prop} at={p.at} band={b.local} pal={pal} t={t} p={p.p} strike={p.prop.kind === "cloud" ? hit : 0} sky={false} />)}
+        {/* the big number over the bills, whose papers fall clear of its headline and unit */}
+        {b.props.map((p, i) => ({ p, i })).sort((x, y) => Number(x.p.prop.kind === "number") - Number(y.p.prop.kind === "number")).map(({ p, i }) => (
+          <Prop key={i} prop={p.prop} at={p.at} band={b.local} pal={pal} t={t} p={p.p} strike={p.prop.kind === "cloud" ? hit : 0} sky={false} keepOff={p.prop.kind === "bill" ? numberStretch(b.props) : undefined} />
+        ))}
         {strikes ? <Rain pal={pal} stage={b.local} t={t} amount={0.6 * hit} /> : null}
       </g>
     );

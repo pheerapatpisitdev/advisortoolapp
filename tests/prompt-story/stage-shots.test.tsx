@@ -448,6 +448,74 @@ describe("rain and sound for shots", () => {
   });
 });
 
+/* ---- the bill papers' rectangles on the sheet, with their transforms ---- */
+type RectBox = { x0: number; y0: number; x1: number; y1: number; at: number };
+/** every bill paper (the falling 36 × 22 ones and the hospital bill's 68 × 88) as the box it covers on the sheet, and where in the markup it is */
+function billRects(html: string): RectBox[] {
+  const start = html.indexOf('viewBox="0 0 540 600"');
+  const body = html.slice(start);
+  const stack: M[] = [ID];
+  const out: RectBox[] = [];
+  const re = /<(\/?)([a-zA-Z]+)([^>]*?)(\/?)>/g;
+  for (const hit of body.matchAll(re)) {
+    const [, close, tag, attrs, self] = hit;
+    if (close) {
+      stack.pop();
+      continue;
+    }
+    const tr = /transform="([^"]*)"/.exec(attrs);
+    const m = tr ? mul(stack[stack.length - 1], parseTransform(tr[1])) : stack[stack.length - 1];
+    if (tag === "rect" && /width="(36|68)" height="(22|88)"/.test(attrs)) {
+      const num = (k: string) => Number(new RegExp(` ${k}="([^"]*)"`).exec(attrs)![1]);
+      const [x, y, w, h] = [num("x"), num("y"), num("width"), num("height")];
+      const corners = [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].map(([px, py]) => [m[0] * px + m[2] * py + m[4], m[1] * px + m[3] * py + m[5]]);
+      out.push({ x0: Math.min(...corners.map((c) => c[0])), y0: Math.min(...corners.map((c) => c[1])), x1: Math.max(...corners.map((c) => c[0])), y1: Math.max(...corners.map((c) => c[1])), at: start + (hit.index ?? 0) });
+    }
+    if (!self) stack.push(m);
+  }
+  return out;
+}
+const meets = (a: { x0: number; y0: number; x1: number; y1: number }, b: { x0: number; y0: number; x1: number; y1: number }) =>
+  a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+
+describe("the bills never cover the big number (controller ruling, 2026-11-30)", () => {
+  const VALUE = 500000;
+  const cases: { s: ActShot; name: string }[] = [];
+  for (const place of STAGE_PLACES) {
+    for (const camera of ["wide", "zoomIn", "zoomOut", "follow"] as const) {
+      for (const order of [0, 1]) {
+        const props: StageProp[] = [{ kind: "bill" }, { kind: "number", value: VALUE, unit: "บาท" }];
+        if (order) props.reverse();
+        cases.push({ name: `${place} ${camera} ${props.map((p) => p.kind).join("+")}`, s: { place, cast: [{ action: place === "hospital" ? "lie" : "sad" }], props, camera, words: ["", "ค่าผ่าตัดหัวใจ"] } });
+      }
+    }
+  }
+  // the white sample's hospital shot, and two actors with the longest words
+  cases.push({ name: "two actors", s: shot(3, "wide", { props: [{ kind: "bill" }, PROP.number] }) });
+
+  it("no bill paper meets the number's headline or its unit, and the number is drawn over the bills, in every size and look, through the shot", () => {
+    for (const { s, name } of cases) {
+      const num = s.props.find((p) => p.kind === "number")!;
+      for (const size of SIZES) {
+        for (const look of ["white", "dark"] as const) {
+          for (const u of [0.05, 0.2, 0.35, 0.5, 0.62, 0.75, 0.88, 0.97]) {
+            const html = draw(s, size, u, look);
+            const at = `${name} ${size} ${look} u${u}`;
+            const words = sheetWords(html).filter((w) => /^[\d,]+$/.test(w.text) || w.text === num.unit);
+            expect(words.length, at).toBeGreaterThan(0);
+            const papers = billRects(html);
+            expect(papers.length, at).toBeGreaterThan(0);
+            for (const w of words) for (const r of papers) expect(meets(w, r), `${at}: a bill on ${w.text}`).toBe(false);
+            // drawn after every paper: on top
+            const figure = words.find((w) => /^[\d,]+$/.test(w.text))!.text;
+            expect(html.indexOf(`>${figure}<`), at).toBeGreaterThan(Math.max(...papers.map((r) => r.at)));
+          }
+        }
+      }
+    }
+  });
+});
+
 describe("one count for round 1 and the number prop", () => {
   it("counts ten thousand and more in whole thousands, smaller values in whole numbers, the value exactly at the end", () => {
     expect(countShown(500000, 0.4321)).toBe(216000);

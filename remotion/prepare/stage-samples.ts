@@ -7,8 +7,9 @@ import type { VideoSize } from "@/lib/quote-video/timeline";
  * smoke-renders them. Every word is held to the brief by the app's own check (prepare.test.ts throws on a reason).
  *
  * Round 1's two (STAGE_SAMPLES): st-free-stage (portrait) and st-free-stage-2 (landscape), the six special layouts
- * only; between them every kind, every trouble and every help appears, each trouble and help once. They carry no look,
- * so they draw in white (types.ts readStageLook), as a round-1 draft opened after round 2 does.
+ * only; between them every kind, every trouble and every help appears, each trouble and help once. They are drawn in
+ * the dark look (controller, 2026-11-30), so the smoke renders keep covering round 1's dark special layouts; the white
+ * ones by tests/prompt-story/stage-palette.test.tsx (every kind in white) and st-free-stage-white's end.
  */
 
 const scene = (voice: string, screen: string, stage: StageLayout): PromptScene => ({ voice, screen, picture: "", stage });
@@ -17,7 +18,7 @@ const base = { product: "FREESTORY", caption: "", style: "flat", painter: "stand
 
 /** portrait: hook, split storm/umbrella, number bills, rescue shop, alone hospital, end */
 const shop: PromptStoryInput = {
-  ...base, size: "portrait", narrator: "M", title: "ร้านจะไปต่อได้ไหม",
+  ...base, size: "portrait", narrator: "M", stageLook: "dark", title: "ร้านจะไปต่อได้ไหม",
   brief: "เจ้าของร้านกาแฟป่วยหนัก นอนโรงพยาบาล ค่ารักษา 450,000 บาท ถ้าไม่มีประกันร้านต้องปิด ถ้ามีประกันสุขภาพ ร้านยังเปิดได้",
   scenes: [
     scene("ป่วยหนักครั้งเดียว ร้านจะไปต่อได้ไหมครับ", "ป่วยหนักครั้งเดียว ร้านไปต่อได้ไหม?",
@@ -38,7 +39,7 @@ const shop: PromptStoryInput = {
 
 /** landscape: split fire/shield, split closed/ring, alone cane, rescue net, rescue pillar, end */
 const home: PromptStoryInput = {
-  ...base, size: "landscape", narrator: "F", title: "วางแผนไว้ก่อน",
+  ...base, size: "landscape", narrator: "F", stageLook: "dark", title: "วางแผนไว้ก่อน",
   brief: "ไฟไหม้บ้าน ร้านปิดกะทันหัน อายุ 60 ต้องใช้ไม้เท้า วางแผนประกันไว้ก่อน มีเงินสำรองและเงินก้อนช่วยค้ำบ้าน",
   scenes: [
     scene("ไฟไหม้บ้านเหมือนกัน แต่คนที่วางแผนไว้ก่อน มีประกันบ้านคุ้มไว้", "ไฟไหม้บ้าน มีประกันคุ้มไว้",

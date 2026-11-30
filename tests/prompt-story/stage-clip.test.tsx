@@ -52,6 +52,8 @@ describe("the stage sample clips", () => {
     expect([...troubles].sort()).toEqual([...STAGE_TROUBLES].sort());
     expect([...helps].sort()).toEqual([...STAGE_HELPS].sort());
     expect(STAGE_SAMPLES.map((x) => x.size)).toEqual(["portrait", "landscape"]);
+    // drawn dark, so the smoke renders keep covering round 1's dark special layouts (controller, 2026-11-30)
+    expect(STAGE_SAMPLES.map((x) => x.input.stageLook)).toEqual(["dark", "dark"]);
   });
 
   it("pass the app's own check against their briefs", () => {
@@ -74,7 +76,7 @@ describe("the stage sample clips", () => {
         };
         for (const share of [0.78, 0.88, 0.97]) {
           const t = share * dur;
-          const html = renderToStaticMarkup(stageLayer({ scene: sc, c, t, dur, figure: null, heading, rainy, clipT: start + t }));
+          const html = renderToStaticMarkup(stageLayer({ scene: sc, c, t, dur, figure: null, heading, rainy, clipT: start + t, look: readStageLook(input.stageLook) }));
           for (const w of wordsOf(sc.stage!)) expect(html, `${name} scene ${s + 1} (${sc.stage!.kind}) at ${share}: ${w}`).toContain(`>${w}<`);
           expect(html).not.toContain("NaN");
         }
