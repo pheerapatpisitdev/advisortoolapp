@@ -92,10 +92,10 @@ describe("the page and the menu", () => {
   const who2 = { name: "a", room: "r", publish: false, connect: false, admin: false, owner: false };
   const linksOf = (w: typeof who2) => studioMenu(w).flatMap((g) => g.links);
 
-  it("lists คลิปตามโจทย์ right after คลิปเล่าเรื่อง for everyone (owner chose ก, 2026-11-18)", () => {
+  it("lists คลิปตามโจทย์ right after วิดีโอนำเสนอ for everyone", () => {
     for (const w of [who2, { ...who2, owner: true }, { ...who2, admin: true, publish: true, connect: true }]) {
       const hrefs = linksOf(w).map((l) => l.href);
-      expect(hrefs.indexOf(PAGE)).toBe(hrefs.indexOf("/studio/story-clip") + 1);
+      expect(hrefs.indexOf(PAGE)).toBe(hrefs.indexOf("/studio/quote-video") + 1);
       expect(linksOf(w).find((l) => l.href === PAGE)?.label).toBe("คลิปตามโจทย์");
     }
   });

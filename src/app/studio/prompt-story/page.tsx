@@ -36,7 +36,7 @@ export default async function PromptStoryPage({ searchParams }: { searchParams: 
       <div className="max-w-6xl">
         <h1 className="flex items-center gap-2.5 text-xl font-semibold"><ToolLogo id="pc" size="lg" />คลิปตามโจทย์</h1>
         <p className="mt-3 max-w-md rounded-xl border border-[var(--ct-hair)] bg-[var(--ct-panel)] p-5 text-sm">
-          {PROMPT_STORY_CLOSED} ทำคลิปได้ที่ <Link href="/studio/story-clip">คลิปเล่าเรื่อง</Link> หรือ <Link href="/studio/quote-video">วิดีโอนำเสนอ</Link>
+          {PROMPT_STORY_CLOSED} ทำคลิปได้ที่ <Link href="/studio/quote-video">วิดีโอนำเสนอ</Link>
         </p>
       </div>
     );
