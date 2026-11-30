@@ -743,6 +743,9 @@ export function checkShot(m: unknown, allowed: Set<number>, forNumber: Set<numbe
     }
   }
 
+  // a split screen compares two people, one in each band
+  if (camera === "split" && Array.isArray(o.cast) && o.cast.length === 1) fail.push("shot.cast: กล้อง split ต้องมี 2 คน");
+
   let words: [string, string] | undefined;
   if (o.words !== undefined && o.words !== null) {
     if (!Array.isArray(o.words) || o.words.length !== 2) fail.push("shot.words: ใส่ได้ 2 บรรทัด");

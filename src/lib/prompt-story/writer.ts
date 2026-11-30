@@ -57,13 +57,20 @@ export type Ask = (system: string, user: string) => Promise<string>;
 /** room for the reply: Thai runs about 300 tokens a scene, so 12 scenes need more than 8 did; and the time to write it */
 const replyTokens = (count: number) => Math.max(1800, 600 + 300 * count);
 const replyMs = (count: number) => TIMEOUT_MS + 2_500 * Math.max(0, count - 8);
+/**
+ * motion's layouts: about 450 tokens a scene. ละครตัวเส้น's storyboard runs up to 3 shots a scene, each with two actors,
+ * two props and a heading: a 12-scene reply of 3-shot scenes is sized at 5,400–9,200 tokens (11,600 pessimistically,
+ * a Thai letter a token), so 1,000 a scene, and the time in step (12 scenes 123 s; the retry too fits the page's 300 s)
+ */
+const layoutTokens = (count: number, design: PromptDesign) => (design === "stage" ? 900 + 1000 * count : Math.max(3000, 900 + 450 * count));
+const layoutMs = (count: number, design: PromptDesign) => (design === "stage" ? 60_000 + 7_000 * Math.max(0, count - 3) : 60_000 + 3_000 * Math.max(0, count - 8));
 const defaultAsk = (count: number, design?: PromptDesign): Ask => async (system, user) => {
   const messages = [{ role: "user" as const, content: `${system}\n\n${user}` }];
   if (!design) return (await chat({ tier: "small", task: WRITER_TASK, json: true, maxTokens: replyTokens(count), timeoutMs: replyMs(count), messages })).text;
   // the layouts (motion's and the stage's) need Sonnet 5; a miss falls to the two named, never to the video-script lane
   return (await chat({
     tier: "small", task: WRITER_TASK, json: true, prefer: "claude-sonnet-5", within: ["gemini-3.7-flash", "gpt-5"], effort: "low",
-    maxTokens: Math.max(3000, 900 + 450 * count), timeoutMs: 60_000 + 3_000 * Math.max(0, count - 8), messages,
+    maxTokens: layoutTokens(count, design), timeoutMs: layoutMs(count, design), messages,
   })).text;
 };
 
@@ -231,7 +238,7 @@ function motionRules(count: number): string[] {
   ];
 }
 
-const STAGE_SCENE_SHAPE = `{"voice": "คำพูด 1–2 ประโยค", "screen": "ข้อความบนจอ ไม่เกิน ${SCREEN_MAX} ตัวอักษร", "picture": "", "showFigure": false, "shots": [ช็อต 1–${SH.shots} ช็อต ดูข้างบน]} หรือแทน shots ด้วย "stage": {ฉากพิเศษ ดูข้างบน}`;
+const STAGE_SCENE_SHAPE = `{"voice": "คำพูด 1–2 ประโยค", "screen": "ข้อความบนจอ ไม่เกิน ${SCREEN_MAX} ตัวอักษร", "picture": "", "showFigure": false, "shots": [ช็อต 1–${SH.shots} ช็อต ดูข้างบน] (หรือ "stage": {ฉากพิเศษ ดูข้างบน} แทน)}`;
 const shapeFor = (design?: PromptDesign) => (design === "motion" ? MOTION_SCENE_SHAPE : design === "stage" ? STAGE_SCENE_SHAPE : SCENE_SHAPE);
 
 /** each stage layout's JSON as the model writes it: the names are StageLayout's, the limits STAGE_LIMITS */
@@ -278,12 +285,16 @@ function stageRules(count: number): string[] {
     `- camera (กล้อง): ${named(STAGE_CAMERAS, CAMERA_NAMES)}`,
     `- ช็อตละ 1–${SH.cast} คน และของ 0–${SH.props} ชิ้น (ไม่มีของใส่ []) ใส่รหัสภาษาอังกฤษตามรายการเท่านั้น`,
     "- then ใส่เมื่อคนนั้นเปลี่ยนท่ากลางช็อต เช่น clutch แล้ว then เป็น kneel ไม่เปลี่ยนท่าให้ละไว้",
-    "- word ใส่เฉพาะ umbrella shield closed cloud และต้องมีทุกครั้ง value กับ unit ใส่เฉพาะ number",
-    "- camera split แบ่งจอบนล่าง คนแรกอยู่บน คนที่สองอยู่ล่าง ใช้เทียบคนที่ไม่ได้เตรียมกับคนที่เตรียมไว้",
+    "- word ใส่เฉพาะ umbrella shield closed cloud และต้องมีทุกครั้ง value กับ unit ใส่เฉพาะ number และต้องมี unit",
+    "- camera split ต้องมี 2 คน แบ่งจอบนล่าง คนแรกอยู่บน คนที่สองอยู่ล่าง ใช้เทียบคนที่ไม่ได้เตรียมกับคนที่เตรียมไว้",
     `- ตัวอย่างฉากแบบ shots: ${SHOTS_EXAMPLE}`,
     `- ใช้ shots อย่างน้อย ${Math.ceil(count / 2)} ฉาก จาก ${count} ฉาก`,
     count >= 4 ? "- ฉากแรกต้องเป็น hook ฉากสุดท้ายต้องเป็น end (เป็น stage ทั้งคู่)" : "- ฉากแรกต้องเป็น hook (เป็น stage)",
-    "- ต้องมีการเทียบสองคนอย่างน้อย 1 ฉาก: stage แบบ split หรือช็อตที่ camera เป็น split ฉาก stage ที่อยู่ติดกันห้ามใช้แบบเดียวกัน",
+    // few scenes leave little room once the hook, the end and the shots are placed: a wish there, never a rule broken silently
+    count > 5
+      ? "- ต้องมีการเทียบสองคนอย่างน้อย 1 ฉาก: stage แบบ split หรือช็อตที่ camera เป็น split"
+      : "- ถ้าเข้ากับเรื่อง ควรมีการเทียบสองคนอย่างน้อย 1 ฉาก: stage แบบ split หรือช็อตที่ camera เป็น split",
+    "- ฉาก stage ที่อยู่ติดกันห้ามใช้แบบเดียวกัน",
     "- value ของ number (stage แบบ number และของ number ในช็อต) ต้องเป็นตัวเลขตัวหนึ่งที่เขียนอยู่ในโจทย์หรือตัวเลขแผนเท่านั้น เป็นจำนวนเต็มมากกว่าศูนย์ ไม่ใส่จุลภาค ห้ามคิดตัวเลขเอง ถ้าไม่มีตัวเลขที่เข้ากับฉาก อย่าใช้ number",
     "- ข้อความใน stage และ shots ทุกช่องทำตามกฎเดียวกับคำพูดข้างบนทุกข้อ รวมถึงคำต้องห้าม ห้ามอีโมจิ ห้ามลิงก์ ตัวเลขในคำใช้ได้เฉพาะตัวเลขในโจทย์หรือแผน",
     "- ฉากที่ showFigure เป็น true ระบบวาดตัวเลขแผนให้ แต่ยังต้องมี shots หรือ stage",

@@ -22,6 +22,12 @@ describe("checkShot", () => {
     expect(ok({ place: "empty", cast: [{ action: "stand" }], props: [], camera: "wide" })).toEqual({ place: "empty", cast: [{ action: "stand" }], props: [], camera: "wide" });
     expect(ok({ ...shot, words: ["", "ทำไม?"] })).toEqual({ ...shot, words: ["", "ทำไม?"] });
   });
+  it("a split shot needs two people, one in each band", () => {
+    const one = { ...shot, camera: "split", cast: [{ action: "sad" }] };
+    expect(why(ok(one))).toContain("shot.cast: กล้อง split ต้องมี 2 คน");
+    expect(why(oks([one]))).toContain("shots[0].cast");
+    expect(ok({ ...shot, camera: "wide", cast: [{ action: "sad" }] })).toEqual({ ...shot, camera: "wide", cast: [{ action: "sad" }] });
+  });
   it("fails an empty big heading", () => {
     expect(why(ok({ ...shot, words: ["ก", ""] }))).toContain("shot.words[1]");
   });

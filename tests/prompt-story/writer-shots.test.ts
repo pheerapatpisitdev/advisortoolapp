@@ -1,16 +1,17 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { checkShots } from "@/lib/prompt-story/check";
 import {
   ACTION_NAMES, CAMERA_NAMES, PLACE_NAMES, PROP_NAMES, STAGE_ACTIONS, STAGE_CAMERAS, STAGE_PLACES, STAGE_PROPS, plainShot, type PromptScene,
 } from "@/lib/prompt-story/types";
 
-vi.mock("@/lib/ai/client", () => ({ chat: vi.fn() }));
+const chat = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/ai/client", () => ({ chat: (...a: unknown[]) => chat(...a) }));
+import { shotsPass } from "./shots-pass";
+
 const { rewriteScene, writeStory } = await import("@/lib/prompt-story/writer");
 
 const BRIEF = "ครอบครัวอายุ 40 ค่าห้อง 5000";
-const ALLOWED = new Set([40, 5000]);
-const passes = (shots: unknown) => { const r = checkShots(shots, ALLOWED, ALLOWED); return !(r.length && typeof r[0] === "string"); };
+const passes = (shots: unknown) => shotsPass(shots);
 
 const words = { voice: "วันนี้มาคุยเรื่องดูแลครอบครัวค่ะ", screen: "ดูแลครอบครัว", picture: "", showFigure: false };
 const withStage = (stage: unknown, o: Record<string, unknown> = {}) => ({ ...words, stage, ...o });
@@ -42,6 +43,14 @@ describe("writer: ละครตัวเส้น storyboard shots", () => {
     expect(sys).toContain("ใช้ shots อย่างน้อย 3 ฉาก");
     expect(sys).toContain("ห้ามใส่ทั้งสองอย่าง");
     expect(sys).toContain("then");
+    expect(sys).toContain("camera split ต้องมี 2 คน");
+    expect(sys).toContain("ต้องมี unit");
+    expect(sys).toContain('"shots": [ช็อต 1–3 ช็อต ดูข้างบน] (หรือ "stage": {ฉากพิเศษ ดูข้างบน} แทน)}');
+    // 3–5 scenes: the comparison is a wish; more: a rule
+    expect(sys).toContain("ถ้าเข้ากับเรื่อง ควรมีการเทียบสองคนอย่างน้อย 1 ฉาก");
+    const ask8 = vi.fn().mockResolvedValue("x");
+    await writeStory({ brief: BRIEF, scenes: 8, design: "stage", ask: ask8 });
+    expect(ask8.mock.calls[0][0]).toContain("- ต้องมีการเทียบสองคนอย่างน้อย 1 ฉาก");
     // a 3-scene clip leaves room for two shot scenes: only the opening is a special one
     const ask3 = vi.fn().mockResolvedValue("x");
     await writeStory({ brief: BRIEF, scenes: 3, design: "stage", ask: ask3 });
@@ -178,6 +187,30 @@ describe("writer: ละครตัวเส้น storyboard shots", () => {
     expect(sys).toContain('"shots"');
     expect(user).toContain("ช็อตเล่าเรื่อง 2 ช็อต");
     expect(ask.mock.calls[1].join("\n")).toContain("shots[0].cast[0].action");
+  });
+
+  it("a 12-scene storyboard of near-full 3-shot scenes fits the reply budget; motion's budget is unchanged", async () => {
+    const th = (n: number) => "ก".repeat(n);
+    const full = {
+      place: "hospital", cast: [{ action: "clutch", then: "kneel", label: th(16) }, { action: "cheer", label: th(16) }],
+      props: [{ kind: "umbrella", word: th(12) }, { kind: "number", value: 5000, unit: th(4) }], camera: "split", words: [th(22), th(22)],
+    };
+    const scene = (x: Record<string, unknown>) => ({ voice: th(120), screen: th(30), picture: "", showFigure: false, ...x });
+    const scenes = [scene({ stage: { kind: "hook", lines: [th(22), th(22)] } }), ...Array.from({ length: 10 }, () => scene({ shots: [full, full, full] })), scene({ stage: { kind: "end", lines: [th(10), th(8), th(26)] } })];
+    const text = JSON.stringify({ onTopic: true, refusal: "", title: th(28), caption: th(150), scenes }, null, 2);
+    // pessimistic: a Thai letter a token, other characters three to a token
+    const thai = [...text].filter((c) => /[\u0e00-\u0e7f]/.test(c)).length;
+    const tokens = thai + Math.ceil(([...text].length - thai) / 3);
+    chat.mockReset();
+    chat.mockResolvedValue({ text: "x" });
+    await writeStory({ brief: BRIEF, scenes: 12, design: "stage" });
+    const stage = chat.mock.calls[0][0] as { maxTokens: number; timeoutMs: number };
+    expect(tokens).toBeGreaterThan(900 + 450 * 12); // the round-1 budget would have cut it
+    expect(tokens).toBeLessThanOrEqual(stage.maxTokens);
+    expect(stage).toMatchObject({ maxTokens: 12_900, timeoutMs: 123_000 });
+    chat.mockClear();
+    await writeStory({ brief: BRIEF, scenes: 12, design: "motion" });
+    expect(chat.mock.calls[0][0]).toMatchObject({ maxTokens: 6300, timeoutMs: 72_000 });
   });
 
   it("the motion prompt is today's, byte for byte, and names no shots", async () => {

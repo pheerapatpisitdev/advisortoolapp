@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { checkShots, checkStage } from "@/lib/prompt-story/check";
+import { checkStage } from "@/lib/prompt-story/check";
 import { pictureScenes, plainShot, plainStage, STAGE_KINDS, type PromptScene } from "@/lib/prompt-story/types";
+
+import { shotsPass } from "./shots-pass";
 
 const chat = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/ai/client", () => ({ chat: (...a: unknown[]) => chat(...a) }));
@@ -17,7 +19,7 @@ const end = { kind: "end", lines: ["เพราะ", "ร่ม", "ต้อง
 const reply = (scenes: unknown[]) => JSON.stringify({ onTopic: true, refusal: "", title: "ดูแลครอบครัว", caption: "คุยกันได้เลย", scenes });
 const ok = (stage: unknown) => !Array.isArray(checkStage(stage, new Set([40, 5000]), new Set([40, 5000])));
 // round 2: a scene failing twice falls back to story shots, not a hook
-const shotsOk = (shots: unknown) => { const r = checkShots(shots, new Set([40, 5000]), new Set([40, 5000])); return !(r.length && typeof r[0] === "string"); };
+const shotsOk = shotsPass;
 
 describe("writer: ละครตัวเส้น", () => {
   it("the stage prompt names every kind, the troubles and helps with their Thai, and asks for stage", async () => {
@@ -166,13 +168,13 @@ describe("writer: ละครตัวเส้น", () => {
     expect(r.scenes[1]).toMatchObject({ showFigure: true, stage: split, picture: "" });
   });
 
-  it("the model: the call motion makes", async () => {
+  it("the model: the call motion makes, with room for a storyboard (round 2: 1,000 tokens a scene)", async () => {
     chat.mockReset();
     chat.mockResolvedValue({ text: "x" });
     await writeStory({ brief: BRIEF, scenes: 5, design: "stage" });
     expect(chat).toHaveBeenCalledWith(expect.objectContaining({
       tier: "small", task: "prompt-story-script", json: true, prefer: "claude-sonnet-5", within: ["gemini-3.7-flash", "gpt-5"], effort: "low",
-      maxTokens: 3150, timeoutMs: 60_000,
+      maxTokens: 5900, timeoutMs: 74_000,
     }));
   });
 
