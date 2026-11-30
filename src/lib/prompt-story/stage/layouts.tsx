@@ -5,8 +5,9 @@ import { clamp, ease, r2 } from "../motion/ease";
 import { fitSize } from "../motion/fit";
 import { Cone, Dust, Figure, Help, KANIT, KANIT_LETTER, Pill, Rain, StageDefs, Tick, Trouble, umbrellaShelter, Words, type Light, type Shelter } from "./pieces";
 import { drawsDust, type StageAir } from "./air";
+import { sceneShotAt, shotDrawn } from "./shots";
 import { stagePalette, type StagePalette } from "./palette";
-import { LOWER, SHEET, sheetBox, STAGE_BEATS, UPPER, WHOLE, type StageBand } from "./sheet";
+import { countShown, LOWER, SHEET, sheetBox, STAGE_BEATS, UPPER, WHOLE, type StageBand } from "./sheet";
 
 /**
  * ละครตัวเส้น's scenes (owner, 2026-11-29, mockup v2's DRAW.hook/split/number/rescue/end; spec "Motion"): each kind
@@ -112,11 +113,15 @@ export function frameAir(p: { pal: StagePalette; size: VideoSize; t: number; air
   return frameView(p.size, (x0, _y0, vw) => (extra ? extra(x0, x0 + vw) : null));
 }
 
-/** the sheet placed in the frame: its svg, scaled by sheetBox, with the pieces' defs as the look has them */
-export function SheetSvg({ pal, size, children }: { pal: StagePalette; size: VideoSize; children: JSX.Element | (JSX.Element | null)[] | null }) {
+/**
+ * the sheet placed in the frame: its svg, scaled by sheetBox, with the pieces' defs as the look has them. `open`: what it
+ * draws past its edges shows (the frame clips it) — a story shot's walker comes in from the frame's side, its camera
+ * bounding the action itself
+ */
+export function SheetSvg({ pal, size, children, open = false }: { pal: StagePalette; size: VideoSize; children: JSX.Element | (JSX.Element | null)[] | null; open?: boolean }) {
   const b = sheetBox(size);
   return (
-    <svg width={r2(SHEET.w * b.scale)} height={r2(SHEET.h * b.scale)} viewBox={`0 0 ${SHEET.w} ${SHEET.h}`} style={{ position: "absolute", left: b.x, top: b.y }}>
+    <svg width={r2(SHEET.w * b.scale)} height={r2(SHEET.h * b.scale)} viewBox={`0 0 ${SHEET.w} ${SHEET.h}`} style={{ position: "absolute", left: b.x, top: b.y, ...(open ? { overflow: "visible" } : {}) }}>
       <StageDefs pal={pal} />
       {children}
     </svg>
@@ -238,15 +243,13 @@ const COLUMN_X = 380;
  */
 const NUMBER_PROP = 0.75;
 const NUMBER_CLOUD = { x: 115 - 124, stage: { y0: 245 - 56, y1: WHOLE.y1, ground: WHOLE.ground } as StageBand };
-/** a count of ten thousand or more runs in whole thousands (the mockup's), landing on the value itself */
-const THOUSANDS_FROM = 10000;
 
 /** ตัวเลขใหญ่: the struck figure with its trouble on the left, the value counting up on the right */
 const number: Kind<"number"> = (m, { dur: d }, t, pal) => {
   const B = STAGE_BEATS.number;
   const run = Math.min(B.countMaxSec, B.countMaxFrac * d);
   const e = ease(ramp(t, B.countFrom * d, B.countFrom * d + run));
-  const shown = e >= 1 ? m.value : m.value >= THOUSANDS_FROM ? Math.min(m.value, Math.round((m.value * e) / 1000) * 1000) : Math.round(m.value * e);
+  const shown = countShown(m.value, e);
   // sized for the whole value, so the count does not grow as it runs
   const fs = fitSize(m.value.toLocaleString("en-US"), 300, 84, KANIT_LETTER);
   const k = ease(ramp(t, 0, B.countFrom * d));
@@ -411,6 +414,7 @@ function drawn(m: StageLayout, ctx: StageCtx, t: number, pal: StagePalette): Dra
 export function stageBody(scene: PromptScene, ctx: StageCtx, t: number): JSX.Element {
   const { w, h } = SIZES[ctx.size];
   const pal = stagePalette(ctx.look);
+  if (scene.shots?.length && !(scene.showFigure && ctx.figure)) return shotsBody(scene, ctx, t, pal);
   const air = ctx.air ?? "rain";
   const d = scene.showFigure && ctx.figure ? figureCard(ctx.figure, t, pal) : drawn(scene.stage ?? plainStage(scene.screen), ctx, t, pal);
   const head = d.heading && ctx.heading && ctx.heading[1] ? <Heading pal={pal} small={ctx.heading[0]} big={ctx.heading[1]} /> : null;
@@ -422,6 +426,30 @@ export function stageBody(scene: PromptScene, ctx: StageCtx, t: number): JSX.Ele
         {head}
       </SheetSvg>
       {drawsDust(air, pal) ? frameDust({ pal, size: ctx.size, t: ctx.clipT ?? t, lights: d.lights }) : null}
+    </div>
+  );
+}
+
+/**
+ * a scene of story shots (round 2, shots.tsx) at scene time t: the shot showing now, its own air (rain under a shot about
+ * rain, still air or the dark's dust otherwise) and its sheet, the whole fading through the ground at a cut between two
+ * shots (sceneShotAt)
+ */
+function shotsBody(scene: PromptScene, ctx: StageCtx, t: number, pal: StagePalette): JSX.Element {
+  const { w, h } = SIZES[ctx.size];
+  const shots = scene.shots!;
+  const at = sceneShotAt(scene, ctx.dur, t);
+  const d = shotDrawn(shots[at.index], ctx, at.u, t - at.at, pal);
+  const clipT = ctx.clipT ?? t;
+  return (
+    <div style={{ display: "flex", position: "relative", width: w, height: h, overflow: "hidden", background: pal.ground, fontFamily: KANIT }}>
+      <div style={{ display: "flex", position: "absolute", left: 0, top: 0, width: w, height: h, opacity: r2(at.fade) }}>
+        {frameAir({ pal, size: ctx.size, t: clipT, air: d.air, amount: d.rain, shelter: d.shelter, extra: d.frame })}
+        <SheetSvg pal={pal} size={ctx.size} open>
+          {d.sheet}
+        </SheetSvg>
+        {drawsDust(d.air, pal) ? frameDust({ pal, size: ctx.size, t: clipT, lights: d.lights }) : null}
+      </div>
     </div>
   );
 }

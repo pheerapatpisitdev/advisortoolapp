@@ -52,3 +52,21 @@ export const scatter = (i: number) => {
   const v = Math.sin(i * 12.9898) * 43758.5453;
   return v - Math.floor(v);
 };
+
+/**
+ * a story shot's clock (round 2, spec "Model"), as shares of the shot unless the name says seconds: a cut between two
+ * shots of one scene fades through the ground over `fadeSec` either side of it; a walker reaches its mark at `walkIn`
+ * and settles into its next pose over `settle`; a cloud strikes (its flash, the thunder) over `strike`
+ */
+export const SHOT_BEATS = { fadeSec: 0.25, walkIn: 0.75, settle: 0.1, strike: [0.45, 0.55] } as const;
+
+/** a count of ten thousand or more runs in whole thousands (the mockup's), landing on the value itself */
+const THOUSANDS_FROM = 10000;
+/**
+ * the figure a count shows a share `k` (0→1, already eased) of the way up to `value`: whole thousands from ten
+ * thousand, whole numbers under it, and the value exactly at the end. Round 1's ตัวเลขใหญ่ and the number prop count by it.
+ */
+export function countShown(value: number, k: number): number {
+  if (k >= 1) return value;
+  return value >= THOUSANDS_FROM ? Math.min(value, Math.round((value * k) / 1000) * 1000) : Math.round(value * k);
+}

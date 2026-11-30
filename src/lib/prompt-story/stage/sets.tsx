@@ -4,7 +4,7 @@ import { clamp, ease, inout, r2 } from "../motion/ease";
 import { letters } from "../motion/fit";
 import { GlowFill, GlowLines, Help, KANIT_LETTER, Trouble, umbrellaShelter, Words, type Shelter } from "./pieces";
 import type { StagePalette } from "./palette";
-import type { StageBand } from "./sheet";
+import { countShown, type StageBand } from "./sheet";
 
 /**
  * ละครตัวเส้น round 2's places and props (owner, 2026-11-30, spec "Library — places and props"; the storyboard mockup's
@@ -42,8 +42,10 @@ type PlaceProps = {
   lit?: number;
   /** 0–1, 0 when absent: a shop shut, its window dark with ปิด in it and its sign gone */
   closed?: number;
+  /** false: a shut shop's window stays dark without its ปิด plate (a closed sign prop hangs there and says it) */
+  plate?: boolean;
 };
-type PlaceDraw = (o: { pal: StagePalette; g: number; t: number; lit: number; closed: number }) => JSX.Element;
+type PlaceDraw = (o: { pal: StagePalette; g: number; t: number; lit: number; closed: number; plate: boolean }) => JSX.Element;
 
 /** the shop: its left wall, width and wall height, and the window inside it (the mockup's `shop`, a little lower) */
 const SHOP = { x: 300, w: 180, h: 132 };
@@ -61,7 +63,7 @@ const light = (pal: StagePalette, k: number) => `rgba(${pal.shopLight},${r2(clam
 
 const PLACES: Record<StagePlace, PlaceDraw> = {
   /** the mockup's shop: walls, a striped awning with ร้าน over it, a lit window; shut, the window goes dark with ปิด in it */
-  shop: ({ pal, g, lit, closed }) => {
+  shop: ({ pal, g, lit, closed, plate }) => {
     const { x, w, h } = SHOP;
     const roof = g - h;
     const stripe = (w + 12) / 6;
@@ -78,7 +80,7 @@ const PLACES: Record<StagePlace, PlaceDraw> = {
         <rect x={r2(win.x0)} y={r2(g - win.top)} width={win.x1 - win.x0} height={win.top - win.bottom} fill={light(pal, (0.1 + 0.3 * clamp(lit)) * open)} />
         {closed > 0 ? <rect x={r2(win.x0)} y={r2(g - win.top)} width={win.x1 - win.x0} height={win.top - win.bottom} fill={pal.soft} opacity={r2(clamp(closed))} /> : null}
         <rect x={r2(win.x0)} y={r2(g - win.top)} width={win.x1 - win.x0} height={win.top - win.bottom} fill="none" stroke={pal.ink} strokeWidth="3" />
-        {closed > 0 ? (
+        {closed > 0 && plate ? (
           <g opacity={r2(clamp(closed))}>
             <rect x={r2(x + 52)} y={r2(g - win.top + 15)} width={w - 104} height="34" rx="4" fill={pal.redEdge} />
             <Words text="ปิด" x={x + w / 2} y={g - win.top + 32} size={22} width={w - 120} fill={pal.onRed} bold />
@@ -224,12 +226,12 @@ const PLACES: Record<StagePlace, PlaceDraw> = {
 };
 
 /** a place on a band: its ground line (the mockup's `groundLine`), then its set */
-export function Place({ kind, band, pal, t, lit = 1, closed = 0 }: PlaceProps) {
+export function Place({ kind, band, pal, t, lit = 1, closed = 0, plate = true }: PlaceProps) {
   const g = band.ground;
   return (
     <g>
       <path d={`M${pt(30, g)} L${pt(510, g)}`} stroke={pal.soft} strokeWidth="3" strokeLinecap="round" />
-      {PLACES[kind]({ pal, g, t, lit, closed })}
+      {PLACES[kind]({ pal, g, t, lit, closed, plate })}
     </g>
   );
 }
@@ -261,6 +263,28 @@ export function placeSpots(kind: StagePlace, band: StageBand): PlaceSpots {
   return {};
 }
 
+/** the words a place writes on its set, each its middle and type size: the shop's ร้าน over its awning (it fades as the shop shuts) */
+export function placeWords(kind: StagePlace, band: StageBand): { text: string; at: P2; size: number }[] {
+  if (kind !== "shop") return [];
+  return [{ text: "ร้าน", at: [SHOP.x + SHOP.w / 2, band.ground - SHOP.h - 42], size: 24 }];
+}
+
+/**
+ * what a place's set covers (its furniture, as boxes [x0, y0, x1, y1] on the band), which a story shot keeps its props
+ * off where it can: the shop, the house, the desk and chair, the bed and monitor, the lamp
+ */
+export function placeBlocks(kind: StagePlace, band: StageBand): [number, number, number, number][] {
+  const g = band.ground;
+  switch (kind) {
+    case "shop": return [[SHOP.x - 6, g - SHOP.h - 24, SHOP.x + SHOP.w + 6, g]];
+    case "hospital": return [[26, g - 196, 114, g], [BED.x0, g - 118, BED.x1, g]];
+    case "home": return [[308, g - 182, 492, g]];
+    case "office": return [[DESK.x0, g - DESK.up - 64, DESK.x1, g], [CHAIR.x - 32, g - SEAT_UP - 62, CHAIR.x + 22, g]];
+    case "street": return [[412, g - 214, 484, g]];
+    case "empty": return [];
+  }
+}
+
 /** a plain stool for a figure that sits where the place has no chair: its top at the seat (SEAT_UP over the ground) under x */
 export function Seat({ x, band, pal }: { x: number; band: StageBand; pal: StagePalette }) {
   const g = band.ground;
@@ -281,8 +305,12 @@ type PropProps = {
   p: number;
   /** false: the prop alone, without the word written on it (true when absent) */
   words?: boolean;
+  /** a cloud's strike so far, 0 → 1 (0 when absent): its flash and bolt as round 1's storm strikes */
+  strike?: number;
+  /** false: a striking cloud lights no sky of its own (the shot lights the sky across the frame) */
+  sky?: boolean;
 };
-type PropDraw = (o: { prop: StageProp; at: P2; band: StageBand; pal: StagePalette; t: number; p: number; k: number; word: string }) => JSX.Element;
+type PropDraw = (o: { prop: StageProp; at: P2; band: StageBand; pal: StagePalette; t: number; p: number; k: number; word: string; strike: number; sky: boolean }) => JSX.Element;
 
 /** how wide a word may run on the four props that carry one: a 12-letter word is set to fit inside */
 export const PROP_WORD_BOX = { umbrella: 144, shield: 132, closed: 146, cloud: 150 } as const;
@@ -292,13 +320,10 @@ const SIGN = { h: 46, min: 96, max: 170, size: 24 };
 /** the mockup's heart (two curves from its point), about 50 wide at `s` 1.4 */
 const HEART = "M0 8 C-18 -6 -10 -20 0 -10 C10 -20 18 -6 0 8 Z";
 
-/** the shown count: the value eased in and out by `p`, on a round step (a thousand for hundreds of thousands); the value exactly at the end */
+/** the shown count: the value eased in and out by `p`, counted as round 1's ตัวเลขใหญ่ counts (sheet.ts countShown); the value exactly at the end */
 export function countAt(value: number, p: number): number {
   const v = Number.isFinite(value) ? Math.max(0, value) : 0;
-  const k = inout(p);
-  if (k >= 1) return v;
-  const step = v >= 1000 ? 10 ** (Math.floor(Math.log10(v)) - 2) : 1;
-  return Math.min(v, Math.round((v * k) / step) * step);
+  return countShown(v, inout(p));
 }
 
 const PROPS: Record<StagePropKind, PropDraw> = {
@@ -406,8 +431,8 @@ const PROPS: Record<StagePropKind, PropDraw> = {
       </g>
     );
   },
-  /** round 1's storm cloud (Trouble "storm", no strike) drifting in to the spot, its word on it */
-  cloud: ({ at, band, pal, t, p, word }) => <Trouble pal={pal} kind="storm" stage={{ ...band, y0: at[1] - 56 }} x={at[0] - 124} p={p} strike={0} word={word} t={t} />,
+  /** round 1's storm cloud (Trouble "storm") drifting in to the spot, its word on it; it flashes and bolts as it strikes */
+  cloud: ({ at, band, pal, t, p, word, strike, sky }) => <Trouble pal={pal} kind="storm" stage={{ ...band, y0: at[1] - 56 }} x={at[0] - 124} p={p} strike={strike} word={word} t={t} sky={sky} />,
   /** the mockup's red heart, beating, three ache lines pulsing off its shoulder */
   heart: ({ at, pal, t, p, k }) => {
     const [x, y] = at;
@@ -444,11 +469,11 @@ export function propShelter(kind: StagePropKind, at: P2, band: StageBand, p: num
  * a prop about its middle `at`: nothing before it comes (p ≤ 0). `word` on the umbrella, shield, closed sign and cloud;
  * `value` and `unit` on the number, which counts up by `p`.
  */
-export function Prop({ prop, at, band, pal, t, p, words = true }: PropProps) {
+export function Prop({ prop, at, band, pal, t, p, words = true, strike = 0, sky = true }: PropProps) {
   if (!(p > 0)) return null;
   const q = clamp(p);
   const word = !words ? "" : prop.kind === "number" ? prop.unit ?? "" : prop.word ?? "";
-  return PROPS[prop.kind]({ prop, at, band, pal, t, p: q, k: ease(q), word });
+  return PROPS[prop.kind]({ prop, at, band, pal, t, p: q, k: ease(q), word, strike: clamp(strike), sky });
 }
 
 /** each prop's default middle in a band: ground props by the actor's right, held ones at hand height, the rest over the heads */
