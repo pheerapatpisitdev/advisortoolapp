@@ -26,6 +26,10 @@ export const ASK_SEX_EN = "Could you tell me your gender? (male or female)";
  * looking after the Page (owner, 2026-10-02), so the agent who picks the thread up later is
  * the same "I" the customer was already talking to.
  */
+/** Sent in place of a line the bot would otherwise send twice in a row (ihealthy-en/answer.ts `notTwice`). */
+export const PASSED_ON_EN = "Sorry, I don't think I've understood you 🙏 I've passed your message to the team, "
+  + "and they'll reply to you right here in this chat.";
+
 export const HAND_OVER_EN = "Let me check that for you — I'll get back to you right here in this chat. "
   + "Meanwhile, feel free to ask anything about iHealthy Ultra.";
 

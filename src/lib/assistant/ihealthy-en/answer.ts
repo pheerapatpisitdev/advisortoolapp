@@ -6,7 +6,7 @@ import { APPLICATION_FORM, keepGivenFigures, one, recentTurns, spoken, type Repl
 import type { HealthAnswer } from "../ihealthy/answer";
 import { hasHealthQuote } from "../ihealthy/quote";
 import { asksForPicture, asksShareOfBill, type HealthSlots } from "../ihealthy/route";
-import { exclusionsLineEn, faqFor, HEALTH } from "./faq";
+import { exclusionsLineEn, faqFor, HEALTH, mentionsCondition, saysNoCondition } from "./faq";
 import { HEALTH_PLAN_INFO_SYSTEM_EN, HEALTH_SMALL_TALK_SYSTEM_EN, healthFactsForEn } from "./prompts";
 import {
   cheaperEn, fullTableEn, healthMenuEn, healthQuoteEn, otherPlansEn, territoryAnswerEn,
@@ -16,7 +16,7 @@ import { COMPANY, premiumByAgeEn, topicAnswer, topicsIn, type Asked } from "./to
 import { noteAfterAnswer } from "../unanswered";
 import {
   APPLY_AGAIN_EN, APPLY_STEPS_EN, ASK_AGE_EN, CHECK_REST_EN, FULL_TABLE_EN, ASK_DETAILS_EN, ASK_SEX_EN, CHECK_PREMIUMS_EN, COMPANY_EN, FORM_DONE_EN, GREETING_EN,
-  FORM_NEXT_EN, HAND_OVER_EN, HEALTH_THANKS_EN, PLAN_BENEFITS_EN, PREMIUM_FIRST_EN, SEE_OTHER_PLANS_EN, SHARE_OF_BILL_EN, STALL_EN, WANTS_IN_EN,
+  FORM_NEXT_EN, HAND_OVER_EN, HEALTH_THANKS_EN, PASSED_ON_EN, PLAN_BENEFITS_EN, PREMIUM_FIRST_EN, SEE_OTHER_PLANS_EN, SHARE_OF_BILL_EN, STALL_EN, WANTS_IN_EN,
 } from "./words";
 
 /**
@@ -54,6 +54,50 @@ function askForMissing(slots: HealthSlots): string {
 }
 
 export async function answerHealthEn(
+  history: ChatMessage[], previous: HealthSlots | null,
+): Promise<HealthAnswer> {
+  return notTwice(await answerOnce(history, previous), history);
+}
+
+/**
+ * The same line twice in a row is a customer not being heard: a 72-year-old who had given his
+ * age was asked for it three times running (chat review 2026-11-30). The second time it is
+ * left for the team, said so, and written down for them.
+ */
+function notTwice(a: HealthAnswer, history: ChatMessage[]): HealthAnswer {
+  const before = [...history].reverse().find((m) => m.role === "assistant")?.content.trim();
+  const only = a.messages.length === 1 && !a.messages[0].card ? a.messages[0].text.trim() : undefined;
+  if (!before || only === undefined || only !== before || only === PASSED_ON_EN) return a;
+  noteAfterAnswer({ question: lastAsked(history), route: "brain", product: "ihealthy" });
+  return { ...one(PASSED_ON_EN), slots: a.slots };
+}
+
+/** This person was given a premium earlier in the chat: the menu, or one plan's figures. */
+function pricedBefore(history: ChatMessage[], age: number, sex: Sex): boolean {
+  const who = `${sex === "F" ? "Female" : "Male"}, age ${age}`;
+  return history.some((m) => m.role === "assistant" && m.content.includes(who));
+}
+
+/**
+ * An answer, then the premium for a person the chat has just told of and never priced: "40
+ * years Male. So it's combined with life insurance?" was answered and left waiting for its
+ * premium (owner chose: answer first, then the premium in the same reply, 2026-11-30). Half a
+ * person said in this message is asked for its other half.
+ */
+function withMenu(a: HealthAnswer, history: ChatMessage[], said: { age?: number; sex?: "M" | "F" }): HealthAnswer {
+  const { age, sex } = a.slots;
+  if (a.replies || a.messages.some((m) => m.card)) return a;
+  if (age === undefined || sex === undefined) {
+    const toldOfSomeone = said.age !== undefined || said.sex !== undefined;
+    if (!toldOfSomeone || a.slots.healthAsked) return a;
+    return { ...a, messages: [...a.messages, { text: askForMissing(a.slots) }] };
+  }
+  if (hasHealthQuote(a.slots) || pricedBefore(history, age, sex as Sex)) return a;
+  const menu = healthMenuEn(age, sex as Sex);
+  return { ...a, messages: [...a.messages, ...menu.messages], ...(menu.replies ? { replies: menu.replies } : {}) };
+}
+
+async function answerOnce(
   history: ChatMessage[], previous: HealthSlots | null,
 ): Promise<HealthAnswer> {
   const asked = lastAsked(history).trim();
@@ -99,6 +143,8 @@ export async function answerHealthEn(
   const asks = topicsIn(asked, awaitingProvince);
   const many = asks.topics.length >= 2;
 
+  // "I've got no health problems" answers the health question with nothing to pre-check
+  if (known.healthAsked && saysNoCondition(asked) && !mentionsCondition(asked)) delete known.healthAsked;
   if (known.healthAsked && !many) {
     const told = HEALTH.test(asked) || !ASKS.test(asked);
     const somethingElse = planNamedInEn(asked) !== undefined || personInEn(asked).age !== undefined;
@@ -110,11 +156,17 @@ export async function answerHealthEn(
   if (GROUP.test(asked)) return { ...one(HAND_OVER_EN), slots: known };
   if (many) return manyAnswers(asked, asks, known, awaitingProvince);
   if (COMPANY.test(asked)) return { ...one(COMPANY_EN), slots: known };
+  // the person this message tells of: kept, whatever else it is answered with
+  const said = personInEn(asked);
+  const told: HealthSlots = {
+    ...known,
+    ...(said.age !== undefined ? { age: said.age } : {}),
+    ...(said.sex !== undefined ? { sex: said.sex } : {}),
+  };
   const faq = faqFor(asked);
   if (faq) {
-    const said = personInEn(asked);
-    const age = said.age ?? known.age;
-    const sex = said.sex ?? known.sex;
+    const age = told.age;
+    const sex = told.sex;
     if (faq.key === "rises") {
       // today's rates at older ages, once there is a person to price (owner chose ข, 2026-11-23)
       const figures = sex ? premiumByAgeEn({ age, sex, plan: known.plan, asked }) : undefined;
@@ -131,17 +183,18 @@ export async function answerHealthEn(
         return { ...sheet, messages: [{ ...first, text: `${FULL_TABLE_EN}\n${exclusionsLineEn()}` }, ...rest], slots: { ...known, age, sex } };
       }
     }
-    const slots: HealthSlots = faq.key === "health" ? { ...known, healthAsked: true }
-      : faq.key === "direct" ? { ...known, hospitalAsked: true }
-        : known;
-    return { ...one(faq.answer()), slots };
+    const slots: HealthSlots = faq.key === "health" ? { ...told, healthAsked: true }
+      : faq.key === "direct" ? { ...told, hospitalAsked: true }
+        : told;
+    return withMenu({ ...one(faq.answer()), slots }, history, said);
   }
   // where cover can be used: Krungthai-AXA's own list, never a model's idea of it
   const hospitals = hospitalReply(asked, "en", awaitingProvince);
   if (hospitals) {
-    return { ...one(hospitals.text), slots: hospitals.asksProvince ? { ...known, hospitalAsked: true } : known };
+    const slots = hospitals.asksProvince ? { ...told, hospitalAsked: true as const } : told;
+    return withMenu({ ...one(hospitals.text), slots }, history, said);
   }
-  if (asksShareOfBill(asked)) return { ...one(SHARE_OF_BILL_EN), slots: known };
+  if (asksShareOfBill(asked)) return withMenu({ ...one(SHARE_OF_BILL_EN), slots: told }, history, said);
 
   // the advertisement's button, or a hello: a question back, not a description of the contract
   // only a bare hello: one that carries a person, a plan or a question is answered for those
@@ -173,7 +226,7 @@ export async function answerHealthEn(
   const slots = await routeHealthEn(history, previous ? { ...previous, lang: "en" } : null);
 
   if (asked === PLAN_BENEFITS_EN || slots.intent === "plan_info") {
-    return { ...(await planInfo(history, slots)), slots };
+    return withMenu({ ...(await planInfo(history, slots)), slots }, history, said);
   }
   if (slots.age === undefined || slots.sex === undefined) return { ...one(askForMissing(slots)), slots };
   // a plan is quoted when asked for — named now, changed, or never quoted — as in the Thai brain
@@ -187,7 +240,7 @@ export async function answerHealthEn(
     return { ...(await planInfo(history, slots)), slots };
   }
   if (slots.intent === "quote") return { ...healthMenuEn(slots.age, slots.sex), slots };
-  return { ...(await smallTalk(history, slots)), slots };
+  return withMenu({ ...(await smallTalk(history, slots)), slots }, history, said);
 }
 
 async function planInfo(history: ChatMessage[], slots: HealthSlots): Promise<Reply> {

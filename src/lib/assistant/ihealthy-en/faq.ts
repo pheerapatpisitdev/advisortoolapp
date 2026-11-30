@@ -29,9 +29,28 @@ export const HEALTH = /pre-?existing|condition|diabetes|blood pressure|hypertens
  */
 const NOT_A_CONDITION = /terms (?:and|&) conditions|conditions? of (?:the )?(?:policy|cover(?:age)?|contract)|(?:only )?when (?:i'?m|im|i am|i get|you(?:'re| are)) (?:sick|ill)|(?:get|getting|fall|falling|become) (?:sick|ill)/gi;
 
+/**
+ * Saying there is none: "no preexisting conditions", "non health conditions", "no pre-existing",
+ * "I don't have any condition", "none of us have a health condition". Four expats in one week
+ * answered the welcome form this way and were each sent the health declaration, asked about the
+ * condition they had, and got no premium (chat review 2026-11-30). Only the condition words
+ * are read past — "no surgery, but I have diabetes" still tells of diabetes.
+ */
+const CONDITION_NOUN = String.raw`(?:(?:known|serious|major|chronic|health|medical|pre-?existing|underlying)\s+)*(?:health\s+)?(?:conditions?|issues?|problems?|illness(?:es)?|diseases?)`;
+const NO_CONDITION = new RegExp(
+  String.raw`\b(?:no|non|zero|without(?:\s+any)?|free\s+of|(?:do\s*n[o']?t|doesn'?t|dont|never)\s+(?:have|had)(?:\s+any)?|not\s+have(?:\s+any)?|none\s+of\s+(?:us|them)\s+(?:have|has)(?:\s+an?y?)?)\s*-?\s*(?:${CONDITION_NOUN}|pre-?existing\b)`
+  + String.raw`|\b(?:i'?m|i\s+am|im)\s+(?:very\s+)?healthy\b|\bno\s+health\s+(?:issues?|problems?)\b`,
+  "gi",
+);
+
+/** The message says the customer has no condition to declare. */
+export function saysNoCondition(text: string): boolean {
+  return new RegExp(NO_CONDITION.source, "i").test(text);
+}
+
 /** The message speaks of a condition the customer has, not of being ill in general. */
 export function mentionsCondition(text: string): boolean {
-  return HEALTH.test(text.replace(NOT_A_CONDITION, " "));
+  return HEALTH.test(text.replace(NOT_A_CONDITION, " ").replace(NO_CONDITION, " "));
 }
 
 const ACCIDENT = /(?:cover|include|pay|claim)[^.?!\n]{0,40}\baccident|\baccidents?\b[^.?!\n]{0,40}(?:covered|included|too|as well|also)|\bif i (?:have|get|had) (?:an? )?accident|accident or (?:only )?|only (?:for |when )?(?:illness|sickness)/i;
