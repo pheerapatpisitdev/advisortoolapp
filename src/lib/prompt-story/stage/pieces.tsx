@@ -482,7 +482,7 @@ export function umbrellaShelter(stage: StageBand, x: number, open: number): Shel
 
 /** a help's word where it has no surface of its own: gold, to the figure's upper right */
 const HelpWord = ({ pal, word, x, y, opacity }: { pal: StagePalette; word: string; x: number; y: number; opacity: number }) => (
-  <Words text={word} x={x} y={y} size={26} width={170} fill={pal.goldFill} bold opacity={opacity} />
+  <Words text={word} x={x} y={y} size={26} width={170} fill={pal.smallGold} bold opacity={opacity} />
 );
 
 /** the pillar's beam over the eave: its half width, and how far it reaches above and below the eave (clear of a figure's head) */
@@ -504,7 +504,7 @@ const HELPS: Record<StageHelp, HelpDraw> = {
         <GlowFill d={canopy} glow={pal.glow?.gold}>
           <path d={canopy} fill={pal.goldSolid} />
         </GlowFill>
-        <g stroke={pal.goldDeep} strokeWidth="2" fill="none">
+        <g stroke={pal.ribs} strokeWidth="2" fill="none">
           {[-0.5, 0, 0.5].map((q) => <path key={q} d={`M${pt(cx, top)} Q${pt(cx + q * half * 0.6, top + 30)} ${pt(cx + q * half, rim)}`} />)}
         </g>
         <path d={`M${pt(cx, top - 8)} L${pt(cx, g - 82)} Q${pt(cx, g - 70)} ${pt(cx - 10, g - 72)}`} fill="none" stroke={pal.goldSolid} strokeWidth="4" strokeLinecap="round" />
@@ -622,7 +622,7 @@ const HELPS: Record<StageHelp, HelpDraw> = {
         <GlowLines d={[`M${pt(sx, y + 30)} L${pt(sx + 170, y + 30)} L${pt(sx + 170, g)} L${pt(sx, g)} Z`]} stroke={pal.ink} width={4} glow={pal.glow ? (k > 0.5 ? pal.glow.gold : pal.glow.warm) : undefined} />
         {[0, 1, 2, 3, 4].map((i) => <rect key={i} x={r2(sx - 8 + i * 37.2)} y={r2(y + 12)} width="37.2" height="18" fill={i % 2 ? pal.ink : pal.goldSolid} />)}
         <rect x={r2(sx + 22)} y={r2(y + 56)} width="126" height="54" fill={`rgba(${pal.shopLight},${r2(0.15 + 0.6 * k)})`} />
-        {k > 0.5 && <Words text="เปิด" x={sx + 85} y={y + 83} size={24} width={110} fill={pal.onGold} bold />}
+        {k > 0.5 && <Words text="เปิด" x={sx + 85} y={y + 83} size={24} width={110} fill={pal.windowWords} bold />}
         <Words text={word} x={sx + 85} y={y - 6} size={26} width={170} fill={pal.goldWords} bold />
       </g>
     );

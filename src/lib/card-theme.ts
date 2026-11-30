@@ -460,6 +460,18 @@ export const STORY_CLIP_COLORS = {
   stPaper: "#e9e4d6",
   stPaperLine: "#9a927f",
   stDark: "#0d1118",
+  /* round 1's see-through shades and light triples (were pieces.tsx STAGE_INK; stage/palette.ts dark): the warm, cold
+     and gold glows, under a pill, the sky in lightning, a dust mote's and a shop window's light as rgb triples, the
+     subtitle's faint pill and the name pill's back */
+  stWarmGlow: "rgba(255,240,210,0.7)",
+  stColdGlow: "rgba(140,180,230,0.7)",
+  stGoldGlow: "rgba(242,181,58,0.6)",
+  stPillBack: "rgba(0,0,0,0.35)",
+  stFlashSky: "rgba(200,215,240,0.35)",
+  stDust: "255,238,212",
+  stShopLight: "255,214,120",
+  stSubBack: "rgba(255,255,255,0.08)",
+  stContactBack: "rgba(255,255,255,0.06)",
   /* ละครตัวเส้น's white look (owner, 2026-11-30, round 2 "Minimalist Stickman", stage/palette.ts): the off-white
      ground, the black ink, the soft line, the one orange-gold accent and its deep shade for small words on white
      (and its pale one, a flame's heart); the red that says danger; white paper; a tick; a blanket; the agent's
@@ -479,6 +491,9 @@ export const STORY_CLIP_COLORS = {
   stwSub: "rgba(28,28,28,0.82)",
   stwPillBack: "rgba(255,255,255,0.85)",
   stwFlashSky: "rgba(232,137,43,0.12)",
+  /* the accent as an rgb triple (a lit shop window), and an umbrella's soft ribs */
+  stwAccentRgb: "232,137,43",
+  stwRib: "#f3b06c",
 } as const;
 
 /**

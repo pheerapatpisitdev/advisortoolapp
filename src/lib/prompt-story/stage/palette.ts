@@ -57,8 +57,14 @@ export type StagePalette = {
   goldBottom: string;
   /** a gold surface drawn flat: an umbrella's canopy and stick, a ring, a pillar's caps, an awning stripe */
   goldSolid: string;
-  /** a gold shape's edge and an umbrella's ribs */
+  /** a gold shape's edge */
   goldDeep: string;
+  /** an umbrella's ribs, behind the word written on its canopy */
+  ribs: string;
+  /** a small gold word on the bare ground (a help's word with no surface of its own) */
+  smallGold: string;
+  /** the word in a lit shop window */
+  windowWords: string;
   /** words written on gold */
   onGold: string;
   /** the red pill's edge (and the danger red of a sign, a bill's band, a flame) and its words */
@@ -121,7 +127,7 @@ const dark: StagePalette = {
   puddle: C.stPuddle,
   sweat: null,
   solid: C.stFigure,
-  glow: { warm: "rgba(255,240,210,0.7)", cold: "rgba(140,180,230,0.7)", gold: "rgba(242,181,58,0.6)", fire: `rgba(${C.stRed},0.8)` },
+  glow: { warm: C.stWarmGlow, cold: C.stColdGlow, gold: C.stGoldGlow, fire: `rgba(${C.stRed},0.8)` },
   cones: { red: C.stRed, gold: C.stGold, white: C.stWhite },
   shadow: C.stLine,
   goldFill: `url(#${GOLD_ID})`,
@@ -129,35 +135,38 @@ const dark: StagePalette = {
   goldBottom: C.stGoldBottom,
   goldSolid: `rgb(${C.stGold})`,
   goldDeep: C.stGoldDeep,
+  ribs: C.stGoldDeep,
+  smallGold: `url(#${GOLD_ID})`,
+  windowWords: C.stOnGold,
   onGold: C.stOnGold,
   redEdge: C.stRedPill,
   redWords: C.stRedWords,
   onRed: C.stWords,
   goldEdge: C.stGoldPill,
   goldWords: C.stGoldWords,
-  pillBack: "rgba(0,0,0,0.35)",
+  pillBack: C.stPillBack,
   tick: C.stTick,
   cloud: C.stCloud,
   cloudEdge: C.stCloudEdge,
   flash: C.stFlash,
-  flashSky: "rgba(200,215,240,0.35)",
+  flashSky: C.stFlashSky,
   bolt: C.stWords,
   rain: C.stRain,
-  dust: "255,238,212",
+  dust: C.stDust,
   paper: C.stPaper,
   paperLine: C.stPaperLine,
   paperEdge: null,
-  shopLight: "255,214,120",
+  shopLight: C.stShopLight,
   ribbon: C.stDark,
   ringBand: C.stFigure,
   edge: null,
   blanket: C.blanket,
   flame: [C.stRedPill, C.stGoldBottom, C.stGoldTop],
-  subBack: "rgba(255,255,255,0.08)",
+  subBack: C.stSubBack,
   subWords: C.white,
   subNow: C.stGoldTop,
   contact: C.stContact,
-  contactBack: "rgba(255,255,255,0.06)",
+  contactBack: C.stContactBack,
   contactEdge: `rgba(${C.stGold},0.5)`,
 };
 
@@ -185,6 +194,9 @@ const white: StagePalette = {
   goldBottom: C.stwAccent,
   goldSolid: C.stwAccent,
   goldDeep: C.stwInk,
+  ribs: C.stwRib,
+  smallGold: C.stwAccentDeep,
+  windowWords: C.stwInk,
   onGold: C.stwPaper,
   redEdge: C.stwRed,
   redWords: C.stwRed,
@@ -203,7 +215,7 @@ const white: StagePalette = {
   paper: C.stwPaper,
   paperLine: C.stwInk,
   paperEdge: C.stwInk,
-  shopLight: "232,137,43",
+  shopLight: C.stwAccentRgb,
   ribbon: C.stwPaper,
   ringBand: null,
   edge: C.stwInk,
