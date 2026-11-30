@@ -4,8 +4,8 @@ import { NO_FLAGS } from "@/lib/content/clip";
 // publish-flow is imported for its 48-hour window; its other imports are not needed here
 vi.mock("@/app/studio/actions", () => ({ setContentStatus: vi.fn() }));
 // a posted Reel is asked about before its file goes; nothing here reaches Facebook
-const fb = vi.hoisted(() => ({ reelState: vi.fn(), pageToken: vi.fn() }));
-vi.mock("@/lib/facebook/publish", async (orig) => ({ ...(await orig<object>()), reelState: fb.reelState }));
+const fb = vi.hoisted(() => ({ reelState: vi.fn(), pageVideoState: vi.fn(), pageToken: vi.fn() }));
+vi.mock("@/lib/facebook/publish", async (orig) => ({ ...(await orig<object>()), reelState: fb.reelState, pageVideoState: fb.pageVideoState }));
 vi.mock("@/lib/facebook/connection", () => ({ pageToken: fb.pageToken }));
 
 const { sweepPlan } = await import("@/lib/content/clip-sweep");
@@ -190,6 +190,19 @@ describe("sweepClips", () => {
     expect(fb.pageToken).toHaveBeenCalledWith("105");
     expect(fb.reelState).toHaveBeenCalledWith("vid1", "tok");
     expect(f.removed).toEqual([`${U1}/v.mp4`]);
+  });
+
+  it("keeps a Page video file until Facebook confirms the post", async () => {
+    const original = dbRow(U1);
+    const output = { ...original.output, video: { ...original.output.video, facebookFormat: "video" } };
+    const f = fake({ folders: { [U1]: [{ name: "v.mp4", created_at: old(100) }] }, rows: [{ ...original, output }] });
+    fb.pageVideoState.mockResolvedValueOnce("unknown").mockResolvedValueOnce("published");
+    const { sweepClips } = await import("@/lib/content/clip-sweep");
+    expect(await sweepClips()).toEqual({ removed: 0, expired: 0 });
+    expect(f.removed).toEqual([]);
+    expect(await sweepClips()).toEqual({ removed: 1, expired: 1 });
+    expect(fb.pageVideoState).toHaveBeenCalledWith("vid1", "tok");
+    expect(fb.reelState).not.toHaveBeenCalled();
   });
 
   it("a Reel Facebook failed: the row turns failed with its post id cleared, the file stays", async () => {

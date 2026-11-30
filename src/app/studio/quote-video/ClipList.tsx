@@ -184,7 +184,7 @@ export function ClipList({ board, items, setItems, pages }: {
         <div className="flex flex-wrap gap-2">
           {v.status === "done" && v.save && v.watch && <SaveVideoButton href={v.save} watch={v.watch} filename={v.fileName} className={small} />}
           {v.status === "done" && <button type="button" className={small} onClick={() => copy(v)}>{copied === v.id ? "คัดลอกแล้ว" : "คัดลอกลิงก์"}</button>}
-          {v.status === "done" && pages.length > 0 && !v.named && !v.personal && v.size === "portrait" && !v.overReel && (
+          {v.status === "done" && pages.length > 0 && !v.named && !v.personal && v.size === "portrait" && (
             <button type="button" className={small} onClick={() => openCalendar(v.id)}>เพิ่มลงปฏิทินเพจ</button>
           )}
           {(v.status === "done" || v.status === "failed") && (
@@ -227,8 +227,8 @@ export function ClipList({ board, items, setItems, pages }: {
           </div>
         )}
         {deleteError?.id === v.id && <p role="alert" className="text-xs text-[var(--ct-alert)]">{deleteError.text}</p>}
-        {v.status === "done" && pages.length > 0 && (v.named || v.personal || v.size !== "portrait" || v.overReel) && (
-          <p className="text-xs text-[var(--ct-mute)]">{v.personal ? "วิดีโอสรุป FHC เป็นข้อมูลส่วนตัวของลูกค้า ไม่มีปุ่มลงเพจ" : v.named ? "คลิปที่มีชื่อลูกค้าไม่มีปุ่มลงเพจ" : v.overReel ? "คลิปยาวเกิน 90 วินาที ลงเพจเป็น Reels ไม่ได้ ส่งให้ลูกค้าโดยตรง" : "ลงปฏิทินเพจ (Reels) ได้เฉพาะคลิปแนวตั้ง"}</p>
+        {v.status === "done" && pages.length > 0 && (v.named || v.personal || v.size !== "portrait") && (
+          <p className="text-xs text-[var(--ct-mute)]">{v.personal ? "วิดีโอสรุป FHC เป็นข้อมูลส่วนตัวของลูกค้า ไม่มีปุ่มลงเพจ" : v.named ? "คลิปที่มีชื่อลูกค้าไม่มีปุ่มลงเพจ" : "ลงปฏิทินเพจได้เฉพาะคลิปแนวตั้ง"}</p>
         )}
         {cal?.id === v.id && (
           <div className="space-y-2 rounded-lg border border-[var(--ct-line)] p-2 text-sm">
@@ -242,6 +242,7 @@ export function ClipList({ board, items, setItems, pages }: {
                 </select>
                 <label htmlFor={`cal-cap-${v.id}`} className="block text-xs font-medium">แคปชัน (แก้ได้)</label>
                 <textarea id={`cal-cap-${v.id}`} rows={6} className={field} value={cal.caption} onChange={(e) => setCal({ ...cal, caption: e.target.value })} />
+                {v.overReel && <p className="text-xs text-[var(--ct-mute)]">คลิปนี้ยาวเกิน 90 วินาที ระบบจะส่งเป็นวิดีโอเพจเมื่อโพสต์หรือตั้งเวลา</p>}
                 <p className="text-xs text-[var(--ct-mute)]">ท้ายคลิปมีชื่อ เบอร์ และ LINE ของคุณ ลูกค้าที่เห็นโพสต์จะทักคุณโดยตรง</p>
                 {cal.error && <p role="alert" className="text-xs text-[var(--ct-alert)]">{cal.error}</p>}
                 <div className="flex gap-2">

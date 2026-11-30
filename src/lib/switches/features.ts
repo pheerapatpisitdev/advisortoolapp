@@ -6,14 +6,14 @@
  * charges nothing; what is under way finishes and what was made stays to be seen. The owner and
  * the Super Admin go on using it, to try it before it is switched back on.
  *
- * `hrefs`: the menu items marked ปิดชั่วคราว while it is off. Ads Studio and คลิปตามโจทย์ are the
- * owner's alone today, so for now their switches only mark the menu and the page.
+ * `hrefs`: the routes marked ปิดชั่วคราว while the feature is off.
  */
 export const FEATURES = [
   { key: "quote-video", label: "วิดีโอนำเสนอ", note: "รวมสรุป FHC", hrefs: ["/studio/quote-video"] },
-  { key: "ad-video", label: "วิดีโอโฆษณา", hrefs: ["/studio/ad-video"] },
-  { key: "story-clip", label: "คลิปเล่าเรื่อง", hrefs: ["/studio/story-clip"] },
-  { key: "prompt-story", label: "คลิปตามโจทย์", note: "ตอนนี้เปิดให้เจ้าของคนเดียว", hrefs: ["/studio/prompt-story"] },
+  // Hidden from the switchboard with their Studio menu entries. Existing links still honor their saved switches.
+  { key: "ad-video", label: "วิดีโอโฆษณา", hrefs: ["/studio/ad-video"], hidden: true },
+  { key: "story-clip", label: "คลิปเล่าเรื่อง", hrefs: ["/studio/story-clip"], hidden: true },
+  { key: "prompt-story", label: "คลิปตามโจทย์", note: "ตัวแทนและสมาชิกทั่วไปที่มีสิทธิ์ใช้งาน", hrefs: ["/studio/prompt-story"] },
   { key: "write", label: "Organic Studio", note: "เขียนโพสต์และวาดภาพโพสต์", hrefs: ["/studio/write"] },
   { key: "thumbnail", label: "ภาพปกคลิป", hrefs: ["/studio/thumbnail"] },
   { key: "describe", label: "ถอดรูปเป็น prompt", hrefs: ["/studio/describe"] },
@@ -22,7 +22,7 @@ export const FEATURES = [
   { key: "ask", label: "ถาม AI", note: "แชทในแอป /ask", hrefs: ["/ask"] },
 ] as const satisfies readonly { key: string; label: string; note?: string; hrefs: readonly string[]; hidden?: boolean }[];
 
-/** the rows /admin/switches shows: a tool no switch can reach is left off the page */
+/** the tools shown on the admin switchboard */
 export const SHOWN_FEATURES = FEATURES.filter((f) => !("hidden" in f && f.hidden));
 
 export type FeatureKey = (typeof FEATURES)[number]["key"];

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { postReel, reelLink, reelState, PublishError } from "@/lib/facebook/publish";
+import { pageVideoState, postPageVideo, postReel, reelLink, reelState, PublishError } from "@/lib/facebook/publish";
 
 /** Graph and rupload as a script of answers, in call order; every request is kept to look at. */
 function graph(answers: { status?: number; body: unknown }[]) {
@@ -99,6 +99,52 @@ describe("reelState", () => {
     graph([{ status: 400, body: { error: { code: 190, message: "expired" } } }]);
     await expect(reelState("v1", "t")).rejects.toBeInstanceOf(PublishError);
   });
+});
+
+describe("postPageVideo", () => {
+  it("schedules the original file as a Page video and keeps the returned id", async () => {
+    const calls = graph([{ body: { id: "987" } }]);
+    const at = new Date("2026-12-01T12:30:00Z");
+    expect(await postPageVideo({ ...opts, at })).toEqual({ id: "987" });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe("https://graph-video.facebook.com/v23.0/105/videos");
+    expect(calls[0].init.headers).toEqual({ Authorization: "Bearer t" });
+    expect(form(calls[0].init)).toEqual({
+      file_url: opts.fileUrl, description: opts.caption, published: "false",
+      unpublished_content_type: "SCHEDULED", scheduled_publish_time: String(at.getTime() / 1000),
+    });
+  });
+
+  it("publishes immediately only when no time was requested", async () => {
+    const calls = graph([{ body: { id: "987" } }]);
+    await postPageVideo(opts);
+    expect(form(calls[0].init)).toEqual({ file_url: opts.fileUrl, description: opts.caption, published: "true" });
+  });
+
+  it("distinguishes a Graph rejection from an ambiguous result, to avoid double posting", async () => {
+    graph([{ status: 400, body: { error: { code: 389, message: "cannot read file" } } }]);
+    await expect(postPageVideo(opts)).rejects.toMatchObject({ unsure: false, code: 389 });
+    graph([{ status: 502, body: "<html/>" }]);
+    await expect(postPageVideo(opts)).rejects.toMatchObject({ unsure: true });
+    graph([{ body: {} }]);
+    await expect(postPageVideo(opts)).rejects.toMatchObject({ unsure: true });
+  });
+});
+
+it("checks that a Page video's encoding and publication are complete", async () => {
+  const calls = graph([
+    { body: { status: { video_status: "ready" }, published: false } },
+    { body: { status: { video_status: "processing" }, published: true } },
+    { body: { status: { video_status: "ready", publishing_phase: { publish_status: "scheduled" } }, published: true } },
+    { body: { status: { video_status: "ready" }, published: true } },
+    { body: { status: { video_status: "error" }, published: true } },
+  ]);
+  await expect(pageVideoState("987", "t")).resolves.toBe("unknown");
+  await expect(pageVideoState("987", "t")).resolves.toBe("unknown");
+  await expect(pageVideoState("987", "t")).resolves.toBe("unknown");
+  await expect(pageVideoState("987", "t")).resolves.toBe("published");
+  await expect(pageVideoState("987", "t")).resolves.toBe("failed");
+  expect(calls[0].url).toBe("https://graph.facebook.com/v23.0/987?fields=status,published");
 });
 
 it("links a Reel by its video id", () => {

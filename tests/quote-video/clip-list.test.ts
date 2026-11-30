@@ -19,8 +19,8 @@ const clip = (id: string, status: VideoItem["status"], title = `คลิป ${i
   save: status === "done" ? "https://x/v.mp4?dl" : null, share: status === "done" ? "https://x/s" : null, fileName: "v.mp4",
   paid: null, named: false, personal: false, size: "portrait", voiceFull: false,
 });
-const draw = (items: VideoItem[] | null) =>
-  renderToStaticMarkup(createElement(ClipList, { board: "quote", items, setItems: () => undefined, pages: [] }));
+const draw = (items: VideoItem[] | null, pages: { id: string; name: string }[] = []) =>
+  renderToStaticMarkup(createElement(ClipList, { board: "quote", items, setItems: () => undefined, pages }));
 const text = (html: string) => html.replace(/<[^>]+>/g, "");
 const openTab = (html: string) => text(html.match(/<button[^>]*aria-selected="true"[^>]*>([\s\S]*?)<\/button>/)?.[1] ?? "").trim();
 
@@ -52,5 +52,14 @@ describe("clip shelf, first frame", () => {
     const t = text(draw([clip("a", "done")]));
     for (const w of ["การ์ด", "รายการ", "วันนี้", "7 วัน", "30 วัน", "ทุกวัน"]) expect(t).toContain(w);
     expect(draw([clip("a", "done")])).toContain('placeholder="ค้นชื่อลูกค้า หรือแผน"');
+  });
+
+  it("offers the calendar for a finished long portrait clip while keeping private clips off Pages", () => {
+    const pages = [{ id: "p1", name: "เพจทดสอบ" }];
+    const long = { ...clip("long", "done"), overReel: true };
+    expect(draw([long], pages)).toContain("เพิ่มลงปฏิทินเพจ");
+    for (const restricted of [{ named: true }, { personal: true }, { size: "square" as const }]) {
+      expect(draw([{ ...long, ...restricted }], pages)).not.toContain("เพิ่มลงปฏิทินเพจ");
+    }
   });
 });

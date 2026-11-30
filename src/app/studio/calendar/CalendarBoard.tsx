@@ -7,7 +7,7 @@ import {
   canDrag, canDropOnDay, dropRejection, fillable, groupByDay, repeats, thaiDayLabel, todayKey, unscheduled, weekSummary,
   DROP_SLOTS, DROP_TIME, type BoardItem, type MonthCell,
 } from "@/lib/content/calendar";
-import { postLink, reelLink } from "@/lib/facebook/publish";
+import { pageVideoLink, postLink, reelLink } from "@/lib/facebook/publish";
 import { cancelScheduled, scheduleAt, scheduleOnDay, type PublishResult, type PublishSetup } from "../publish";
 import { ask } from "../ask";
 import { AlertIcon, CheckIcon, ClockIcon, SendIcon, XIcon } from "../ui/icons";
@@ -444,7 +444,7 @@ export function CalendarBoard({ cells, items, errors, today, setup, defaultPage 
 function Thumb({ item, className, big }: { item: BoardItem; className: string; big?: boolean }) {
   if (item.reel) {
     return (
-      <div role="img" aria-label="คลิป Reel" className={`flex items-center justify-center bg-[var(--ct-soft)] text-[var(--ct-accent)] ${big ? "text-3xl" : "text-lg"} ${className}`}>
+      <div role="img" aria-label={item.pageVideo ? "วิดีโอเพจ" : "คลิป Reel"} className={`flex items-center justify-center bg-[var(--ct-soft)] text-[var(--ct-accent)] ${big ? "text-3xl" : "text-lg"} ${className}`}>
         ▶
       </div>
     );
@@ -679,6 +679,7 @@ function SheetItem({ item, error, today, pages, pageId, onPage, run, onDone }: {
     if (ok) onDone();
   };
   const btn = "inline-flex min-h-tap items-center rounded-lg border border-[var(--ct-line)] px-3 text-sm disabled:opacity-50";
+  const facebookLink = item.pageVideo ? pageVideoLink : item.reel ? reelLink : postLink;
 
   return (
     <li className="rounded-lg border border-[var(--ct-hair)] p-3">
@@ -704,7 +705,7 @@ function SheetItem({ item, error, today, pages, pageId, onPage, run, onDone }: {
         {item.status === "published" ? (
           <p className="text-sm">
             ขึ้นเพจแล้ว
-            {item.postId && <> · <a href={item.reel ? reelLink(item.postId) : postLink(item.postId)} target="_blank" rel="noopener noreferrer" className="text-[var(--ct-accent)] underline">เปิดโพสต์บน Facebook</a></>}
+            {item.postId && <> · <a href={facebookLink(item.postId)} target="_blank" rel="noopener noreferrer" className="text-[var(--ct-accent)] underline">เปิดโพสต์บน Facebook</a></>}
           </p>
         ) : item.status === "posting" ? (
           <p className="text-sm text-[var(--ct-mute)]">กำลังส่งไปเพจ — โหลดหน้านี้ใหม่อีกครั้งในอีกสักครู่</p>

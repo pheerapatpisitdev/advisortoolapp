@@ -17,6 +17,7 @@ export const CLIP_NAME = "คลิป";
 /** a clip never scheduled keeps its file this long; then the sweep lets it go (owner, 2026-10-02) */
 export const CLIP_DRAFT_DAYS = 60;
 export const MAX_CAPTION = 2200;
+export const REEL_MAX_SEC = 90;
 
 const EXT: Record<string, "mp4" | "mov"> = { "video/mp4": "mp4", "video/quicktime": "mov" };
 
@@ -127,6 +128,8 @@ export interface ClipVideo {
   /** the sweep removed the file; the caption and the transcript stay */
   expired?: boolean;
   durationSec: number;
+  /** How Studio sends this clip to Facebook. Older clips use the Reels API. */
+  facebookFormat?: "video";
   width: number;
   height: number;
   sizeBytes: number;

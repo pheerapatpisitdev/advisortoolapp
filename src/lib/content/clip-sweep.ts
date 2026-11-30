@@ -1,5 +1,5 @@
 import { pageToken } from "@/lib/facebook/connection";
-import { reelState } from "@/lib/facebook/publish";
+import { pageVideoState, reelState } from "@/lib/facebook/publish";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { CLIP_BUCKET, CLIP_DRAFT_DAYS, clipFiles, type ClipVideo } from "./clip";
 import { listFolder } from "./clip-store";
@@ -140,7 +140,8 @@ async function checkPosted(db: Db, posted: SweepRow[]): Promise<Set<string>> {
       try {
         const token = await tokenOf(r.pageId);
         if (!token) return;
-        const state = await reelState(r.postId, token);
+        const check = r.video?.facebookFormat === "video" ? pageVideoState : reelState;
+        const state = await check(r.postId, token);
         if (state === "published") up.add(r.id);
         else if (state === "failed") await markFailed(db, r);
       } catch (e) {

@@ -60,6 +60,7 @@ function toBoard(item: ContentItem, pageName: (id: string | null) => string, fro
     body: video ? video.caption : item.output.body,
     imageUrl: posterUrl(item.output.poster ?? defaultPoster(item.output.hooks[0] ?? "", planName)),
     reel: Boolean(video),
+    pageVideo: video?.facebookFormat === "video",
     status,
     day,
     time: placed ? timeOfDay(at) : DROP_TIME,

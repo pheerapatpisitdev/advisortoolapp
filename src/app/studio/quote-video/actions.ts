@@ -11,6 +11,7 @@ import { requireMember, requireStaff } from "@/lib/auth/viewer";
 import { elevenVoice } from "@/lib/voice/elevenlabs";
 import { GEMINI_DEFAULT, geminiVoice } from "@/lib/voice/gemini";
 import { NAMED, sendToCalendar } from "@/lib/quote-video/calendar";
+import { REEL_MAX_SEC } from "@/lib/content/clip";
 import { iHealthyCard } from "@/lib/ihealthy-card";
 import { setupQuery } from "@/lib/quote-video/ihealthy-setup";
 import { WORDS as IH_WORDS } from "@/lib/ihealthy-words";
@@ -101,13 +102,13 @@ export interface VideoItem {
   named: boolean;
   /** an FHC summary: one customer's money, never on a Page */
   personal: boolean;
-  /** only a portrait clip goes on a Page (as a Reel) */
+  /** only a portrait clip goes on the Page calendar */
   size: VideoSize;
   /** failed because Gemini's voice was used up for the day */
   voiceFull: boolean;
   /** Google read it in place of the ElevenLabs voice asked for (owner, 2026-10-20) */
   voiceSwap?: string | null;
-  /** longer than a Reel may be (90 s): it goes to the customer, not to a Page */
+  /** longer than the Reels API accepts: the calendar sends it through the Page Video API */
   overReel?: boolean;
   /** being made for the first time: ยกเลิกการสร้าง is offered (a redraw of a finished clip is not) */
   cancellable?: true;
@@ -348,12 +349,9 @@ export async function makeStoryVideo(v: Omit<Partial<StoryVideoInput>, "figure" 
   }
 }
 
-/** a Page's calendar posts Reels, and a Reel is portrait (owner, 2026-10-11) */
+/** Studio's Page calendar accepts portrait clips. */
 const NOT_PORTRAIT = "ลงปฏิทินเพจได้เฉพาะคลิปแนวตั้ง";
 const LENGTH_WORD = { short: " (สั้น 15 วิ)", full: "", long: " (ยาว 90 วิ)", max: " (2 นาที)" } as const;
-/** a Facebook Reel's longest (owner, 2026-10-13, plan §7): a 2-minute clip goes to the customer directly */
-const REEL_MAX_SEC = 90;
-const TOO_LONG = "คลิปยาวเกิน 90 วินาที ลงเพจเป็น Reels ไม่ได้ ส่งให้ลูกค้าโดยตรงได้";
 const SIZE_WORD: Record<VideoSize, string> = { portrait: "", square: " · จัตุรัส", landscape: " · แนวนอน" };
 
 
@@ -478,7 +476,6 @@ export async function addToCalendar(id: string, pageId: string, caption: string)
   if (row.customer_name) return { ok: false, error: NAMED };
   if (isFhcInput(row.input)) return { ok: false, error: FHC_PRIVATE };
   if (clipSize(row.input) !== "portrait") return { ok: false, error: NOT_PORTRAIT };
-  if (Number(row.duration_sec ?? 0) > REEL_MAX_SEC) return { ok: false, error: TOO_LONG };
   try {
     await sendToCalendar(row, pageId, typeof caption === "string" ? caption : "");
     return { ok: true, pageId };

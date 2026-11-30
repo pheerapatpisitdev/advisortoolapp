@@ -32,7 +32,7 @@ export function SwitchBoard({ rows, placeholder }: { rows: Row[]; placeholder: s
       {msg && (
         <p role={msg.ok ? "status" : "alert"} className={`mb-4 rounded-md px-3 py-2 text-sm ${msg.ok ? "bg-[var(--bot-ok-soft)] text-[var(--bot-ok)]" : "bg-[var(--bot-red-soft)] text-[var(--bot-red-ink)]"}`}>{msg.text}</p>
       )}
-      <Card title={offCount ? `ปิดอยู่ ${offCount} ฟังก์ชัน` : "เปิดครบทุกฟังก์ชัน"} hint="ปิดแล้ว: กดสร้างงานใหม่ไม่ได้ ระบบไม่หักเงิน งานที่กำลังทำอยู่ทำต่อจนจบ งานเก่าดูและดาวน์โหลดได้ตามปกติ · บอท Messenger / LINE ของลูกค้าไม่อยู่ในหน้านี้">
+      <Card title={offCount ? `ปิดอยู่ ${offCount} ฟังก์ชัน` : "เปิดครบทุกฟังก์ชันในรายการ"} hint="ปิดแล้ว: กดสร้างงานใหม่ไม่ได้ ระบบไม่หักเงิน งานที่กำลังทำอยู่ทำต่อจนจบ งานเก่าดูและดาวน์โหลดได้ตามปกติ · บอท Messenger / LINE ของลูกค้าไม่อยู่ในหน้านี้">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] border-collapse text-sm">
             <thead>

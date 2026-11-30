@@ -100,7 +100,7 @@ export function ClipEditor({ item, planner, onSaved, onPublished, onStatus, onCl
           กลับไปรายการ
         </button>
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <h2 className="text-base font-semibold">คลิป Reel{v ? ` · ${clockOf(v.durationSec)}` : ""}</h2>
+          <h2 className="text-base font-semibold">{v?.facebookFormat === "video" ? "วิดีโอเพจ" : "คลิป Reel"}{v ? ` · ${clockOf(v.durationSec)}` : ""}</h2>
           {hasTake && <span className="rounded-full bg-[var(--ct-soft)] px-2.5 py-0.5 text-xs font-medium text-[var(--ct-accent)]">คลิปที่ตัดต่อแล้ว</span>}
           {stale && <span className="rounded-full bg-[var(--ct-warn-bg)] px-2.5 py-0.5 text-xs text-[var(--ct-warn-ink)]">ยังไม่ได้สร้างใหม่</span>}
         </div>
@@ -110,7 +110,7 @@ export function ClipEditor({ item, planner, onSaved, onPublished, onStatus, onCl
       {!v ? <p className="text-sm text-[var(--ct-mute)]">ชิ้นนี้ไม่มีคลิป</p>
         // the sweep lets a Reel's file go once Facebook has it: that is not a clip to attach again
         : v.expired ? (locked
-          ? <p className="text-sm text-[var(--ct-mute)]">ไฟล์ต้นฉบับถูกลบจากระบบแล้ว — Reel ยังอยู่บนเพจ</p>
+          ? <p className="text-sm text-[var(--ct-mute)]">ไฟล์ต้นฉบับถูกลบจากระบบแล้ว คลิปยังอยู่บนเพจ</p>
           : <p className="text-sm text-[var(--ct-warn-ink)]">ไฟล์คลิปหมดอายุแล้ว</p>)
           // a GET that redirects to a signed link (api/content-video/[id]); the path is there so a new take is a new address
           : (
