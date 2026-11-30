@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { figureLines } from "@/lib/prompt-story/frames";
 import { motionBody, type MotionCtx } from "@/lib/prompt-story/motion/layouts";
-import { MotionSubtitle, motionBars, motionContact, motionWipe } from "@/lib/prompt-story/motion/chrome";
+import { MotionSubtitle, motionBars, motionContact, motionWipe, SMALL_PRINT } from "@/lib/prompt-story/motion/chrome";
 import { clamp, ease, inout, rise, spring } from "@/lib/prompt-story/motion/ease";
 import { fitSize, letters } from "@/lib/prompt-story/motion/fit";
 import { GEO } from "@/lib/prompt-story/motion/geo";
@@ -201,6 +201,9 @@ describe("the clip's chrome", () => {
       expect(html, size).toContain("ตัวแทนประกันชีวิต");
       expect(html, size).toContain("ใบอนุญาต 123");
       expect(html, size).toContain("Application by www.advisortool.app");
+      // the small print as one line, as before it was shared with ละครตัวเส้น
+      expect(html, size).toContain(">ผู้ซื้อควรทำความเข้าใจรายละเอียดความคุ้มครอง และเงื่อนไขก่อนตัดสินใจทำประกันภัยทุกครั้ง</div>");
+      expect(SMALL_PRINT.join(" ")).toBe("ผู้ซื้อควรทำความเข้าใจรายละเอียดความคุ้มครอง และเงื่อนไขก่อนตัดสินใจทำประกันภัยทุกครั้ง");
       expect(html, size).toContain("font-family:Prompt");
       // no photo: the initial
       expect(html, size).toContain(">ม<");

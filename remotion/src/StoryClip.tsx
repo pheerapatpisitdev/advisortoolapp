@@ -5,14 +5,19 @@ import { paperTime, storyBackground, storyFrame, type StoryContext } from "@/lib
 import { deviceBody, figureLines, freeLook, type FreeContext } from "@/lib/prompt-story/frames";
 import { motionBars, motionWipe } from "@/lib/prompt-story/motion/chrome";
 import { motionJoin, motionLayer } from "@/lib/prompt-story/motion/clip";
+import { stageJoin, stageLayer } from "@/lib/prompt-story/stage/clip";
+import { stageSounds } from "@/lib/prompt-story/stage/sound";
+import { clipRainy } from "@/lib/prompt-story/stage/air";
+import { stagePalette } from "@/lib/prompt-story/stage/palette";
 import { STORY_CLIP_COLORS } from "@/lib/card-theme";
 import { TRANSITIONS } from "@/lib/quote-video/job";
 import { XFADE } from "@/lib/quote-video/timeline";
 import type { StoryClipProps } from "@/lib/quote-video/remotion";
 import type { StorySceneKey, StoryVideoInput } from "@/lib/quote-video/story";
-import type { PromptStoryInput } from "@/lib/prompt-story/types";
+import { readStageLook, type PromptStoryInput } from "@/lib/prompt-story/types";
 import { crossing, loadFonts, SATORI_CSS } from "./Clip";
 import { FxSound } from "./Fx";
+import { StageSound } from "./StageSound";
 import { joinCues, transitionOf } from "@/lib/quote-video/fx";
 import { KeepWords } from "./KeepWords";
 
@@ -23,7 +28,10 @@ import { KeepWords } from "./KeepWords";
  * none: freeFrame draws the device on the look's ground); the cross-fades are
  * job.ts's, at every one of the 30 frames a second. A คลิปตามโจทย์ in โมชันกราฟิก (design "motion", owner 2026-11-26)
  * is drawn by its layouts instead (prompt-story/motion/clip.tsx motionLayer), each laying its own picture, joined by
- * the gold wipe, the progress bars along the top.
+ * the gold wipe, the progress bars along the top. One in ละครตัวเส้น (design "stage", owner 2026-11-29) is drawn by
+ * prompt-story/stage/clip.tsx stageLayer in the clip's look (input.stageLook: the white sheet, or round 1's dark
+ * stage; none reads as white), on that look's ground, each join passing through it, under its ambience (StageSound)
+ * and no music.
  */
 
 export type { StoryClipProps };
@@ -90,6 +98,7 @@ export function StoryClip(p: StoryClipProps) {
   // โมชันกราฟิก: its layouts lay their pictures with plain <img>s too, so every scene's picture is loaded first
   const freeIn = p.kind === "free" ? (p.input as PromptStoryInput) : null;
   const motion = freeIn?.design === "motion";
+  const stage = freeIn?.design === "stage";
   const ready = useReady([...Object.values(faces), ...(p.contact.photo ? [p.contact.photo] : []), ...(motion ? p.scenes.flatMap((sc) => (sc.picture ? [asUrl(sc.picture)] : [])) : [])]);
   if (!ready) return null;
   // คลิปตามโจทย์ in one of คลิปเล่าเรื่อง's looks (frames.tsx freeLook): its agent's card, its ground and its cards are that look's
@@ -98,7 +107,14 @@ export function StoryClip(p: StoryClipProps) {
   const T = frame / fps;
   const crowd = story ? clipCrowd(story) : [];
   // โมชันกราฟิก: the figure card's lines, and where the gold edge of a join stands now (0–1 across the frame)
-  const figure = motion && freeIn ? figureLines(freeIn) : null;
+  const figure = (motion || stage) && freeIn ? figureLines(freeIn) : null;
+  // ละครตัวเส้น: the clip's opening hook lines, the heading of every scene that has none of its own
+  const hook = stage ? freeIn?.scenes.find((x) => x.stage?.kind === "hook")?.stage : undefined;
+  const heading = hook?.kind === "hook" ? hook.lines : undefined;
+  // ละครตัวเส้น: whether the clip has rain anywhere, so its hook, end and card rain too (air.ts)
+  const rainy = stage && freeIn ? clipRainy(freeIn.scenes, Boolean(figure)) : false;
+  // ละครตัวเส้น: the clip's look, which every layer is drawn in and whose ground the joins pass through
+  const look = readStageLook(freeIn?.stageLook);
   const wipes: number[] = [];
   const layers = p.scenes.map((sc, s) => {
     if (T < sc.start || T >= sc.start + sc.dur) return null;
@@ -109,6 +125,14 @@ export function StoryClip(p: StoryClipProps) {
       crowd, faces, words: sc.voice.split(" ").filter(Boolean), voiceSec: sc.voiceSec,
     };
     const next = p.scenes[s + 1];
+    if (stage && freeIn) {
+      const scene = sc.key === "storyContact" ? null : freeIn.scenes[s];
+      return (
+        <AbsoluteFill key={`${sc.key}-${s}`} style={{ overflow: "hidden", ...stageJoin(s, t, T, next?.start) }}>
+          <KeepWords>{stageLayer({ scene, c, t, dur: sc.dur, figure, heading, rainy, clipT: T, look })}</KeepWords>
+        </AbsoluteFill>
+      );
+    }
     if (motion && freeIn) {
       const join = motionJoin(s, t, T, next?.start);
       if (join.wipe !== undefined) wipes.push(join.wipe);
@@ -147,14 +171,16 @@ export function StoryClip(p: StoryClipProps) {
     );
   });
   return (
-    <AbsoluteFill className={lookIn?.art === "paper" ? "sat paper" : lookIn?.art === "minimal" && lookIn.ground === "warm" ? "sat warm" : "sat"} style={{ background: motion ? STORY_CLIP_COLORS.mgInk : "#000" }}>
+    <AbsoluteFill className={lookIn?.art === "paper" ? "sat paper" : lookIn?.art === "minimal" && lookIn.ground === "warm" ? "sat warm" : "sat"} style={{ background: stage ? stagePalette(look).ground : motion ? STORY_CLIP_COLORS.mgInk : "#000" }}>
       <style>{SATORI_CSS}{PAPER_CSS}</style>
       {layers}
       {/* โมชันกราฟิก: the gold edge of the join running now, over the scenes, and a bar a scene along the top */}
       {motion && wipes.length ? motionWipe({ x: wipes[0], size: p.size }) : null}
       {motion ? motionBars({ size: p.size, T, starts: p.scenes.map((x) => x.start), durs: p.scenes.map((x) => x.dur) }) : null}
       <Audio src={asUrl(p.audio)} />
-      {p.fx ? <FxSound music={p.fx.music} cues={joinCues(p.scenes)} scenes={p.scenes} total={p.total} fps={fps} /> : null}
+      {/* ละครตัวเส้น has no music (FxSound is not drawn): its ambience, with the joins' whooshes when the clip has the new look, as every clip's */}
+      {stage && freeIn ? <StageSound plan={stageSounds(freeIn, p.scenes, p.total)} whooshes={p.fx ? joinCues(p.scenes) : []} scenes={p.scenes} total={p.total} fps={fps} /> : null}
+      {p.fx && !stage ? <FxSound music={p.fx.music} cues={joinCues(p.scenes)} scenes={p.scenes} total={p.total} fps={fps} /> : null}
     </AbsoluteFill>
   );
 }

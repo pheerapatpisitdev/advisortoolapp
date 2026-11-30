@@ -3,7 +3,10 @@ import { deviceInfo } from "@/lib/scene-library/devices";
 import { isUploadId } from "@/lib/scene-library/upload-rules";
 import { numbersIn } from "@/lib/quote-video/brief";
 import { BAND_WORDS, HEALTH2_LAYOUTS, HEALTH2_WORDS, META_LAYOUTS, SAVE_LAYOUTS, type GroupBand } from "@/lib/quote-video/story-knowledge";
-import { MOTION_LIMITS, paints, type DeviceScene, type MotionKind, type MotionLayout, type PromptDesign, type PromptScene } from "./types";
+import {
+  MOTION_LIMITS, paints, plainShot, plainStage, SHOT_LIMITS, STAGE_LIMITS, type ActShot, type DeviceScene, type MotionKind, type MotionLayout, type PromptDesign, type PromptScene,
+  WORD_PROPS, type StageCamera, type StageKind, type StageLayout, type StageProp, type StagePropKind,
+} from "./types";
 
 /**
  * The script editor's sums and moves (health devices, Task 10), kept apart from the page so they are
@@ -309,6 +312,318 @@ export function motionGapAt(scenes: PromptScene[], design?: PromptDesign): numbe
   if (design !== "motion") return null;
   const i = scenes.findIndex((s) => s.motion && !s.showFigure && motionGaps(s.motion) > 0);
   return i < 0 ? null : i;
+}
+
+/* ---------- ละครตัวเส้น (design "stage"): a kind per scene, switched in the editor like a motion layout ---------- */
+
+/**
+ * A layout to start scene `scene` in when the agent picks `kind`, for the agent to edit: the hook's big line the screen words
+ * (plainStage's split when they are long), the end's bottom line them with its big word left empty after "เพราะ"; a split and an
+ * alone in the storm, a rescue and a split's help the umbrella, every word empty. A big number takes its figure as
+ * motionDefault does, else it cannot be chosen (NUMBER_NEEDS).
+ */
+export function stageDefault(kind: StageKind, scene: PromptScene, numbers: number[]): StageLayout | string {
+  const L = STAGE_LIMITS;
+  const screen = scene.screen.replace(/\s+/g, " ").trim();
+  switch (kind) {
+    case "hook": {
+      const h = plainStage(screen);
+      return h.kind === "hook" ? { kind: "hook", lines: [cutTo(h.lines[0], L.small), cutTo(h.lines[1], L.big)] } : h;
+    }
+    case "split":
+      return { kind: "split", bad: "", good: "", trouble: "storm", troubleWord: "", help: "umbrella", helpWord: "" };
+    case "number": {
+      const m = motionDefault("number", scene, numbers);
+      if (typeof m === "string" || m.kind !== "number") return NUMBER_NEEDS;
+      return { kind: "number", value: m.value, unit: cutTo(m.unit, L.unit), tag: cutTo(screen, L.tag), who: "", trouble: "bills" };
+    }
+    case "rescue":
+      return { kind: "rescue", who: "", help: "umbrella", helpWord: "", ticks: ["", ""] };
+    case "alone":
+      return { kind: "alone", who: "", trouble: "storm", troubleWord: "" };
+    case "end":
+      return { kind: "end", lines: ["เพราะ", "", cutTo(screen, L.endBottom)] };
+  }
+}
+
+/** the scene drawn in `layout`: a device, a library part, a motion layout, story shots and the picture words give way (a stage scene paints nothing) */
+export function toStage(scene: PromptScene, layout: StageLayout): PromptScene {
+  const { device: _d, asset: _a, motion: _m, shots: _s, ...rest } = scene;
+  void _d;
+  void _a;
+  void _m;
+  void _s;
+  return { ...rest, picture: "", stage: layout };
+}
+
+/** the layouts a scene was switched away from, by scene (from 0) and kind: switching back brings each as it was left */
+export type ParkedStage = Record<number, Partial<Record<StageKind, StageLayout>>>;
+/** what the editor's kind moves touch of its draft in ละครตัวเส้น; `parkedShots` a scene's story shots while it shows a special layout */
+export interface StageDraft { scenes: PromptScene[]; parkedStage?: ParkedStage; parkedShots?: Record<number, ActShot[]> }
+
+/**
+ * แบบฉาก `kind` pressed on scene `i`: the layout it had is parked, the one parked for `kind` comes back, else one is begun
+ * (stageDefault). The same kind again is no move; the reason when it cannot be chosen (ตัวเลขใหญ่ with no figure), the draft
+ * left as it was.
+ */
+export function toStageKindAt<D extends StageDraft>(d: D, i: number, kind: StageKind, numbers: number[]): D | string {
+  const s = d.scenes[i];
+  if (!s || (s.stage?.kind === kind && !s.device && !s.asset && !s.motion && !s.picture)) return d;
+  const shelf: Partial<Record<StageKind, StageLayout>> = { ...d.parkedStage?.[i] };
+  if (s.stage) shelf[s.stage.kind] = s.stage;
+  const layout = shelf[kind] ?? stageDefault(kind, s, numbers);
+  if (typeof layout === "string") return layout;
+  delete shelf[kind];
+  const next = { ...d, scenes: swap(d.scenes, i, toStage(s, layout)), parkedStage: { ...d.parkedStage, [i]: shelf } };
+  // the story shots it showed wait for ช็อตเล่าเรื่อง
+  return s.shots?.length ? { ...next, parkedShots: { ...d.parkedShots, [i]: s.shots } } : next;
+}
+
+/** one of the layout's fields typed */
+export function editStageAt<D extends StageDraft>(d: D, i: number, layout: StageLayout): D {
+  const s = d.scenes[i];
+  return s ? { ...d, scenes: swap(d.scenes, i, toStage(s, layout)) } : d;
+}
+
+/** how many of the layout's words are still empty: the server refuses the clip until each is written (checkStage); a hook's small line may stay empty */
+export function stageGaps(m: StageLayout): number {
+  const words = m.kind === "hook" ? [m.lines[1]]
+    : m.kind === "split" ? [m.bad, m.good, m.troubleWord, m.helpWord]
+    : m.kind === "number" ? [m.unit, m.tag, m.who]
+    : m.kind === "rescue" ? [m.who, m.helpWord, ...m.ticks]
+    : m.kind === "alone" ? [m.who, m.troubleWord]
+    : m.lines;
+  return words.filter((w) => !w.trim()).length;
+}
+
+/**
+ * the first scene (from 0) whose stage layout or one of whose story shots still has an empty word, as the server would refuse it
+ * (checkStage, checkShot); null when none. The premium card's scene draws the figure, its layout and shots dropped
+ */
+export function stageGapAt(scenes: PromptScene[]): number | null {
+  const i = scenes.findIndex((s) => !s.showFigure && ((s.stage && stageGaps(s.stage) > 0) || shotGapAt(s) !== null));
+  return i < 0 ? null : i;
+}
+
+/** the scene that stops สร้างคลิป for an empty box, in whichever layout look the clip has (null for หน้าตาเดิม) */
+export function layoutGapAt(scenes: PromptScene[], design?: PromptDesign): number | null {
+  return design === "stage" ? stageGapAt(scenes) : motionGapAt(scenes, design);
+}
+
+/* ---------- ละครตัวเส้น round 2: the storyboard, 1–3 story shots per voice line (spec 2026-11-30-stage-storyboard-design.md, Editor) ---------- */
+
+/** up (-1) or down (1) a list */
+export type Dir = -1 | 1;
+
+/** the list with item `i` and its neighbour in `dir` traded; the very list when there is no neighbour */
+export function traded<T>(list: T[], i: number, dir: Dir): T[] {
+  const j = i + dir;
+  if (i < 0 || i >= list.length || j < 0 || j >= list.length) return list;
+  const out = [...list];
+  [out[i], out[j]] = [out[j], out[i]];
+  return out;
+}
+
+/** a scene with its shots replaced */
+const withShots = (scene: PromptScene, shots: ActShot[]): PromptScene => ({ ...scene, shots });
+
+/** + เพิ่มช็อต: a new shot after the last, in the last one's place, one actor standing, nothing typed; never a fourth */
+export function addShot(scene: PromptScene): PromptScene {
+  const shots = scene.shots ?? [];
+  if (!shots.length || shots.length >= SHOT_LIMITS.shots) return scene;
+  return withShots(scene, [...shots, { place: shots[shots.length - 1].place, cast: [{ action: "stand" }], props: [], camera: "wide" }]);
+}
+
+/** ลบช็อต: shot `k` taken away, never the last one */
+export function dropShot(scene: PromptScene, k: number): PromptScene {
+  const shots = scene.shots ?? [];
+  if (shots.length <= 1 || k < 0 || k >= shots.length) return scene;
+  return withShots(scene, shots.filter((_, j) => j !== k));
+}
+
+/** shot `k` traded with the one above (-1) or below (1) it in its scene */
+export function moveShot(scene: PromptScene, k: number, dir: Dir): PromptScene {
+  const shots = scene.shots ?? [];
+  const next = traded(shots, k, dir);
+  return next === shots ? scene : withShots(scene, next);
+}
+
+/** shot `k` as the agent changed it */
+export function editShot(scene: PromptScene, k: number, shot: ActShot): PromptScene {
+  const shots = scene.shots ?? [];
+  if (k < 0 || k >= shots.length) return scene;
+  return withShots(scene, shots.map((x, j) => (j === k ? shot : x)));
+}
+
+/** scene `i` traded with the one above (-1) or below (1): each voice line moves with its shots or layout, as it is one scene */
+export const moveScene = (scenes: PromptScene[], i: number, dir: Dir): PromptScene[] => traded(scenes, i, dir);
+
+/** a record keyed by scene with keys `i` and `j` traded */
+function tradedKeys<V>(rec: Record<number, V> | undefined, i: number, j: number): Record<number, V> | undefined {
+  if (!rec) return rec;
+  const out: Record<number, V> = { ...rec };
+  delete out[i];
+  delete out[j];
+  if (rec[i] !== undefined) out[j] = rec[i];
+  if (rec[j] !== undefined) out[i] = rec[j];
+  return out;
+}
+
+/** what a scene move touches of the editor's draft: everything it keeps by scene, and `order`, each scene's place in the script as written (from 0) */
+export interface MovableDraft extends StageDraft {
+  parked?: Record<number, DeviceScene>;
+  parkedMotion?: ParkedMotion;
+  order?: number[];
+}
+
+/**
+ * scene `i` moved up (-1) or down (1) in the draft: what is parked for each scene goes with it, and `order` keeps where each scene
+ * was in the written script, for เขียนฉากนี้ใหม่ (the server rewrites a scene by its place as written). The very draft at an end.
+ */
+export function moveSceneAt<D extends MovableDraft>(d: D, i: number, dir: Dir): D {
+  const scenes = moveScene(d.scenes, i, dir);
+  if (scenes === d.scenes) return d;
+  const j = i + dir;
+  const order = traded(d.order ?? d.scenes.map((_, k) => k), i, dir);
+  const next: D = { ...d, scenes, order };
+  if (d.parked) next.parked = tradedKeys(d.parked, i, j);
+  if (d.parkedMotion) next.parkedMotion = tradedKeys(d.parkedMotion, i, j);
+  if (d.parkedStage) next.parkedStage = tradedKeys(d.parkedStage, i, j);
+  if (d.parkedShots) next.parkedShots = tradedKeys(d.parkedShots, i, j);
+  return next;
+}
+
+/** a scene's first story shot when it had none: an empty stage, one actor standing, its screen words (plainShot's split) as the heading */
+function firstShot(scene: PromptScene): ActShot {
+  const screen = scene.screen.replace(/\s+/g, " ").trim();
+  const { words, ...shot } = plainShot(screen);
+  if (!screen || !words) return shot;
+  return { ...shot, words: [cutTo(words[0], SHOT_LIMITS.small), cutTo(words[1], SHOT_LIMITS.big)] };
+}
+
+/** the scene told in story shots (`shots`, else one begun from its screen words): a special layout, a device, a part, a motion layout and the picture words give way */
+export function toShots(scene: PromptScene, shots?: ActShot[]): PromptScene {
+  const { device: _d, asset: _a, motion: _m, stage: _s, ...rest } = scene;
+  void _d;
+  void _a;
+  void _m;
+  void _s;
+  return { ...rest, picture: "", shots: shots?.length ? shots : [firstShot(scene)] };
+}
+
+/** the scene in special layout `kind`, begun from its words (stageDefault), its shots gone; the reason when it cannot be chosen */
+export function toSpecial(scene: PromptScene, kind: StageKind, numbers: number[]): PromptScene | string {
+  const layout = stageDefault(kind, scene, numbers);
+  return typeof layout === "string" ? layout : toStage(scene, layout);
+}
+
+/**
+ * ช็อตเล่าเรื่อง pressed on scene `i`: its special layout is parked for its kind, the shots parked for it come back, else one shot
+ * is begun from its screen words (toShots). A scene already in shots is no move.
+ */
+export function toShotsAt<D extends StageDraft>(d: D, i: number): D {
+  const s = d.scenes[i];
+  if (!s || (s.shots?.length && !s.stage && !s.device && !s.asset && !s.motion && !s.picture)) return d;
+  const shelf: Partial<Record<StageKind, StageLayout>> = { ...d.parkedStage?.[i] };
+  if (s.stage) shelf[s.stage.kind] = s.stage;
+  const kept = d.parkedShots?.[i] ?? s.shots;
+  const parkedShots = { ...d.parkedShots };
+  delete parkedShots[i];
+  return { ...d, scenes: swap(d.scenes, i, toShots(s, kept)), parkedStage: { ...d.parkedStage, [i]: shelf }, parkedShots };
+}
+
+/** มุมกล้อง picked: a split screen compares two people, so a lone actor is given a second, standing (checkShot) */
+export function setCamera(shot: ActShot, camera: StageCamera): ActShot {
+  const cast = camera === "split" && shot.cast.length < 2 ? [...shot.cast, { action: "stand" as const }] : shot.cast;
+  return { ...shot, camera, cast };
+}
+
+/**
+ * prop `j` of the shot made a `kind` (a `j` past the end adds it, up to SHOT_LIMITS.props): a word kind keeps the word it had, a big
+ * number takes its figure as a big-number layout does (motionDefault: the one the scene says, else the first of `numbers`), else
+ * it cannot be chosen (NUMBER_NEEDS).
+ */
+export function setPropKind(shot: ActShot, j: number, kind: StagePropKind, scene: PromptScene, numbers: number[]): ActShot | string {
+  if (j < 0 || j > shot.props.length || j >= SHOT_LIMITS.props) return shot;
+  const was = shot.props[j];
+  if (was?.kind === kind) return shot;
+  let prop: StageProp = { kind };
+  if (WORD_PROPS.includes(kind)) prop = { kind, word: was?.word ?? "" };
+  if (kind === "number") {
+    const m = motionDefault("number", scene, numbers);
+    if (typeof m === "string" || m.kind !== "number") return NUMBER_NEEDS;
+    prop = { kind, value: m.value, unit: cutTo(m.unit, SHOT_LIMITS.unit) };
+  }
+  const props = j === shot.props.length ? [...shot.props, prop] : shot.props.map((p, x) => (x === j ? prop : p));
+  return { ...shot, props };
+}
+
+/**
+ * how many of a shot's needed words are still empty, as checkShot would refuse it: a word on an umbrella, shield, closed sign or
+ * cloud, a big number's unit, a heading's big line when the heading is there, and a split screen's missing second person. An
+ * actor's label is never needed.
+ */
+export function shotGaps(shot: ActShot): number {
+  let n = 0;
+  for (const p of shot.props) {
+    if (WORD_PROPS.includes(p.kind) && !p.word?.trim()) n++;
+    if (p.kind === "number" && (!p.unit?.trim() || !p.value)) n++;
+  }
+  if (shot.words && !shot.words[1].trim()) n++;
+  if (shot.camera === "split" && shot.cast.length < 2) n++;
+  return n;
+}
+
+/** the scene's first shot (from 0) with a needed word still empty; null when none, or the scene tells no shots */
+export function shotGapAt(scene: PromptScene): number | null {
+  const k = (scene.shots ?? []).findIndex((x) => shotGaps(x) > 0);
+  return k < 0 ? null : k;
+}
+
+/**
+ * The storyboard's keys, client state only (never sent): one per scene and one per shot, so a moved scene or shot keeps its card,
+ * its local messages and its focus. The editor trades, drops and moves them with the item they name.
+ */
+export type SceneKeys = { scene: string; shots: string[] }[];
+
+/**
+ * `keys` fitted to `scenes`: each kept where it is, the extra dropped, the missing begun (`s<i>` for a scene, `<scene>-f<k>` for a
+ * shot, made unique among its fellows). Pure: the same keys and scenes give the same answer, so it may run on every render.
+ */
+export function fitKeys(keys: SceneKeys, scenes: PromptScene[]): SceneKeys {
+  const unique = (want: string, taken: Set<string>): string => {
+    let key = want;
+    for (let n = 1; taken.has(key); n++) key = `${want}.${n}`;
+    taken.add(key);
+    return key;
+  };
+  const sceneTaken = new Set<string>();
+  return scenes.map((s, i) => {
+    const was = keys[i];
+    const scene = was && !sceneTaken.has(was.scene) ? (sceneTaken.add(was.scene), was.scene) : unique(`s${i}`, sceneTaken);
+    const count = s.shots?.length ?? 0;
+    const kept = (was?.scene === scene ? was.shots : []).slice(0, count);
+    const shotTaken = new Set(kept);
+    const shots = [...kept];
+    for (let k = kept.length; k < count; k++) shots.push(unique(`${scene}-f${k}`, shotTaken));
+    return { scene, shots };
+  });
+}
+
+/**
+ * The words of the voice line a shot of the scene says: the line shared among its `n` shots by time as the clip shares it (equal
+ * windows), each word in the window its middle falls in, its time by its share of the line's letters (timeline.ts wordTimes).
+ */
+export function shotWords(voice: string, k: number, n: number): string[] {
+  const words = voice.split(/\s+/).filter(Boolean);
+  if (n <= 1) return words;
+  const total = words.reduce((x, w) => x + w.length, 0) || 1;
+  let acc = 0;
+  return words.filter((w) => {
+    const mid = (acc + w.length / 2) / total;
+    acc += w.length;
+    return Math.min(n - 1, Math.floor(mid * n)) === k;
+  });
 }
 
 /** a headline's layouts, and how many lines each holds (checkMotion) */

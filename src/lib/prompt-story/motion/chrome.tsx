@@ -15,6 +15,8 @@ import { BARS, GEO, WIPE_W } from "./geo";
  */
 
 const C = STORY_CLIP_COLORS;
+/** the small print every agent's card carries (story-motion.tsx Contact), in its two halves at its one space */
+export const SMALL_PRINT = ["ผู้ซื้อควรทำความเข้าใจรายละเอียดความคุ้มครอง", "และเงื่อนไขก่อนตัดสินใจทำประกันภัยทุกครั้ง"] as const;
 /** Prompt's letters against the ones caption.ts measures (Plex's): about a tenth wider, so fewer fit the band */
 const PROMPT_WIDE = 1.1;
 
@@ -119,7 +121,7 @@ export function motionContact({ contact, customer, narrator, size, t }: { contac
         </div>
         {/* the small print every agent's card carries (story-motion.tsx Contact); the drawing breaks Thai only at a space */}
         <div style={box({ flexWrap: "wrap", fontSize: r2(0.85 * af), fontWeight: 400, lineHeight: 1.35, color: C.mgMute, marginTop: r2(0.7 * af), opacity: r2(ease((t - 1.4) / 0.4)) })}>
-          ผู้ซื้อควรทำความเข้าใจรายละเอียดความคุ้มครอง และเงื่อนไขก่อนตัดสินใจทำประกันภัยทุกครั้ง
+          {SMALL_PRINT.join(" ")}
         </div>
       </div>
       <div style={abs({ left: 0, width: w, bottom: 27, justifyContent: "center", fontSize: 24, opacity: 0.55, color: C.mgInk })}>Application by www.advisortool.app</div>

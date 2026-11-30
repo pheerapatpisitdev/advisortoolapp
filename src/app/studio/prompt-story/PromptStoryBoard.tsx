@@ -4,9 +4,9 @@ import { useFreshLinks } from "../quote-video/fresh-links";
 import { useEffect, useMemo, useState } from "react";
 import type { CostView } from "@/lib/quote-video/make";
 import { totalLine } from "@/lib/prompt-story/total";
-import { BRIEF_MAX, PICTURE_STYLES, PROMPT_FORMATS, REWRITES_PER_DRAFT, SCENE_COUNTS, type PictureStyle, type PromptFormat, type PromptStoryInput, type SceneCount } from "@/lib/prompt-story/types";
+import { BRIEF_MAX, PICTURE_STYLES, PROMPT_FORMATS, REWRITES_PER_DRAFT, SCENE_COUNTS, type PictureStyle, type PromptFormat, type PromptStoryInput, type SceneCount, type StageLook, readStageLook } from "@/lib/prompt-story/types";
 import { briefTax, deviceAllowed } from "@/lib/prompt-story/check";
-import { missingPicture, motionGapAt, needLayoutWords, needPictureWords, pictureCount } from "@/lib/prompt-story/editor-state";
+import { layoutGapAt, missingPicture, needLayoutWords, needPictureWords, pictureCount } from "@/lib/prompt-story/editor-state";
 import { narratorFaceFor } from "@/lib/story/faces";
 import { ELEVEN_TO_GOOGLE, voiceNotice } from "@/lib/quote-video/voice-quota";
 import { useElevenOff } from "../quote-video/useElevenOff";
@@ -20,7 +20,7 @@ import { Step } from "../quote-video/QuoteVideoBoard";
 import { makePromptStory, writePromptStory, type FigureNums } from "./actions";
 import { DEFAULT_FIGURE, FigurePicker, type FigureChoice } from "./FigurePicker";
 import { LookStep, type Look } from "./LookStep";
-import { designArg, makeArgs, readDesign, staleWords, writeArgs, type FormDesign } from "@/lib/prompt-story/form-design";
+import { designArg, isStale, makeArgs, readDesign, staleWords, writeArgs, type FormDesign } from "@/lib/prompt-story/form-design";
 import { geminiVoice } from "@/lib/voice/gemini";
 import { ScriptEditor, type Draft, type LibraryPart } from "./ScriptEditor";
 import type { PromptStart } from "@/lib/scene-library/links";
@@ -39,10 +39,13 @@ const STYLE_GROUPS = [
   { label: "หน้าตาที่ระบบวาด", styles: PICTURE_STYLES.filter((s) => !s.ai) },
   { label: "สไตล์ภาพ AI", styles: PICTURE_STYLES.filter((s) => s.ai), note: "คำบนจอใช้แถบกระดาษเรียบ ภาพวาดโดย AI" },
 ];
-const DESIGNS: { id: FormDesign; name: string }[] = [{ id: "motion", name: "โมชันกราฟิก (ใหม่)" }, { id: "classic", name: "หน้าตาเดิม" }];
+const DESIGNS: { id: FormDesign; name: string; tag?: string }[] = [
+  { id: "stage", name: "ละครตัวเส้น", tag: "ใหม่" }, { id: "motion", name: "โมชันกราฟิก (ใหม่)" }, { id: "classic", name: "หน้าตาเดิม" },
+];
 const PAINTERS: { id: PromptStoryInput["painter"]; name: string }[] = [{ id: "standard", name: "มาตรฐาน" }, { id: "sharp", name: "คมชัด" }, { id: "gemini", name: "Gemini" }];
 const SCENES = SCENE_COUNTS;
 const LOOK_KEY = "prompt-story-look";
+const STAGE_LOOKS: { id: StageLook; name: string; tag?: string }[] = [{ id: "white", name: "พื้นขาว เส้นดำ", tag: "ใหม่" }, { id: "dark", name: "เวทีมืด" }];
 const DEFAULT_LOOK: Look = { size: "portrait", narrator: "F", voice: "", gemini: "" };
 
 /** the remembered look and, with it, the remembered design (read from the same stored object) */
@@ -50,8 +53,27 @@ function readDesignKept(): FormDesign {
   try {
     return readDesign((JSON.parse(localStorage.getItem(LOOK_KEY) ?? "null") as { design?: unknown } | null)?.design);
   } catch {
-    return "motion";
+    return readDesign(undefined);
   }
+}
+
+/** the remembered look of ละครตัวเส้น, from the same stored object (white unless dark was kept) */
+function readStageLookKept(): StageLook {
+  try {
+    return readStageLook((JSON.parse(localStorage.getItem(LOOK_KEY) ?? "null") as { stageLook?: unknown } | null)?.stageLook);
+  } catch {
+    return "white";
+  }
+}
+
+/** the two looks of ละครตัวเส้น: drawn under ละครตัวเส้น only */
+export function StageLookChips({ design, look, onPick }: { design: FormDesign; look: StageLook; onPick: (l: StageLook) => void }) {
+  if (design !== "stage") return null;
+  return (
+    <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="หน้าตาละครตัวเส้น">
+      {STAGE_LOOKS.map((l) => <button key={l.id} type="button" role="radio" aria-checked={look === l.id} className={chip(look === l.id)} onClick={() => onPick(l.id)}>{l.name}{l.tag && <span className="ml-1.5 rounded-full bg-[var(--bot-red)] px-1.5 py-0.5 align-middle text-[11px] font-semibold leading-none text-white">{l.tag}</span>}</button>)}
+    </div>
+  );
 }
 
 function readLook(): Look {
@@ -71,11 +93,14 @@ function readLook(): Look {
  * สไตล์รูป. หน้าตาเดิม: the two groups as they were (owner, 2026-11-14, spec 2026-11-14-ai-picture-styles-design), the
  * looks the system draws, then สไตล์ภาพ AI on the plain band. โมชันกราฟิก (spec 2026-11-26): the clip's words and colours
  * are the look's own, so the fourteen are one group headed สไตล์ภาพ AI, deciding only how the pictures are painted.
+ * ละครตัวเส้น paints no pictures, so it draws no style chips at all.
  */
 export function StyleChips({ design, style, onPick }: { design: FormDesign; style: PictureStyle; onPick: (s: PictureStyle) => void }) {
   const button = (s: (typeof PICTURE_STYLES)[number]) => (
     <button key={s.id} type="button" role="radio" aria-checked={style === s.id} className={chip(style === s.id)} onClick={() => onPick(s.id)}>{s.name}</button>
   );
+  // ละครตัวเส้น is drawn by the system: no picture is painted, so there is no style to choose
+  if (design === "stage") return null;
   if (design === "motion") {
     return (
       <>
@@ -126,6 +151,8 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
   /** the style a library link named (?ref=), chosen when the form opens */
   startRef?: string;
 }) {
+  // a library link naming a picture style or reference paints pictures, which ละครตัวเส้น does not: it opens in โมชันกราฟิก and keeps what the link chose
+  const linkedPictures = Boolean(start?.style) || Boolean(startRef && styles.some((s) => s.id === startRef));
   const [brief, setBrief] = useState("");
   const [scenes, setScenes] = useState<SceneCount>(5);
   const [style, setStyle] = useState<PictureStyle>(start?.style ?? "paper");
@@ -137,7 +164,9 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
   const [premium, setPremium] = useState<{ annual: number; monthly: number } | null>(null);
   const [format, setFormat] = useState<PromptFormat>(start?.format ?? "free");
   const [look, setLook] = useState<Look>(DEFAULT_LOOK);
-  const [design, setDesign] = useState<FormDesign>("motion");
+  const [design, setDesign] = useState<FormDesign>(() => (linkedPictures ? "motion" : readDesign(undefined)));
+  // the look of ละครตัวเส้น: white until a kept one is read; drawing only, so changing it never makes the script stale
+  const [stageLook, setStageLook] = useState<StageLook>("white");
   const [customer, setCustomer] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [notes, setNotes] = useState<number[]>([]);
@@ -156,19 +185,23 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
     // a voice no longer listed (the cloned ones, gone 2026-10-17) falls back to Gemini's
     const kept = readLook();
     setLook(eleven.some((v) => v.id === kept.voice) ? kept : { ...kept, voice: "" });
-    setDesign(readDesignKept());
+    if (!linkedPictures) { setDesign(readDesignKept()); setStageLook(readStageLookKept()); }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- read once, as the page opens
   }, []);
   function pickLook(next: Partial<Look>) {
     setLook((was) => {
       const l = { ...was, ...next };
-      try { localStorage.setItem(LOOK_KEY, JSON.stringify({ ...l, design })); } catch { /* not remembered, still used */ }
+      try { localStorage.setItem(LOOK_KEY, JSON.stringify({ ...l, design, stageLook })); } catch { /* not remembered, still used */ }
       return l;
     });
   }
+  function pickStageLook(next: StageLook) {
+    setStageLook(next);
+    try { localStorage.setItem(LOOK_KEY, JSON.stringify({ ...look, design, stageLook: next })); } catch { /* not remembered, still used */ }
+  }
   function pickDesign(next: FormDesign) {
     setDesign(next);
-    try { localStorage.setItem(LOOK_KEY, JSON.stringify({ ...look, design: next })); } catch { /* not remembered, still used */ }
+    try { localStorage.setItem(LOOK_KEY, JSON.stringify({ ...look, design: next, stageLook })); } catch { /* not remembered, still used */ }
   }
 
   // Gemini's voice used up for the day: the warning goes by itself when the day turns over
@@ -188,7 +221,7 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
 
   const figureAsked = withFigure ? figure : null;
   const briefOk = brief.trim().length > 0 && brief.length <= BRIEF_MAX;
-  const stale = Boolean(written) && (written!.brief !== brief || written!.scenes !== scenes || written!.format !== format || written!.design !== design || JSON.stringify(written!.figure) !== JSON.stringify(figureAsked));
+  const stale = Boolean(written) && isStale(written!, { brief, scenes, format, design, figure: figureAsked });
   // the figures a device may show, from what the script was written from: the server's very test (checkedPromptStory)
   const forDevice = useMemo(() => (written ? deviceAllowed(written.brief, written.nums ?? undefined) : new Set<number>()), [written]);
   // a taxback's bracket and premium: the brief's own, never the plan's (briefTax)
@@ -196,21 +229,22 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
   // a device that fails is a picture scene to the server, and is charged as one
   // the draft keeps the design it was written with, as the clip is made from it
   const draftDesign = designArg(written?.design ?? design);
-  const pictures = draft ? pictureCount(draft.scenes, forDevice, tax, draftDesign) : undefined;
+  // ละครตัวเส้น paints nothing: no picture is charged, with or without a draft
+  const pictures = draft ? pictureCount(draft.scenes, forDevice, tax, draftDesign) : design === "stage" ? 0 : undefined;
   const missing = draft ? missingPicture(draft.scenes, forDevice, tax, draftDesign) : null;
   // a layout with an empty box: the server would refuse it (checkMotion), so สร้างคลิป waits, as for picture words
-  const gap = draft ? motionGapAt(draft.scenes, draftDesign) : null;
+  const gap = draft ? layoutGapAt(draft.scenes, draftDesign) : null;
   const elevenIsOff = useElevenOff(eleven.length > 0);
   const notice = look.voice && elevenIsOff ? ELEVEN_TO_GOOGLE : quota && !look.voice ? voiceNotice(quota, true) : null;
   const voiceBlocked = Boolean(notice?.blocked);
-  const total = totalLine({ scenes: draft?.scenes.length ?? scenes, pictures, painter, voice: look.voice || undefined, prices, kind: cost?.kind ?? "wallet", walletOff: cost?.kind === "free" && cost.walletOff, demo: cost?.kind === "staff" && cost.demo === true });
+  const total = totalLine({ scenes: draft?.scenes.length ?? scenes, pictures, painter, voice: look.voice || undefined, prices, kind: cost?.kind ?? "wallet", walletOff: cost?.kind === "free" && cost.walletOff, demo: cost?.kind === "staff" && cost.demo === true, design });
   const closed = cost?.kind === "closed";
 
   async function write() {
     setWriting(true);
     setError(null);
     try {
-      const r = await writePromptStory(writeArgs({ brief, scenes, format, figure: figureAsked, design }));
+      const r = await writePromptStory(writeArgs({ brief, scenes, format, figure: figureAsked, design, stageLook }));
       if (!r.ok) { setError({ text: r.error }); return; }
       setDraft({ id: r.id, title: r.title, caption: r.caption, scenes: r.scenes, left: REWRITES_PER_DRAFT });
       setNotes(r.notes);
@@ -230,8 +264,8 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
     try {
       const r = await pressing.run(() => makePromptStory({
         draftId: draft.id, brief: written.brief, title: draft.title, caption: draft.caption, scenes: draft.scenes, format: written.format,
-        style, ...(styleRef ? { styleRef } : {}), painter, size: look.size, narrator: look.narrator, ...(look.voice ? { voice: look.voice } : {}), ...(look.gemini ? { gemini: look.gemini } : {}),
-        ...makeArgs(written.design), faces: { narrator: narratorFaceFor(look.narrator) }, ...(written.figure ? { figure: written.figure } : {}),
+        style, ...(styleRef && design !== "stage" ? { styleRef } : {}), painter, size: look.size, narrator: look.narrator, ...(look.voice ? { voice: look.voice } : {}), ...(look.gemini ? { gemini: look.gemini } : {}),
+        ...makeArgs(written.design, stageLook), faces: { narrator: narratorFaceFor(look.narrator) }, ...(written.figure ? { figure: written.figure } : {}),
       }, customer));
       if (!r) return;
       if (!r.ok) {
@@ -273,15 +307,16 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
           </div>
           {format === "claimreview" && <p className="text-xs text-[var(--ct-warn-ink)]">ไม่ใส่ชื่อลูกค้า ตัวเลขตามที่คุณพิมพ์</p>}
         </Step>
-        <Step n={2} title="หน้าตาคลิป และสไตล์รูป" summary={`${scenes} ฉาก`}>
+        <Step n={2} title={design === "stage" ? "หน้าตาคลิป" : "หน้าตาคลิป และสไตล์รูป"} summary={`${scenes} ฉาก`}>
           <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="หน้าตาคลิป">
-            {DESIGNS.map((d) => <button key={d.id} type="button" role="radio" aria-checked={design === d.id} className={chip(design === d.id)} onClick={() => pickDesign(d.id)}>{d.name}</button>)}
+            {DESIGNS.map((d) => <button key={d.id} type="button" role="radio" aria-checked={design === d.id} className={chip(design === d.id)} onClick={() => pickDesign(d.id)}>{d.name}{d.tag && <span className="ml-1.5 rounded-full bg-[var(--bot-red)] px-1.5 py-0.5 align-middle text-[11px] font-semibold leading-none text-white">{d.tag}</span>}</button>)}
           </div>
+          <StageLookChips design={design} look={stageLook} onPick={pickStageLook} />
           <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="จำนวนฉาก">
             {SCENES.map((n) => <button key={n} type="button" role="radio" aria-checked={scenes === n} className={chip(scenes === n)} onClick={() => setScenes(n)}>{n} ฉาก</button>)}
           </div>
           <StyleChips design={design} style={style} onPick={setStyle} />
-          {styles.length > 0 && (
+          {design !== "stage" && styles.length > 0 && (
             <div className="space-y-1.5">
               <p className="text-xs font-medium">ภาพอ้างอิงสไตล์จากคลัง (ไม่บังคับ)</p>
               <div role="radiogroup" aria-label="ภาพอ้างอิงสไตล์จากคลัง (ไม่บังคับ)" className="flex gap-2 overflow-x-auto pb-1">
@@ -303,9 +338,11 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
               <p className="text-xs text-[var(--ct-mute)]">AI เลียนโทนสีและลายเส้นได้คร่าวๆ ไม่ตรงทุกเส้น</p>
             </div>
           )}
-          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="คุณภาพรูป">
-            {PAINTERS.map((p) => <button key={p.id} type="button" role="radio" aria-checked={painter === p.id} className={chip(painter === p.id)} onClick={() => setPainter(p.id)}>{p.name} {painterWord(p.id)}</button>)}
-          </div>
+          {design !== "stage" && (
+            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="คุณภาพรูป">
+              {PAINTERS.map((p) => <button key={p.id} type="button" role="radio" aria-checked={painter === p.id} className={chip(painter === p.id)} onClick={() => setPainter(p.id)}>{p.name} {painterWord(p.id)}</button>)}
+            </div>
+          )}
         </Step>
         <Step n={3} title="ใส่เบี้ยจริงจากตาราง (ไม่ใส่ก็ได้)" summary={withFigure ? "ใส่เบี้ยจริง" : "ไม่ใส่"}>
           <div className="flex flex-wrap gap-2">
@@ -314,7 +351,7 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
           </div>
           {withFigure && <FigurePicker value={figure} onChange={setFigure} onPremium={setPremium} />}
         </Step>
-        <Step n={4} title="หน้าตาคลิป" summary="">
+        <Step n={4} title={design === "stage" ? "เสียงและขนาด" : "หน้าตาคลิป"} summary="">
           <LookStep look={look} pick={pickLook} customer={customer} setCustomer={setCustomer} eleven={eleven} prices={prices} />
         </Step>
 
@@ -359,7 +396,7 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
       </aside>
 
       <section aria-label="บทและวิดีโอ" className="studio-desk min-w-0 space-y-4 rounded-xl border border-[var(--ct-hair)] p-3 lg:min-h-[70dvh] lg:self-stretch">
-        {draft && <ScriptEditor draft={draft} design={designArg(written?.design ?? design)} size={look.size} notes={notes} onChange={setDraft} forDevice={forDevice} tax={tax} assets={assets} startAsset={startAsset} />}
+        {draft && <ScriptEditor draft={draft} design={designArg(written?.design ?? design)} stageLook={stageLook} size={look.size} notes={notes} onChange={setDraft} forDevice={forDevice} tax={tax} assets={assets} startAsset={startAsset} />}
         <ClipList board="prompt" items={items} setItems={setItems} pages={pages} />
       </section>
     </div>

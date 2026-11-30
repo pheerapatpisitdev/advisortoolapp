@@ -46,14 +46,14 @@ export type DeviceScene = Extract<KnowShow, { layout: DeviceLayout }>;
  * (`asset`, an approved upload's id, คลังแอนิเมชัน phase 3: laid on the look's ground, never painted, never
  * charged); then they may be empty. Never both: the device wins.
  */
-export type PromptScene = { voice: string; screen: string; picture: string; showFigure?: boolean; device?: DeviceScene; asset?: string; motion?: MotionLayout };
+export type PromptScene = { voice: string; screen: string; picture: string; showFigure?: boolean; device?: DeviceScene; asset?: string; motion?: MotionLayout; stage?: StageLayout; shots?: ActShot[] };
 
 /**
  * หน้าตาคลิป (owner, 2026-11-26): none on a row is หน้าตาเดิม, exactly as every clip was made before; "motion" is
  * โมชันกราฟิก (ใหม่), drawn from a layout per scene. Named `design`, never a `style` value: `style` already says
  * what the painter draws and `input.style === "motion"` is a วิดีโอนำเสนอ clip.
  */
-export type PromptDesign = "motion";
+export type PromptDesign = "motion" | "stage";
 
 /** the six icons a hook scene may carry: ปรอท โรงพยาบาล เงิน หัวใจ โล่ บ้าน */
 export const MOTION_ICONS = ["fever", "hospital", "money", "heart", "shield", "home"] as const;
@@ -85,11 +85,112 @@ export const MOTION_KINDS: { id: MotionKind; name: string }[] = [
 export const MOTION_LIMITS = { line: 22, tag: 24, chip: 16, unit: 10, bill: 22, title: 24, head: 16, side: 22, tick: 28 };
 
 /**
+ * ละครตัวเส้น (ใหม่): a stick-figure drama the system draws itself, so a stage scene never paints a picture and
+ * is never charged for one. Troubles and helps are the props a layout names; every number is a figure from the
+ * brief or the plan, checked by check.ts.
+ */
+export const STAGE_TROUBLES = ["storm", "hospital", "fire", "bills", "closed", "cane"] as const;
+export type StageTrouble = (typeof STAGE_TROUBLES)[number];
+export const STAGE_HELPS = ["umbrella", "shield", "ring", "net", "pillar", "shop"] as const;
+export type StageHelp = (typeof STAGE_HELPS)[number];
+export const TROUBLE_NAMES: Record<StageTrouble, string> = {
+  storm: "เมฆฝน", hospital: "เตียงโรงพยาบาล", fire: "ไฟไหม้", bills: "บิลค่ารักษาปลิว", closed: "ร้านปิด", cane: "ไม้เท้า",
+};
+export const HELP_NAMES: Record<StageHelp, string> = {
+  umbrella: "ร่ม", shield: "โล่", ring: "ห่วงชูชีพ", net: "ตาข่ายนิรภัย", pillar: "เสาค้ำบ้าน", shop: "ร้านเปิดไฟ",
+};
+
+/** a scene's layout in ละครตัวเส้น. Named `stage`, beside `motion` and `device` */
+export type StageLayout =
+  | { kind: "hook"; lines: [string, string] }
+  | { kind: "split"; bad: string; good: string; trouble: StageTrouble; troubleWord: string; help: StageHelp; helpWord: string }
+  | { kind: "number"; value: number; unit: string; tag: string; who: string; trouble: StageTrouble }
+  | { kind: "rescue"; who: string; help: StageHelp; helpWord: string; ticks: [string, string] }
+  | { kind: "alone"; who: string; trouble: StageTrouble; troubleWord: string }
+  | { kind: "end"; lines: [string, string, string] };
+
+export type StageKind = StageLayout["kind"];
+/** the layouts the writer and the editor offer, in the owner's order */
+export const STAGE_KINDS: { id: StageKind; name: string }[] = [
+  { id: "hook", name: "เปิดคำถาม" }, { id: "split", name: "เทียบสองคน" }, { id: "number", name: "ตัวเลขใหญ่" },
+  { id: "rescue", name: "ของมาช่วย" }, { id: "alone", name: "คนเดียวเจอเรื่อง" }, { id: "end", name: "คำปิดท้าย" },
+];
+
+/** the longest text, in characters, each slot of a stage layout holds */
+export const STAGE_LIMITS = { small: 22, big: 22, pill: 16, word: 12, tag: 22, unit: 10, tick: 24, endSmall: 10, endBig: 8, endBottom: 26 };
+
+/**
+ * a stage scene's layout when the writer's failed twice: its screen words as the hook's big line. A screen longer than
+ * the big line is split at the last space that leaves both lines within STAGE_LIMITS (small = the first part, big = the
+ * rest); with no such space the screen stays whole in the big line, fails checkStage, and the writer takes its fixed outline.
+ */
+export function plainStage(screen: string): StageLayout {
+  const len = (t: string) => [...t].length;
+  if (len(screen) <= STAGE_LIMITS.big) return { kind: "hook", lines: ["", screen] };
+  for (let at = screen.lastIndexOf(" "); at > 0; at = screen.lastIndexOf(" ", at - 1)) {
+    const small = screen.slice(0, at).trim();
+    const big = screen.slice(at + 1).trim();
+    if (small && big && len(small) <= STAGE_LIMITS.small && len(big) <= STAGE_LIMITS.big) return { kind: "hook", lines: [small, big] };
+  }
+  return { kind: "hook", lines: ["", screen] };
+}
+
+/** ละครตัวเส้น round 2: story shots composed from a library (spec 2026-11-30-stage-storyboard-design.md). A stage scene has `stage` xor `shots` (1–3) */
+export type StageLook = "white" | "dark";
+/** anything but "dark" reads as white: a round-1 draft with no look opens in white */
+export const readStageLook = (v: unknown): StageLook => (v === "dark" ? "dark" : "white");
+
+export const STAGE_ACTIONS = ["stand", "walk", "run", "sit", "clutch", "kneel", "lie", "cry", "sad", "cheer", "phone", "think", "point", "carry"] as const;
+export type StageAction = (typeof STAGE_ACTIONS)[number];
+export const STAGE_PLACES = ["shop", "hospital", "home", "office", "street", "empty"] as const;
+export type StagePlace = (typeof STAGE_PLACES)[number];
+export const STAGE_PROPS = ["box", "bill", "number", "phone", "umbrella", "shield", "money", "closed", "cloud", "heart"] as const;
+export type StagePropKind = (typeof STAGE_PROPS)[number];
+export const STAGE_CAMERAS = ["wide", "zoomIn", "zoomOut", "follow", "split"] as const;
+export type StageCamera = (typeof STAGE_CAMERAS)[number];
+
+export const ACTION_NAMES: Record<StageAction, string> = {
+  stand: "ยืน", walk: "เดิน", run: "วิ่ง", sit: "นั่ง", clutch: "เจ็บหน้าอก", kneel: "คุกเข่า", lie: "นอน", cry: "ร้องไห้",
+  sad: "เศร้า", cheer: "ดีใจ", phone: "โทรศัพท์", think: "คิด", point: "ชี้", carry: "ยกกล่อง",
+};
+export const PLACE_NAMES: Record<StagePlace, string> = { shop: "ร้านค้า", hospital: "โรงพยาบาล", home: "บ้าน", office: "ออฟฟิศ", street: "ถนน", empty: "เวทีว่าง" };
+export const PROP_NAMES: Record<StagePropKind, string> = {
+  box: "กล่องพัสดุ", bill: "บิลค่ารักษา", number: "ตัวเลขใหญ่", phone: "โทรศัพท์", umbrella: "ร่ม", shield: "โล่", money: "กองเงิน",
+  closed: "ป้ายปิดร้าน", cloud: "เมฆฝน", heart: "หัวใจ",
+};
+export const CAMERA_NAMES: Record<StageCamera, string> = { wide: "ภาพกว้าง", zoomIn: "ซูมเข้า", zoomOut: "ซูมออก", follow: "เลื่อนตามตัวละคร", split: "แบ่งจอเทียบ" };
+
+/** `then` is a second action the actor moves into at 40% of the shot; `label` a pill */
+export type StageActor = { action: StageAction; then?: StageAction; label?: string };
+/** `word` on umbrella, shield, closed, cloud; `value` + `unit` only on `number`, the value a figure in the brief or plan */
+export type StageProp = { kind: StagePropKind; word?: string; value?: number; unit?: string };
+/** the props that carry a word of their own (checkShot requires it; the editor asks for it) */
+export const WORD_PROPS: readonly StagePropKind[] = ["umbrella", "shield", "closed", "cloud"];
+/** one story shot; `words` = the heading [small, big], small may be "" */
+export type ActShot = { place: StagePlace; cast: StageActor[]; props: StageProp[]; camera: StageCamera; words?: [string, string] };
+
+export const SHOT_LIMITS = { small: 22, big: 22, label: 16, word: 12, unit: 10, cast: 2, props: 2, shots: 3 };
+
+/** a scene's length divided equally among its shots */
+export function shotTimes(n: number, dur: number): { at: number; dur: number }[] {
+  const each = dur / n;
+  return Array.from({ length: n }, (_, i) => ({ at: i * each, dur: each }));
+}
+
+/** a shot's fallback: an empty stage, one actor standing, the screen words (split as plainStage splits them) as the heading */
+export function plainShot(screen: string): ActShot {
+  const plain = plainStage(screen);
+  const words = plain.kind === "hook" ? plain.lines : (["", screen] as [string, string]);
+  return { place: "empty", cast: [{ action: "stand" }], props: [], camera: "wide", words };
+}
+
+/**
  * does this scene carry an AI picture, and so is it charged? A device or a library part never; with no design
  * (หน้าตาเดิม) every other scene, a figure scene too; in motion only the layouts that show a picture: a card, a
  * full screen, a check with its photo, or a scene the writer gave no layout. A figure scene paints nothing there.
  */
 export function paints(scene: PromptScene, design?: PromptDesign): boolean {
+  if (design === "stage") return false;
   if (scene.device || scene.asset) return false;
   if (!design) return true;
   if (scene.showFigure) return false;
@@ -125,6 +226,8 @@ export interface PromptStoryInput {
   style: PictureStyle;
   /** หน้าตาคลิป: none = หน้าตาเดิม (every clip before 2026-11-26) */
   design?: PromptDesign;
+  /** ละครตัวเส้น's look; none reads as white (readStageLook) */
+  stageLook?: StageLook;
   /**
    * ภาพสไตล์ (คลังแอนิเมชัน phase 3): an approved style picture's upload id, sent to the painter as the
    * reference whose palette and line it follows; the words, subtitles and cards still follow `style`

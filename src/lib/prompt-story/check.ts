@@ -4,7 +4,7 @@ import { HEALTH2_LAYOUTS, HEALTH2_LIMITS, META_LAYOUTS, META_LIMITS, SAVE_LAYOUT
 import { deviceInfo } from "@/lib/scene-library/devices";
 import { HEALTH2_FIXED as FIXED } from "@/lib/scene-library/health2-fixed";
 import { isTaxRate, TAX_WORD_FIGURES } from "@/lib/scene-library/tax-th";
-import { MOTION_ICONS, MOTION_LIMITS, SCREEN_MAX, type DeviceScene, type MotionLayout, type MotionSide, type PromptScene } from "./types";
+import { MOTION_ICONS, MOTION_LIMITS, SCREEN_MAX, SHOT_LIMITS, STAGE_ACTIONS, STAGE_CAMERAS, STAGE_HELPS, STAGE_LIMITS, STAGE_PLACES, STAGE_PROPS, STAGE_TROUBLES, WORD_PROPS, type ActShot, type DeviceScene, type StageAction, type StageActor, type StageCamera, type StagePlace, type StageProp, type StagePropKind, type MotionLayout, type MotionSide, type PromptScene, type StageHelp, type StageLayout, type StageTrouble } from "./types";
 
 /**
  * Other insurers and brands a คลิปตามโจทย์ may not name (spec: no named company comparisons). The
@@ -118,6 +118,14 @@ export function checkScene(scene: PromptScene, allowed: Set<number>, forDevice: 
     const m = checkMotion(scene.motion, allowed, forDevice);
     if (Array.isArray(m)) reasons.push(...m);
   }
+  if (scene.stage !== undefined && scene.stage !== null) {
+    const m = checkStage(scene.stage, allowed, forDevice);
+    if (Array.isArray(m)) reasons.push(...m);
+  }
+  if (scene.shots !== undefined && scene.shots !== null) {
+    const m = checkShots(scene.shots, allowed, forDevice);
+    if (m.length && typeof m[0] === "string") reasons.push(...(m as string[]));
+  }
   return reasons;
 }
 
@@ -221,6 +229,93 @@ export function checkMotion(m: unknown, allowed: Set<number>, forNumber: Set<num
     }
     default:
       return ["motion.kind: ไม่รู้จักรูปแบบภาพนี้"];
+  }
+  return fail.length || !out ? fail : out;
+}
+
+/**
+ * A scene's ละครตัวเส้น layout, as the writer or the agent left it, made fit to draw: only the kind's own fields
+ * are kept, every string trimmed and single-spaced, non-empty (a hook's small line may be ""), within
+ * STAGE_LIMITS, and held to the screen words' rules like checkMotion's. A number's value is a whole number above
+ * nought in `forNumber`. Anything else is a list of reasons, each "stage.<field>: why".
+ */
+export function checkStage(m: unknown, allowed: Set<number>, forNumber: Set<number>): StageLayout | string[] {
+  if (!m || typeof m !== "object" || Array.isArray(m)) return ["stage: ไม่มีแบบฉาก"];
+  const o = m as Record<string, unknown>;
+  const fail: string[] = [];
+  const word = (field: string, x: unknown, max: number, mayBeEmpty = false): string => {
+    if (typeof x !== "string") {
+      fail.push(`stage.${field}: ต้องเป็นข้อความ`);
+      return "";
+    }
+    const t = x.replace(/\s+/g, " ").trim();
+    if (!t && !mayBeEmpty) fail.push(`stage.${field}: ว่างอยู่`);
+    if ([...t].length > max) fail.push(`stage.${field}: ยาวเกิน ${max} ตัวอักษร`);
+    fail.push(...wordReasons(`stage.${field}`, t, allowed));
+    return t;
+  };
+  const list = (field: string, x: unknown, caps: number[], emptyFirst = false): string[] => {
+    if (!Array.isArray(x) || x.length !== caps.length) {
+      fail.push(`stage.${field}: ใส่ได้ ${caps.length} บรรทัด`);
+      return caps.map(() => "");
+    }
+    return caps.map((cap, i) => word(`${field}[${i}]`, x[i], cap, emptyFirst && i === 0));
+  };
+  const pick = <T extends string>(field: string, x: unknown, all: readonly T[]): T => {
+    if (typeof x !== "string" || !(all as readonly string[]).includes(x)) {
+      fail.push(`stage.${field}: ไม่รู้จักตัวนี้`);
+      return all[0];
+    }
+    return x as T;
+  };
+  const L = STAGE_LIMITS;
+  let out: StageLayout | undefined;
+  switch (o.kind) {
+    case "hook": {
+      const [a, b] = list("lines", o.lines, [L.small, L.big], true);
+      out = { kind: "hook", lines: [a, b] };
+      break;
+    }
+    case "split": {
+      out = {
+        kind: "split", bad: word("bad", o.bad, L.pill), good: word("good", o.good, L.pill),
+        trouble: pick<StageTrouble>("trouble", o.trouble, STAGE_TROUBLES), troubleWord: word("troubleWord", o.troubleWord, L.word),
+        help: pick<StageHelp>("help", o.help, STAGE_HELPS), helpWord: word("helpWord", o.helpWord, L.word),
+      };
+      break;
+    }
+    case "number": {
+      const v = o.value;
+      if (typeof v !== "number" || !Number.isInteger(v) || v <= 0) fail.push("stage.value: ต้องเป็นจำนวนเต็มมากกว่าศูนย์");
+      else if (!forNumber.has(v)) fail.push(`stage.value: ตัวเลข ${v} ไม่อยู่ในโจทย์หรือแผน`);
+      out = {
+        kind: "number", value: v as number, unit: word("unit", o.unit, L.unit), tag: word("tag", o.tag, L.tag),
+        who: word("who", o.who, L.pill), trouble: pick<StageTrouble>("trouble", o.trouble, STAGE_TROUBLES),
+      };
+      break;
+    }
+    case "rescue": {
+      const [a, b] = list("ticks", o.ticks, [L.tick, L.tick]);
+      out = {
+        kind: "rescue", who: word("who", o.who, L.pill), help: pick<StageHelp>("help", o.help, STAGE_HELPS),
+        helpWord: word("helpWord", o.helpWord, L.word), ticks: [a, b],
+      };
+      break;
+    }
+    case "alone": {
+      out = {
+        kind: "alone", who: word("who", o.who, L.pill), trouble: pick<StageTrouble>("trouble", o.trouble, STAGE_TROUBLES),
+        troubleWord: word("troubleWord", o.troubleWord, L.word),
+      };
+      break;
+    }
+    case "end": {
+      const [a, b, c] = list("lines", o.lines, [L.endSmall, L.endBig, L.endBottom]);
+      out = { kind: "end", lines: [a, b, c] };
+      break;
+    }
+    default:
+      return ["stage.kind: ไม่รู้จักแบบฉากนี้"];
   }
   return fail.length || !out ? fail : out;
 }
@@ -565,4 +660,110 @@ export function checkScript(scenes: PromptScene[], brief: string, figure?: Story
     const reasons = checkScene(s, allowed, forDevice, tax);
     return reasons.length ? [{ scene, reasons }] : [];
   });
+}
+
+/**
+ * One ละครตัวเส้น story shot, as the writer or the agent left it, made fit to draw: only its own fields are kept,
+ * every string trimmed and single-spaced, within SHOT_LIMITS, and held to the screen words' rules like checkStage's.
+ * Every action, place, prop and camera is from the library's lists; 1–2 actors, 0–2 props; a `number` prop's value is
+ * a whole number above nought in `forNumber` with a unit, and no other prop carries a value or unit; a word is
+ * required on umbrella, shield, closed and cloud and ignored elsewhere. `words` is optional, but when given its big
+ * line is not empty (the small may be). Anything else is a list of reasons, each "shot.<field>: why".
+ */
+export function checkShot(m: unknown, allowed: Set<number>, forNumber: Set<number>): ActShot | string[] {
+  if (!m || typeof m !== "object" || Array.isArray(m)) return ["shot: ไม่มีช็อต"];
+  const o = m as Record<string, unknown>;
+  const fail: string[] = [];
+  const word = (field: string, x: unknown, max: number, mayBeEmpty = false): string => {
+    if (typeof x !== "string") {
+      fail.push(`shot.${field}: ต้องเป็นข้อความ`);
+      return "";
+    }
+    const t = x.replace(/\s+/g, " ").trim();
+    if (!t && !mayBeEmpty) fail.push(`shot.${field}: ว่างอยู่`);
+    if ([...t].length > max) fail.push(`shot.${field}: ยาวเกิน ${max} ตัวอักษร`);
+    fail.push(...wordReasons(`shot.${field}`, t, allowed));
+    return t;
+  };
+  const pick = <T extends string>(field: string, x: unknown, all: readonly T[]): T => {
+    if (typeof x !== "string" || !(all as readonly string[]).includes(x)) {
+      fail.push(`shot.${field}: ไม่รู้จักตัวนี้`);
+      return all[0];
+    }
+    return x as T;
+  };
+  const L = SHOT_LIMITS;
+  const place: StagePlace = pick("place", o.place, STAGE_PLACES);
+  const camera: StageCamera = pick("camera", o.camera, STAGE_CAMERAS);
+
+  const cast: StageActor[] = [];
+  if (!Array.isArray(o.cast) || o.cast.length < 1 || o.cast.length > L.cast) fail.push(`shot.cast: ใส่ได้ 1–${L.cast} คน`);
+  else {
+    o.cast.forEach((a, i) => {
+      if (!a || typeof a !== "object" || Array.isArray(a)) {
+        fail.push(`shot.cast[${i}]: ไม่มีตัวละคร`);
+        return;
+      }
+      const r = a as Record<string, unknown>;
+      const actor: StageActor = { action: pick<StageAction>(`cast[${i}].action`, r.action, STAGE_ACTIONS) };
+      if (r.then !== undefined && r.then !== null) actor.then = pick<StageAction>(`cast[${i}].then`, r.then, STAGE_ACTIONS);
+      if (r.label !== undefined && r.label !== null) {
+        const t = word(`cast[${i}].label`, r.label, L.label, true);
+        if (t) actor.label = t;
+      }
+      cast.push(actor);
+    });
+  }
+
+  const props: StageProp[] = [];
+  if (o.props !== undefined && o.props !== null) {
+    if (!Array.isArray(o.props) || o.props.length > L.props) fail.push(`shot.props: ใส่ได้ไม่เกิน ${L.props} ชิ้น`);
+    else {
+      o.props.forEach((p, i) => {
+        if (!p || typeof p !== "object" || Array.isArray(p)) {
+          fail.push(`shot.props[${i}]: ไม่มีของประกอบฉาก`);
+          return;
+        }
+        const r = p as Record<string, unknown>;
+        const kind = pick<StagePropKind>(`props[${i}].kind`, r.kind, STAGE_PROPS);
+        const prop: StageProp = { kind };
+        if (WORD_PROPS.includes(kind)) prop.word = word(`props[${i}].word`, r.word, L.word);
+        if (kind === "number") {
+          const v = r.value;
+          if (typeof v !== "number" || !Number.isInteger(v) || v <= 0) fail.push(`shot.props[${i}].value: ต้องเป็นจำนวนเต็มมากกว่าศูนย์`);
+          else if (!forNumber.has(v)) fail.push(`shot.props[${i}].value: ตัวเลข ${v} ไม่อยู่ในโจทย์หรือแผน`);
+          else prop.value = v;
+          prop.unit = word(`props[${i}].unit`, r.unit, L.unit);
+        }
+        props.push(prop);
+      });
+    }
+  }
+
+  // a split screen compares two people, one in each band
+  if (camera === "split" && Array.isArray(o.cast) && o.cast.length === 1) fail.push("shot.cast: กล้อง split ต้องมี 2 คน");
+
+  let words: [string, string] | undefined;
+  if (o.words !== undefined && o.words !== null) {
+    if (!Array.isArray(o.words) || o.words.length !== 2) fail.push("shot.words: ใส่ได้ 2 บรรทัด");
+    else words = [word("words[0]", o.words[0], L.small, true), word("words[1]", o.words[1], L.big)];
+  }
+  if (fail.length) return fail;
+  return { place, cast, props, camera, ...(words ? { words } : {}) };
+}
+
+/**
+ * A scene's shots (1–3), each held to checkShot; a failing shot's reasons are each "shots[i].<field>: why", the
+ * count's "shots: …". All shots fit gives the shots as made fit to draw.
+ */
+export function checkShots(list: unknown, allowed: Set<number>, forNumber: Set<number>): ActShot[] | string[] {
+  if (!Array.isArray(list) || list.length < 1 || list.length > SHOT_LIMITS.shots) return [`shots: ใส่ได้ 1–${SHOT_LIMITS.shots} ช็อต`];
+  const out: ActShot[] = [];
+  const fail: string[] = [];
+  list.forEach((m, i) => {
+    const r = checkShot(m, allowed, forNumber);
+    if (Array.isArray(r)) fail.push(...r.map((x) => x.replace(/^shot/, `shots[${i}]`)));
+    else out.push(r);
+  });
+  return fail.length ? fail : out;
 }

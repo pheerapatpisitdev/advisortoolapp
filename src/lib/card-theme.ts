@@ -427,6 +427,75 @@ export const STORY_CLIP_COLORS = {
   dollShoe: "#3a3531",
   dollCoin: "#e2b24a",
   dollGone: "#8b8c90",
+  /* ละครตัวเส้น (owner, 2026-11-29, prompt-story design "stage", mockup v2): the near-black stage; the red, gold and white
+     spotlights as rgb triples (a cone fades them down); the gold words' gradient; the stick figure, dry and soaked;
+     the red pill and its words, the gold pill and its words; the storm cloud and its edge; the rain; the divider
+     between two stages; a tick; the agent's name and LINE */
+  stGround: "#05070b",
+  stRed: "214,54,46",
+  stGold: "240,176,40",
+  stWhite: "235,235,240",
+  stGoldTop: "#ffd36b",
+  stGoldBottom: "#e79b16",
+  stFigure: "#f4efe2",
+  stWet: "#96c4f5",
+  stRedPill: "#e0574c",
+  stRedWords: "#ffb4ab",
+  stGoldPill: "#e5aa2e",
+  stGoldWords: "#ffe2a3",
+  stCloud: "#2b3343",
+  stCloudEdge: "#5a6680",
+  stRain: "rgba(210,220,235,0.5)",
+  stLine: "#7d8696",
+  stTick: "#6fd39d",
+  stContact: "#e8d6a8",
+  /* the mockup's in-between shades the dark look draws with (stage/palette.ts): plain words on the dark, a soaked
+     figure's puddle, the cloud in its own lightning, an umbrella's ribs and a gold edge, words on gold, a bill's paper
+     and its printed lines, a dark window or ribbon */
+  stWords: "#f2f4f8",
+  stPuddle: "#5d7ea8",
+  stFlash: "#55617a",
+  stGoldDeep: "#c98a12",
+  stOnGold: "#3a2600",
+  stPaper: "#e9e4d6",
+  stPaperLine: "#9a927f",
+  stDark: "#0d1118",
+  /* round 1's see-through shades and light triples (were pieces.tsx STAGE_INK; stage/palette.ts dark): the warm, cold
+     and gold glows, under a pill, the sky in lightning, a dust mote's and a shop window's light as rgb triples, the
+     subtitle's faint pill and the name pill's back */
+  stWarmGlow: "rgba(255,240,210,0.7)",
+  stColdGlow: "rgba(140,180,230,0.7)",
+  stGoldGlow: "rgba(242,181,58,0.6)",
+  stPillBack: "rgba(0,0,0,0.35)",
+  stFlashSky: "rgba(200,215,240,0.35)",
+  stDust: "255,238,212",
+  stShopLight: "255,214,120",
+  stSubBack: "rgba(255,255,255,0.08)",
+  stContactBack: "rgba(255,255,255,0.06)",
+  /* ละครตัวเส้น's white look (owner, 2026-11-30, round 2 "Minimalist Stickman", stage/palette.ts): the off-white
+     ground, the black ink, the soft line, the one orange-gold accent and its deep shade for small words on white
+     (and its pale one, a flame's heart); the red that says danger; white paper; a tick; a blanket; the agent's
+     name; the rain's grey lines, the subtitle's dark pill, the name pill's back and a storm's flash on white */
+  stwGround: "#f7f6f2",
+  stwInk: "#1c1c1c",
+  stwSoft: "#d8d4ca",
+  stwAccent: "#e8892b",
+  stwAccentDeep: "#a95a16",
+  stwAccentPale: "#f6c890",
+  stwRed: "#c8463c",
+  stwPaper: "#ffffff",
+  stwTick: "#2f8f5b",
+  stwBlanket: "#cfe0ef",
+  stwContact: "#6b5a3a",
+  stwRain: "rgba(28,28,28,0.3)",
+  stwSub: "rgba(28,28,28,0.82)",
+  stwPillBack: "rgba(255,255,255,0.85)",
+  stwFlashSky: "rgba(232,137,43,0.12)",
+  /* the accent as an rgb triple (a lit shop window), and an umbrella's soft ribs */
+  stwAccentRgb: "232,137,43",
+  stwRib: "#f3b06c",
+  /* ละครตัวเส้น round 2's props (stage/sets.tsx): a parcel's cardboard, the same in both looks (the storyboard mockup's) */
+  stBox: "#d8a465",
 } as const;
 
 /**

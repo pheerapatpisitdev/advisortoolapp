@@ -117,8 +117,8 @@ describe("คลิปตามโจทย์ opened from a link", () => {
       expect(html.match(/aria-checked="true"[^>]*>[^<]*</g)?.filter((m) => [...DRAWN, ...AI_STYLES.map(([, n]) => n)].some((n) => m.endsWith(`>${n}<`))), id).toHaveLength(1);
     }
   });
-  it("in โมชันกราฟิก (the form's default) draws the fourteen in one group under สไตล์ภาพ AI, in the form's order, no sub-label nor band line", () => {
-    const html = prompt();
+  it("in โมชันกราฟิก (a linked style opens it) draws the fourteen in one group under สไตล์ภาพ AI, in the form's order, no sub-label nor band line", () => {
+    const html = prompt({ style: "line" });
     const headAt = html.indexOf(">สไตล์ภาพ AI<");
     expect(headAt).toBeGreaterThan(-1);
     expect(html.match(/สไตล์ภาพ AI/g)).toHaveLength(1);
@@ -149,10 +149,14 @@ describe("คลิปตามโจทย์ opened from a link", () => {
       expect(chipAt(name), name).toBeLessThan(lineAt);
     }
   });
-  it("opens as today with no link or an unknown one", () => {
+  it("opens on ละครตัวเส้น, with no picture style, for no link or an unknown one", () => {
     for (const html of [prompt(), prompt({ format: "x", style: "real" })]) {
-      expect(html).toMatch(/aria-checked="true"[^>]*>สต็อปโมชันกระดาษ</);
+      expect(html).not.toContain('aria-label="สไตล์รูป"');
+      expect(html).toMatch(/aria-checked="true"[^>]*>ละครตัวเส้น</);
       expect(html).toMatch(/aria-checked="true"[^>]*>ตามโจทย์</);
     }
+  });
+  it("a link naming only a format keeps ละครตัวเส้น", () => {
+    expect(prompt({ format: "drama3" })).toMatch(/aria-checked="true"[^>]*>ละครตัวเส้น</);
   });
 });
