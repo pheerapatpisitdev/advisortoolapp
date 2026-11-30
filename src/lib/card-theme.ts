@@ -449,7 +449,7 @@ export const STORY_CLIP_COLORS = {
   stLine: "#7d8696",
   stTick: "#6fd39d",
   stContact: "#e8d6a8",
-  /* the mockup's in-between shades the pieces draw with (stage/pieces.tsx STAGE_INK): plain words on the dark, a soaked
+  /* the mockup's in-between shades the dark look draws with (stage/palette.ts): plain words on the dark, a soaked
      figure's puddle, the cloud in its own lightning, an umbrella's ribs and a gold edge, words on gold, a bill's paper
      and its printed lines, a dark window or ribbon */
   stWords: "#f2f4f8",
@@ -460,6 +460,25 @@ export const STORY_CLIP_COLORS = {
   stPaper: "#e9e4d6",
   stPaperLine: "#9a927f",
   stDark: "#0d1118",
+  /* ละครตัวเส้น's white look (owner, 2026-11-30, round 2 "Minimalist Stickman", stage/palette.ts): the off-white
+     ground, the black ink, the soft line, the one orange-gold accent and its deep shade for small words on white
+     (and its pale one, a flame's heart); the red that says danger; white paper; a tick; a blanket; the agent's
+     name; the rain's grey lines, the subtitle's dark pill, the name pill's back and a storm's flash on white */
+  stwGround: "#f7f6f2",
+  stwInk: "#1c1c1c",
+  stwSoft: "#d8d4ca",
+  stwAccent: "#e8892b",
+  stwAccentDeep: "#a95a16",
+  stwAccentPale: "#f6c890",
+  stwRed: "#c8463c",
+  stwPaper: "#ffffff",
+  stwTick: "#2f8f5b",
+  stwBlanket: "#cfe0ef",
+  stwContact: "#6b5a3a",
+  stwRain: "rgba(28,28,28,0.3)",
+  stwSub: "rgba(28,28,28,0.82)",
+  stwPillBack: "rgba(255,255,255,0.85)",
+  stwFlashSky: "rgba(232,137,43,0.12)",
 } as const;
 
 /**

@@ -1,12 +1,17 @@
 import { plainStage, type PromptScene, type StageLayout } from "../types";
+import type { StagePalette } from "./palette";
 
 /**
  * ละครตัวเส้น's air (owner chose ข, 2026-11-30, spec "What changes for the agent"): light rain in a scene about rain — its
  * trouble the storm or its help the umbrella — and in the hook, the end and the agent's card of a clip that has one;
  * slow dust motes in the spotlights everywhere else. The drawing (layouts.tsx, chrome.tsx) and the rain bed
- * (sound.ts) both go by it.
+ * (sound.ts) both go by it. The white look (round 2, palette.ts) has no spotlights and no dust: its rain falls as in
+ * the dark, and its dust air is still air (drawsDust); it sounds the same.
  */
 export type StageAir = "rain" | "dust";
+
+/** does this air draw dust motes in this look: dust air, in a look with dust (the dark; never the white) */
+export const drawsDust = (air: StageAir, pal: StagePalette): boolean => air === "dust" && pal.dust !== null;
 
 /** is this layout about rain: the storm comes, or the umbrella helps */
 export const aboutRain = (m: StageLayout): boolean =>

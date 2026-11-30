@@ -1,13 +1,13 @@
 import type { CSSProperties, JSX } from "react";
-import { STORY_CLIP_COLORS } from "@/lib/card-theme";
 import type { StoryContext } from "@/lib/quote-video/story-motion";
 import { SIZES, XFADE } from "@/lib/quote-video/timeline";
-import type { PromptScene } from "../types";
+import type { PromptScene, StageLook } from "../types";
 import { clamp, r2 } from "../motion/ease";
 import { StageSubtitle, stageContact, stagePill } from "./chrome";
 import { stageBody, type StageCtx } from "./layouts";
 import { KANIT } from "./pieces";
 import { sceneAir } from "./air";
+import { stagePalette } from "./palette";
 
 /**
  * A ละครตัวเส้น clip's scene as Remotion's StoryClip draws it (owner, 2026-11-29): the stage's ground, the scene's
@@ -20,28 +20,28 @@ import { sceneAir } from "./air";
  * subtitle follows; the figure card's lines (frames.tsx figureLines) are handed in, as motionLayer's are, and so are
  * the clip's opening hook lines (the heading of every scene that has none of its own) and the clip's time `clipT`,
  * which the rain falls and the dust drifts by. `rainy` is whether the clip has rain anywhere (air.ts clipRainy): the scene's
- * air is sceneAir's.
+ * air is sceneAir's. `look` is the clip's look (input.stageLook; none = white), the whole layer drawn in it.
  */
 export function stageLayer(p: {
-  scene: PromptScene | null; c: StoryContext; t: number; dur: number; figure: StageCtx["figure"]; heading?: StageCtx["heading"]; rainy: boolean; clipT?: number;
+  scene: PromptScene | null; c: StoryContext; t: number; dur: number; figure: StageCtx["figure"]; heading?: StageCtx["heading"]; rainy: boolean; clipT?: number; look?: StageLook;
 }): JSX.Element {
-  const { scene, c, t, dur, clipT } = p;
+  const { scene, c, t, dur, clipT, look } = p;
   const { w, h } = SIZES[c.size];
   const air = sceneAir(scene, p.rainy, Boolean(p.figure));
   const body = scene
-    ? stageBody(scene, { size: c.size, dur, figure: p.figure, heading: p.heading, clipT, air }, t)
-    : stageContact({ contact: c.contact, customer: c.customer, narrator: c.narrator, size: c.size, t, clipT, air });
+    ? stageBody(scene, { size: c.size, dur, figure: p.figure, heading: p.heading, clipT, air, look }, t)
+    : stageContact({ contact: c.contact, customer: c.customer, narrator: c.narrator, size: c.size, t, clipT, air, look });
   return (
-    <div style={{ display: "flex", position: "relative", width: w, height: h, overflow: "hidden", background: STORY_CLIP_COLORS.stGround, fontFamily: KANIT }}>
+    <div style={{ display: "flex", position: "relative", width: w, height: h, overflow: "hidden", background: stagePalette(look).ground, fontFamily: KANIT }}>
       {body}
-      <StageSubtitle words={c.words} voiceSec={c.voiceSec} size={c.size} t={t} />
-      {scene ? stagePill({ contact: c.contact, size: c.size }) : null}
+      <StageSubtitle words={c.words} voiceSec={c.voiceSec} size={c.size} t={t} look={look} />
+      {scene ? stagePill({ contact: c.contact, size: c.size, look }) : null}
     </div>
   );
 }
 
 /**
- * How scene `s`'s layer stands at a join, a fade through the stage's black (spec "Motion"): the outgoing scene fades
+ * How scene `s`'s layer stands at a join, a fade through the stage's ground (the black, or the white look's off-white) (spec "Motion"): the outgoing scene fades
  * out over the first half of the XFADE after the next one starts at `nextStart`, the incoming one in over the second
  * half (the first scene is there from the start). `t` is the scene's own time, `T` the clip's.
  */

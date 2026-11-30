@@ -6,9 +6,11 @@ import { HELP_NAMES, STAGE_HELPS, STAGE_TROUBLES, TROUBLE_NAMES } from "@/lib/pr
 import { LOWER, pillTop, SHEET, sheetBox, STAGE_BEATS, subBox, UPPER, WHOLE } from "@/lib/prompt-story/stage/sheet";
 import { BEAM, Cone, Figure, GoldWords, Help, Pill, Rain, StageDefs, Tick, Trouble, umbrellaShelter } from "@/lib/prompt-story/stage/pieces";
 import { letters } from "@/lib/prompt-story/motion/fit";
+import { STAGE_PALETTES } from "@/lib/prompt-story/stage/palette";
 import { SIZES, type VideoSize } from "@/lib/quote-video/timeline";
 
-/** ละครตัวเส้น's pieces (owner, 2026-11-29, mockup v2): pure SVG on the 540 × 600 sheet */
+/** ละครตัวเส้น's pieces (owner, 2026-11-29, mockup v2): pure SVG on the 540 × 600 sheet, in round 1's dark look */
+const D = STAGE_PALETTES.dark;
 const svg = (el: ReactElement) => renderToStaticMarkup(<svg>{el}</svg>);
 const SIZE_LIST: VideoSize[] = ["portrait", "square", "landscape"];
 const pure = (html: string) => {
@@ -76,78 +78,78 @@ describe("STAGE_BEATS, the one clock of a stage scene", () => {
 describe("the figure", () => {
   const strokes = (html: string) => [...html.matchAll(/stroke="(#[0-9a-f]{6})"/g)].map((m) => m[1]);
   it("hurt and soaked is drawn in the wet blue", () => {
-    const html = svg(<Figure x={270} ground={328} s={1} pose="hurt" wet={1} glow="cold" opacity={1} />);
+    const html = svg(<Figure pal={D} x={270} ground={328} s={1} pose="hurt" wet={1} glow="cold" opacity={1} />);
     pure(html);
     expect(strokes(html)).toContain(C.stWet);
     expect(strokes(html)).not.toContain(C.stFigure);
   });
   it("dry it is the cream figure", () => {
-    const html = svg(<Figure x={270} ground={328} s={1} pose="stand" wet={0} glow="warm" opacity={1} />);
+    const html = svg(<Figure pal={D} x={270} ground={328} s={1} pose="stand" wet={0} glow="warm" opacity={1} />);
     pure(html);
     expect(strokes(html)).toContain(C.stFigure);
     expect(strokes(html)).not.toContain(C.stWet);
   });
   it("half wet is between the two", () => {
-    const html = svg(<Figure x={270} ground={328} s={1} pose="hurt" wet={0.5} glow="cold" opacity={1} />);
+    const html = svg(<Figure pal={D} x={270} ground={328} s={1} pose="hurt" wet={0.5} glow="cold" opacity={1} />);
     const s = strokes(html).filter((c) => c !== C.stFigure && c !== C.stWet);
     expect(s.length).toBeGreaterThan(0);
   });
   it.each(["stand", "hurt", "hold", "cheer"] as const)("pose %s draws a head, a body and arms", (pose) => {
-    const html = svg(<Figure x={150} ground={550} s={1.25} pose={pose} wet={0} glow="warm" opacity={0.8} />);
+    const html = svg(<Figure pal={D} x={150} ground={550} s={1.25} pose={pose} wet={0} glow="warm" opacity={0.8} />);
     pure(html);
     expect(html).toContain("<circle");
     expect((html.match(/<path/g) ?? []).length).toBeGreaterThanOrEqual(6);
   });
   it("the poses differ", () => {
-    const of = (pose: "stand" | "hurt" | "hold" | "cheer") => svg(<Figure x={270} ground={328} s={1} pose={pose} wet={0} glow="warm" opacity={1} />);
+    const of = (pose: "stand" | "hurt" | "hold" | "cheer") => svg(<Figure pal={D} x={270} ground={328} s={1} pose={pose} wet={0} glow="warm" opacity={1} />);
     expect(new Set([of("stand"), of("hurt"), of("hold"), of("cheer")]).size).toBe(4);
   });
   it("at opacity 0 nothing shows", () => {
-    expect(svg(<Figure x={270} ground={328} s={1} pose="stand" wet={0} glow="warm" opacity={0} />)).toBe("<svg></svg>");
+    expect(svg(<Figure pal={D} x={270} ground={328} s={1} pose="stand" wet={0} glow="warm" opacity={0} />)).toBe("<svg></svg>");
   });
 });
 
 describe("rain", () => {
   const drops = (html: string) => (html.match(/<line/g) ?? []).length;
   it("90 seeded drops at most, the same every render", () => {
-    const a = svg(<Rain stage={WHOLE} t={1.3} amount={1} />);
+    const a = svg(<Rain pal={D} stage={WHOLE} t={1.3} amount={1} />);
     pure(a);
     expect(drops(a)).toBeGreaterThan(40);
     expect(drops(a)).toBeLessThanOrEqual(90);
-    expect(svg(<Rain stage={WHOLE} t={1.3} amount={1} />)).toBe(a);
-    expect(svg(<Rain stage={WHOLE} t={1.7} amount={1} />)).not.toBe(a);
+    expect(svg(<Rain pal={D} stage={WHOLE} t={1.3} amount={1} />)).toBe(a);
+    expect(svg(<Rain pal={D} stage={WHOLE} t={1.7} amount={1} />)).not.toBe(a);
   });
   it("the umbrella's shelter keeps drops off", () => {
     const shelter = umbrellaShelter(WHOLE, 270, 1);
-    const open = svg(<Rain stage={WHOLE} t={2} amount={1} />);
-    const under = svg(<Rain stage={WHOLE} t={2} amount={1} shelter={shelter} />);
+    const open = svg(<Rain pal={D} stage={WHOLE} t={2} amount={1} />);
+    const under = svg(<Rain pal={D} stage={WHOLE} t={2} amount={1} shelter={shelter} />);
     expect(drops(under)).toBeLessThan(drops(open));
   });
   it("a closed umbrella shelters nothing", () => {
     expect(umbrellaShelter(WHOLE, 270, 0)(294, 400)).toBe(false);
   });
   it("drops stay inside their band", () => {
-    const html = svg(<Rain stage={UPPER} t={0.6} amount={1} />);
+    const html = svg(<Rain pal={D} stage={UPPER} t={0.6} amount={1} />);
     for (const m of html.matchAll(/<line x1="[^"]+" y1="([^"]+)" x2="[^"]+" y2="([^"]+)"/g)) {
       expect(Number(m[1])).toBeGreaterThanOrEqual(UPPER.y0);
       expect(Number(m[2])).toBeLessThanOrEqual(UPPER.y1);
     }
   });
   it("no rain at amount 0", () => {
-    expect(svg(<Rain stage={WHOLE} t={1} amount={0} />)).toBe("<svg></svg>");
+    expect(svg(<Rain pal={D} stage={WHOLE} t={1} amount={0} />)).toBe("<svg></svg>");
   });
 });
 
 describe("cone, pill, tick, gold", () => {
   it("a cone in the given rgb fades down the band", () => {
-    const html = svg(<Cone stage={LOWER} rgb={C.stGold} x={270} spread={100} opacity={0.9} />);
+    const html = svg(<Cone pal={D} stage={LOWER} tone="gold" x={270} spread={100} opacity={0.9} />);
     pure(html);
     expect(html).toContain(`rgb(${C.stGold})`);
     expect(html).toContain("linearGradient");
   });
   it("a red pill and a gold pill", () => {
-    const red = svg(<Pill text="ไม่มีประกันสุขภาพ" x={46} y={148} red opacity={1} />);
-    const gold = svg(<Pill text="มีประกันสุขภาพ" x={46} y={386} red={false} opacity={1} />);
+    const red = svg(<Pill pal={D} text="ไม่มีประกันสุขภาพ" x={46} y={148} red opacity={1} />);
+    const gold = svg(<Pill pal={D} text="มีประกันสุขภาพ" x={46} y={386} red={false} opacity={1} />);
     pure(red + gold);
     expect(red).toContain("ไม่มีประกันสุขภาพ");
     expect(red).toContain(C.stRedPill);
@@ -156,18 +158,18 @@ describe("cone, pill, tick, gold", () => {
     expect(gold).toContain(C.stGoldWords);
   });
   it("a tick draws in with its words", () => {
-    const html = svg(<Tick text="ค่ารักษา ประกันจ่าย" x={70} y={210} p={1} />);
+    const html = svg(<Tick pal={D} text="ค่ารักษา ประกันจ่าย" x={70} y={210} p={1} />);
     pure(html);
     expect(html).toContain("ค่ารักษา ประกันจ่าย");
     expect(html).toContain(C.stTick);
-    expect(svg(<Tick text="ค่ารักษา ประกันจ่าย" x={70} y={210} p={0} />)).toBe("<svg></svg>");
+    expect(svg(<Tick pal={D} text="ค่ารักษา ประกันจ่าย" x={70} y={210} p={0} />)).toBe("<svg></svg>");
   });
   it("gold words are one gradient from top to bottom; the defs carry it and the glow", () => {
-    const g = svg(<GoldWords />);
+    const g = svg(<GoldWords pal={D} />);
     expect(g).toContain("linearGradient");
     expect(g).toContain(C.stGoldTop);
     expect(g).toContain(C.stGoldBottom);
-    const defs = svg(<StageDefs />);
+    const defs = svg(<StageDefs pal={D} />);
     expect(defs).toContain("feGaussianBlur");
     expect((defs.match(/<feGaussianBlur/g) ?? []).length).toBe(1);
   });
@@ -177,37 +179,37 @@ describe("troubles", () => {
   it.each(STAGE_TROUBLES)("%s arrived and struck shows its word", (kind) => {
     const word = TROUBLE_NAMES[kind].slice(0, 12);
     for (const stage of [UPPER, WHOLE]) {
-      const html = svg(<Trouble kind={kind} stage={stage} x={270} p={1} strike={1} word={word} t={2.4} />);
+      const html = svg(<Trouble pal={D} kind={kind} stage={stage} x={270} p={1} strike={1} word={word} t={2.4} />);
       pure(html);
       expect(html).toContain(word);
     }
   });
   it.each(STAGE_TROUBLES)("%s not yet come shows nothing", (kind) => {
-    const html = svg(<Trouble kind={kind} stage={UPPER} x={270} p={0} strike={0} word="ป่วยหนัก" t={0} />);
+    const html = svg(<Trouble pal={D} kind={kind} stage={UPPER} x={270} p={0} strike={0} word="ป่วยหนัก" t={0} />);
     expect(html === "<svg></svg>" || /^<svg><g opacity="0"/.test(html)).toBe(true);
   });
   it.each(STAGE_TROUBLES)("%s half way in is drawn with no stray numbers", (kind) => {
-    pure(svg(<Trouble kind={kind} stage={LOWER} x={150} p={0.5} strike={0.4} word="ป่วยหนัก" t={1.1} />));
+    pure(svg(<Trouble pal={D} kind={kind} stage={LOWER} x={150} p={0.5} strike={0.4} word="ป่วยหนัก" t={1.1} />));
   });
   it("a storm flashes white at the strike", () => {
-    const before = svg(<Trouble kind="storm" stage={UPPER} x={270} p={1} strike={0} word="ป่วยหนัก" t={2} />);
-    const hit = svg(<Trouble kind="storm" stage={UPPER} x={270} p={1} strike={0.5} word="ป่วยหนัก" t={2} />);
+    const before = svg(<Trouble pal={D} kind="storm" stage={UPPER} x={270} p={1} strike={0} word="ป่วยหนัก" t={2} />);
+    const hit = svg(<Trouble pal={D} kind="storm" stage={UPPER} x={270} p={1} strike={0.5} word="ป่วยหนัก" t={2} />);
     expect(hit).toContain('data-flash="1"');
     expect(before).not.toContain('data-flash="1"');
   });
   it("the closed shop hangs its red ปิด", () => {
-    const html = svg(<Trouble kind="closed" stage={WHOLE} x={150} p={1} strike={1} word="ขาดรายได้" t={1} />);
+    const html = svg(<Trouble pal={D} kind="closed" stage={WHOLE} x={150} p={1} strike={1} word="ขาดรายได้" t={1} />);
     expect(html).toContain("ปิด");
     expect(html).toContain(C.stRedPill);
   });
   it("the big bill's word sits on the bill, not pushed by the sheet's edge", () => {
-    const html = svg(<Trouble kind="bills" stage={WHOLE} x={150} p={1} strike={1} word="ค่าผ่าตัด" t={1} />);
+    const html = svg(<Trouble pal={D} kind="bills" stage={WHOLE} x={150} p={1} strike={1} word="ค่าผ่าตัด" t={1} />);
     expect(html).toMatch(/<text x="272" [^>]*>ค่าผ่าตัด</);
   });
   it("is a pure function of its props", () => {
     for (const kind of STAGE_TROUBLES) {
-      const a = svg(<Trouble kind={kind} stage={UPPER} x={270} p={0.7} strike={0.3} word="ป่วยหนัก" t={1.5} />);
-      expect(svg(<Trouble kind={kind} stage={UPPER} x={270} p={0.7} strike={0.3} word="ป่วยหนัก" t={1.5} />)).toBe(a);
+      const a = svg(<Trouble pal={D} kind={kind} stage={UPPER} x={270} p={0.7} strike={0.3} word="ป่วยหนัก" t={1.5} />);
+      expect(svg(<Trouble pal={D} kind={kind} stage={UPPER} x={270} p={0.7} strike={0.3} word="ป่วยหนัก" t={1.5} />)).toBe(a);
     }
   });
 });
@@ -216,20 +218,20 @@ describe("helps", () => {
   it.each(STAGE_HELPS)("%s arrived shows its word", (kind) => {
     const word = HELP_NAMES[kind];
     for (const stage of [LOWER, WHOLE]) {
-      const html = svg(<Help kind={kind} stage={stage} x={270} p={1} word={word} t={3} />);
+      const html = svg(<Help pal={D} kind={kind} stage={stage} x={270} p={1} word={word} t={3} />);
       pure(html);
       expect(html).toContain(word);
     }
   });
   it.each(STAGE_HELPS)("%s not yet come shows nothing", (kind) => {
-    const html = svg(<Help kind={kind} stage={LOWER} x={270} p={0} word="ประกันสุขภาพ" t={0} />);
+    const html = svg(<Help pal={D} kind={kind} stage={LOWER} x={270} p={0} word="ประกันสุขภาพ" t={0} />);
     expect(html === "<svg></svg>" || /^<svg><g opacity="0"/.test(html)).toBe(true);
   });
   it.each(STAGE_HELPS)("%s half way in is drawn with no stray numbers", (kind) => {
-    pure(svg(<Help kind={kind} stage={WHOLE} x={150} p={0.5} word="ประกันสุขภาพ" t={0.8} />));
+    pure(svg(<Help pal={D} kind={kind} stage={WHOLE} x={150} p={0.5} word="ประกันสุขภาพ" t={0.8} />));
   });
   it("the lit shop says เปิด", () => {
-    expect(svg(<Help kind="shop" stage={WHOLE} x={150} p={1} word="ร้านไปต่อ" t={1} />)).toContain("เปิด");
+    expect(svg(<Help pal={D} kind="shop" stage={WHOLE} x={150} p={1} word="ร้านไปต่อ" t={1} />)).toContain("เปิด");
   });
 });
 
@@ -267,20 +269,20 @@ describe("the longest words fit their props", () => {
   it.each(STAGE_TROUBLES)("trouble %s: on its prop, and inside the sheet", (kind) => {
     const x = 150;
     const [a, b] = TROUBLE_BOX[kind];
-    const matched = inside(svg(<Trouble kind={kind} stage={WHOLE} x={x} p={1} strike={1} word={TROUBLE_WORD} t={1} />), TROUBLE_WORD, x + a, x + b);
+    const matched = inside(svg(<Trouble pal={D} kind={kind} stage={WHOLE} x={x} p={1} strike={1} word={TROUBLE_WORD} t={1} />), TROUBLE_WORD, x + a, x + b);
     expect(matched).toBe(true);
-    expect(inside(svg(<Trouble kind={kind} stage={UPPER} x={270} p={1} strike={1} word={TROUBLE_WORD} t={1} />), TROUBLE_WORD, 0, SHEET.w)).toBe(true);
+    expect(inside(svg(<Trouble pal={D} kind={kind} stage={UPPER} x={270} p={1} strike={1} word={TROUBLE_WORD} t={1} />), TROUBLE_WORD, 0, SHEET.w)).toBe(true);
   });
   it.each(STAGE_HELPS)("help %s: on its prop, and inside the sheet", (kind) => {
     const x = 150;
     const [a, b] = HELP_BOX[kind];
-    const matched = inside(svg(<Help kind={kind} stage={WHOLE} x={x} p={1} word={HELP_WORD} t={1} />), HELP_WORD, x + a, x + b);
+    const matched = inside(svg(<Help pal={D} kind={kind} stage={WHOLE} x={x} p={1} word={HELP_WORD} t={1} />), HELP_WORD, x + a, x + b);
     expect(matched).toBe(true);
-    expect(inside(svg(<Help kind={kind} stage={LOWER} x={270} p={1} word={HELP_WORD} t={1} />), HELP_WORD, 0, SHEET.w)).toBe(true);
+    expect(inside(svg(<Help pal={D} kind={kind} stage={LOWER} x={270} p={1} word={HELP_WORD} t={1} />), HELP_WORD, 0, SHEET.w)).toBe(true);
   });
   it("the pillar's word sits on its beam, in front of every roof line, clear of the figure's head", () => {
     for (const stage of [LOWER, WHOLE]) {
-      const html = svg(<Help kind="pillar" stage={stage} x={300} p={1} word={HELP_WORD} t={1} />);
+      const html = svg(<Help pal={D} kind="pillar" stage={stage} x={300} p={1} word={HELP_WORD} t={1} />);
       const eave = stage.ground - 176;
       const beam = new RegExp(`<rect x="([^"]+)" y="([^"]+)" width="${BEAM.half * 2}" height="${BEAM.up + BEAM.down}"`).exec(html);
       expect(beam).not.toBeNull();
@@ -304,29 +306,29 @@ describe("the longest words fit their props", () => {
   });
   it("a trouble with no word draws no label, and the bills no big bill", () => {
     for (const kind of STAGE_TROUBLES) {
-      const html = svg(<Trouble kind={kind} stage={WHOLE} x={150} p={1} strike={1} word="" t={1} />);
+      const html = svg(<Trouble pal={D} kind={kind} stage={WHOLE} x={150} p={1} strike={1} word="" t={1} />);
       expect(html, kind).not.toMatch(/<text[^>]*><\/text>/);
       if (kind === "bills") expect(html).not.toContain('width="156"');
     }
   });
   it("a tick's words stop inside the sheet", () => {
-    const html = svg(<Tick text="ค่ารักษาประกันจ่ายให้ทั้งหมดเลย" x={300} y={420} p={1} />);
+    const html = svg(<Tick pal={D} text="ค่ารักษาประกันจ่ายให้ทั้งหมดเลย" x={300} y={420} p={1} />);
     const fs = Number(/font-size="([^"]+)"/.exec(html)![1]);
     expect(340 + letters("ค่ารักษาประกันจ่ายให้ทั้งหมดเลย") * 0.6 * fs).toBeLessThanOrEqual(SHEET.w);
   });
   it("the ring's throw arc is gone once it has landed", () => {
-    expect(svg(<Help kind="ring" stage={WHOLE} x={150} p={0.5} word={HELP_WORD} t={1} />)).toContain("stroke-dasharray=\"6 5\"");
-    expect(svg(<Help kind="ring" stage={WHOLE} x={150} p={1} word={HELP_WORD} t={1} />)).not.toContain("stroke-dasharray=\"6 5\"");
+    expect(svg(<Help pal={D} kind="ring" stage={WHOLE} x={150} p={0.5} word={HELP_WORD} t={1} />)).toContain("stroke-dasharray=\"6 5\"");
+    expect(svg(<Help pal={D} kind="ring" stage={WHOLE} x={150} p={1} word={HELP_WORD} t={1} />)).not.toContain("stroke-dasharray=\"6 5\"");
   });
   it("the storm cloud's puffs stay inside its band", () => {
     for (const stage of [UPPER, LOWER, WHOLE]) {
-      const html = svg(<Trouble kind="storm" stage={stage} x={270} p={1} strike={0} word={TROUBLE_WORD} t={1} />);
+      const html = svg(<Trouble pal={D} kind="storm" stage={stage} x={270} p={1} strike={0} word={TROUBLE_WORD} t={1} />);
       for (const m of html.matchAll(/<circle cx="[^"]+" cy="([^"]+)" r="([^"]+)"/g)) expect(Number(m[1]) - Number(m[2]) - 2).toBeGreaterThanOrEqual(stage.y0);
     }
   });
   it("the net hangs below the stage line, inside its band", () => {
     for (const stage of [UPPER, LOWER, WHOLE]) {
-      const html = svg(<Help kind="net" stage={stage} x={270} p={1} word={HELP_WORD} t={1} />);
+      const html = svg(<Help pal={D} kind="net" stage={stage} x={270} p={1} word={HELP_WORD} t={1} />);
       const ys = [...html.matchAll(/<path d="M[^"]*"/g)].flatMap((m) => [...m[0].matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)].map((q) => Number(q[2])));
       expect(Math.max(...ys)).toBeLessThanOrEqual(stage.y1);
       const mesh = [...html.matchAll(/<g stroke="#ffe2a3"[^>]*>(.*?)<\/g>/g)][0][1];

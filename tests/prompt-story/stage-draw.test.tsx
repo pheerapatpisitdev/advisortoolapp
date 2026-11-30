@@ -13,7 +13,10 @@ import type { StoryContext } from "@/lib/quote-video/story-motion";
 import { LEAD, SIZES, wordTimes, XFADE, type VideoSize } from "@/lib/quote-video/timeline";
 import { VIDEO_WORDS } from "@/lib/quote-video/video-words";
 
-/** ละครตัวเส้น's scenes drawn as functions of scene time (owner, 2026-11-29, mockup v2) */
+/**
+ * ละครตัวเส้น's scenes drawn as functions of scene time (owner, 2026-11-29, mockup v2), in round 1's dark look, which
+ * these were written for (no look is white since round 2; stage-palette.test.tsx draws the white look)
+ */
 const SIZE_LIST: VideoSize[] = ["portrait", "square", "landscape"];
 const DUR = 6;
 const LAYOUTS: Record<StageLayout["kind"], { m: StageLayout; words: string[] }> = {
@@ -31,7 +34,7 @@ const LAYOUTS: Record<StageLayout["kind"], { m: StageLayout; words: string[] }> 
   end: { m: { kind: "end", lines: ["เพราะ", "ร่ม", "ต้องกาง ก่อนป่วย"] }, words: ["เพราะ", "ร่ม", "ต้องกาง ก่อนป่วย"] },
 };
 const scene = (m: StageLayout | undefined, extra: Partial<PromptScene> = {}): PromptScene => ({ voice: "ทดสอบ เสียง", screen: "คำบนจอ", picture: "", ...(m ? { stage: m } : {}), ...extra });
-const ctx = (size: VideoSize, extra: Partial<StageCtx> = {}): StageCtx => ({ size, dur: DUR, figure: null, ...extra });
+const ctx = (size: VideoSize, extra: Partial<StageCtx> = {}): StageCtx => ({ size, dur: DUR, figure: null, look: "dark", ...extra });
 const body = (m: StageLayout, size: VideoSize, t: number, extra: Partial<StageCtx> = {}) => renderToStaticMarkup(stageBody(scene(m), ctx(size, extra), t));
 const pure = (html: string) => {
   expect(html).not.toContain("NaN");
@@ -184,7 +187,7 @@ describe("the subtitle, the pill and the agent's card", () => {
     const times = wordTimes(words.join(" "), voiceSec, LEAD);
     for (const size of SIZE_LIST) {
       const t = (times[2].from + times[2].to) / 2;
-      const html = renderToStaticMarkup(<StageSubtitle words={words} voiceSec={voiceSec} size={size} t={t} />);
+      const html = renderToStaticMarkup(<StageSubtitle words={words} voiceSec={voiceSec} size={size} t={t} look="dark" />);
       expect(html).toMatch(new RegExp(`color:${C.stGoldTop}[^>]*>${words[2]}<`));
       expect(html).toContain("rgba(255,255,255,0.08)");
       expect(html).toContain("font-family:Kanit");
@@ -204,7 +207,7 @@ describe("the subtitle, the pill and the agent's card", () => {
 
   it("closes on the agent's card: name, phone, LINE, both lines, small print, footer; no pill", () => {
     for (const size of SIZE_LIST) {
-      const html = renderToStaticMarkup(stageLayer({ scene: null, c: c(size), t: 3, dur: 5, figure: null, rainy: true }));
+      const html = renderToStaticMarkup(stageLayer({ scene: null, c: c(size), t: 3, dur: 5, figure: null, rainy: true, look: "dark" }));
       expect(html).toContain(CONTACT.name);
       expect(html).toContain(`LINE ${CONTACT.line}`);
       expect(html).toContain(CONTACT.phone);
@@ -216,17 +219,17 @@ describe("the subtitle, the pill and the agent's card", () => {
       expect(html).toContain(C.stGround);
       pure(html);
     }
-    const forCustomer = renderToStaticMarkup(stageContact({ contact: { name: "ก", phone: "081" }, customer: "สมชาย", narrator: "M", size: "portrait", t: 3 }));
+    const forCustomer = renderToStaticMarkup(stageContact({ contact: { name: "ก", phone: "081" }, customer: "สมชาย", narrator: "M", size: "portrait", t: 3, look: "dark" }));
     expect(forCustomer).toContain(VIDEO_WORDS.th.contactFor("สมชาย"));
     expect(forCustomer).toContain(VIDEO_WORDS.th.contactLines("M")[1]);
     expect(forCustomer).toContain(">ก<");
-    const photo = renderToStaticMarkup(stageContact({ contact: { name: "ก", phone: "081", photo: "data:image/png;base64,AA" }, customer: "", narrator: "F", size: "square", t: 3 }));
+    const photo = renderToStaticMarkup(stageContact({ contact: { name: "ก", phone: "081", photo: "data:image/png;base64,AA" }, customer: "", narrator: "F", size: "square", t: 3, look: "dark" }));
     expect(photo).toContain('src="data:image/png;base64,AA"');
   });
 
   it("a scene's layer has its body, its subtitle and the pill", () => {
     for (const size of SIZE_LIST) {
-      const html = renderToStaticMarkup(stageLayer({ scene: scene(LAYOUTS.end.m), c: c(size), t: 4.5, dur: 5, figure: null, rainy: true }));
+      const html = renderToStaticMarkup(stageLayer({ scene: scene(LAYOUTS.end.m), c: c(size), t: 4.5, dur: 5, figure: null, rainy: true, look: "dark" }));
       expect(html).toContain(">ร่ม<");
       expect(html).toContain(`${CONTACT.name} · LINE ${CONTACT.line}`);
       expect(html).toContain(`>${words[words.length - 1]}<`);
@@ -415,7 +418,7 @@ describe("the air: rain or dust", () => {
 
   it("a stage layer takes its air from its scene and the clip", () => {
     const cOf = (size: VideoSize): StoryContext => ({ input: {} as StoryContext["input"], size, customer: "", narrator: "F", contact: { name: "ก", phone: "081" }, crowd: [], faces: {}, words: ["ก"], voiceSec: 1 });
-    const layer = (sc: PromptScene | null, rainy: boolean) => renderToStaticMarkup(stageLayer({ scene: sc, c: cOf("portrait"), t: 2, dur: 5, figure: null, rainy, clipT: 4 }));
+    const layer = (sc: PromptScene | null, rainy: boolean) => renderToStaticMarkup(stageLayer({ scene: sc, c: cOf("portrait"), t: 2, dur: 5, figure: null, rainy, clipT: 4, look: "dark" }));
     expect(drops(layer(scene(HOSPITAL), true))).toBe(0);
     expect(drops(layer(scene(LAYOUTS.split.m), false))).toBeGreaterThan(10);
     expect(drops(layer(scene(LAYOUTS.end.m), true))).toBeGreaterThan(10);
