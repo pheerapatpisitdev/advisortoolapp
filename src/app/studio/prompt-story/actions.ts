@@ -54,7 +54,7 @@ export type WrittenPromptStory =
   | { ok: true; id: string; title: string; caption: string; scenes: PromptScene[]; notes: number[]; figureNums: FigureNums | null }
   | { ok: false; error: string };
 
-export async function writePromptStory(v: { brief: string; scenes: SceneCount; figure?: unknown; format?: unknown; design?: unknown }): Promise<WrittenPromptStory> {
+export async function writePromptStory(v: { brief: string; scenes: SceneCount; figure?: unknown; format?: unknown; design?: unknown; stageLook?: unknown }): Promise<WrittenPromptStory> {
   const viewer = await requireMember();
   if (!mayPromptStory(viewer)) return { ok: false, error: PROMPT_STORY_CLOSED };
   const closed = await closedFor(viewer, "prompt-story");

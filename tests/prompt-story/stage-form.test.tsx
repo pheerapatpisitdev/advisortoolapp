@@ -54,7 +54,7 @@ describe("a stored โมชันกราฟิก or หน้าตาเด
 describe("the arguments sent to the server", () => {
   it("write and make carry design: stage", () => {
     expect(writeArgs({ brief: "b", scenes: 5, format: "free", figure: null, design: "stage" })).toMatchObject({ design: "stage" });
-    expect(makeArgs("stage")).toEqual({ design: "stage" });
+    expect(makeArgs("stage")).toEqual({ design: "stage", stageLook: "white" });
   });
 });
 
@@ -86,5 +86,40 @@ describe("the price line in ละครตัวเส้น", () => {
     expect(free.text).toContain("ใช้สิทธิ์ฟรี 1 ครั้งกับค่าคลิป · ค่ารูป ฿0 (ระบบวาด) = ฿");
     expect(free.text).not.toContain("รูป 0 ×");
     expect(totalLine({ scenes: 5, pictures: 0, painter: "standard", prices, kind: "wallet", design: "motion" }).text).toContain("รูป 0 × ฿1");
+  });
+});
+
+describe("the look of ละครตัวเส้น (Task 10)", () => {
+  it("shows พื้นขาว เส้นดำ (ใหม่, checked) then เวทีมืด under ละครตัวเส้น", () => {
+    expect(radios("หน้าตาละครตัวเส้น")).toEqual([{ on: "true", text: "พื้นขาว เส้นดำ ใหม่" }, { on: "false", text: "เวทีมืด" }]);
+  });
+  it("is drawn by the stage form only", async () => {
+    const { StageLookChips } = await import("@/app/studio/prompt-story/PromptStoryBoard");
+    expect(renderToStaticMarkup(createElement(StageLookChips, { design: "motion", look: "white", onPick: () => {} }))).toBe("");
+    expect(renderToStaticMarkup(createElement(StageLookChips, { design: "classic", look: "white", onPick: () => {} }))).toBe("");
+    expect(renderToStaticMarkup(createElement(StageLookChips, { design: "stage", look: "dark", onPick: () => {} }))).toContain('aria-label="หน้าตาละครตัวเส้น"');
+  });
+  it("write and make carry stageLook for stage only", () => {
+    const a = { brief: "b", scenes: 5 as const, format: "free" as const, figure: null };
+    expect(writeArgs({ ...a, design: "stage", stageLook: "dark" })).toMatchObject({ design: "stage", stageLook: "dark" });
+    expect(writeArgs({ ...a, design: "stage", stageLook: "white" })).toMatchObject({ stageLook: "white" });
+    expect("stageLook" in writeArgs({ ...a, design: "motion", stageLook: "dark" })).toBe(false);
+    expect("stageLook" in writeArgs({ ...a, design: "classic", stageLook: "dark" })).toBe(false);
+    expect(makeArgs("stage", "dark")).toEqual({ design: "stage", stageLook: "dark" });
+    expect(makeArgs("stage")).toEqual({ design: "stage", stageLook: "white" });
+    expect(makeArgs("motion", "dark")).toEqual({ design: "motion" });
+    expect(makeArgs("classic", "dark")).toEqual({});
+  });
+  it("reads the remembered look: dark only when stored dark", async () => {
+    const { readStageLook } = await import("@/lib/prompt-story/types");
+    expect(readStageLook("dark")).toBe("dark");
+    expect(readStageLook(undefined)).toBe("white");
+  });
+  it("changing the look needs no rewrite: the stale notice ignores it", async () => {
+    const { isStale } = await import("@/lib/prompt-story/form-design");
+    const w = { brief: "b", scenes: 5 as const, format: "free" as const, design: "stage" as const, figure: null };
+    expect(isStale(w, { ...w })).toBe(false);
+    expect(isStale(w, { ...w, design: "motion" })).toBe(true);
+    expect(isStale(w, { ...w, brief: "c" })).toBe(true);
   });
 });
