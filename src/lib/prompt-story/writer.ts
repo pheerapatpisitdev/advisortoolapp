@@ -4,10 +4,11 @@ import type { StoryFigure } from "@/lib/quote-video/story";
 import { HEALTH2_LIMITS, META_LIMITS, SAVE_LIMITS, type DeviceLayout } from "@/lib/quote-video/story-knowledge";
 import { DEVICES } from "@/lib/scene-library/devices";
 import { HEALTH2_FIXED as FIXED } from "@/lib/scene-library/health2-fixed";
-import { allowedFor, briefTax, checkDevice, checkMotion, checkScene, checkScript, checkStage, deviceAllowed, forbiddenForPrompt, type TaxSources } from "./check";
+import { allowedFor, briefTax, checkDevice, checkMotion, checkScene, checkScript, checkShots, checkStage, deviceAllowed, forbiddenForPrompt, type TaxSources } from "./check";
 import {
-  HELP_NAMES, MOTION_ICONS, MOTION_KINDS, MOTION_LIMITS as L, SCREEN_MAX, STAGE_HELPS, STAGE_KINDS, STAGE_LIMITS as SL, STAGE_TROUBLES, TITLE_MAX, TROUBLE_NAMES, paints, plainStage,
-  type MotionLayout, type PromptDesign, type PromptFormat, type PromptScene, type SceneCount, type StageKind,
+  ACTION_NAMES, CAMERA_NAMES, HELP_NAMES, MOTION_ICONS, MOTION_KINDS, MOTION_LIMITS as L, PLACE_NAMES, PROP_NAMES, SCREEN_MAX, SHOT_LIMITS as SH, STAGE_ACTIONS,
+  STAGE_CAMERAS, STAGE_HELPS, STAGE_KINDS, STAGE_LIMITS as SL, STAGE_PLACES, STAGE_PROPS, STAGE_TROUBLES, TITLE_MAX, TROUBLE_NAMES, paints, plainShot,
+  type ActShot, type MotionLayout, type PromptDesign, type PromptFormat, type PromptScene, type SceneCount, type StageKind,
 } from "./types";
 
 /**
@@ -35,8 +36,12 @@ import {
  *
  * ละครตัวเส้น (owner, 2026-11-29): with `design: "stage"` the model writes a short stick-figure drama, a stage layout per
  * scene (types.ts StageLayout, checked by checkStage), with motion's model call. The system draws every scene: no device,
- * no library part, no motion, no picture words. A scene whose layout fails twice keeps its words as plainStage of its
- * screen, or, when those words or that hook fail, takes the fixed outline as a hook.
+ * no library part, no motion, no picture words. Round 2 (owner, 2026-11-30, spec 2026-11-30-stage-storyboard-design.md):
+ * a scene is either one special layout (`stage`) or 1–3 story shots (`shots`, types.ts ActShot, checked by checkShots)
+ * composed from the library; at least half the scenes are asked for as shots (the prompt's word, not checked). A scene
+ * the model gives both keeps its shots when they pass, else its stage when it passes, never asked again for the other.
+ * A scene whose layout fails twice keeps its words as one plainShot of its screen, or, when those words or that shot
+ * fail, takes the fixed outline as one empty-stage shot.
  */
 
 export const WRITER_TASK = "prompt-story-script";
@@ -93,7 +98,7 @@ const PLAIN: PromptScene[] = [
   { voice: "ลองวางแผนตั้งแต่วันนี้ แล้วทักมาคุยกันได้เลยนะคะ", screen: "ทักมาคุยกันได้", picture: "ตัวแทนประกันคุยกับลูกค้าอย่างเป็นกันเอง" },
 ];
 const plainLine = (i: number): PromptScene => ({ ...PLAIN[i % PLAIN.length] });
-/** the fixed outline's hooks in ละครตัวเส้น, each line within STAGE_LIMITS (scene i % 3, as PLAIN) */
+/** the fixed outline's headings in ละครตัวเส้น, each line within SHOT_LIMITS (scene i % 3, as PLAIN) */
 const PLAIN_STAGE_LINES: [string, string][] = [["", "ดูแลคนที่เรารัก"], ["ช่วยให้ครอบครัว", "ไปต่อได้"], ["", "ทักมาคุยกันได้"]];
 
 const clean = (v: unknown, max: number): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
@@ -226,7 +231,7 @@ function motionRules(count: number): string[] {
   ];
 }
 
-const STAGE_SCENE_SHAPE = `{"voice": "คำพูด 1–2 ประโยค", "screen": "ข้อความบนจอ ไม่เกิน ${SCREEN_MAX} ตัวอักษร", "picture": "", "showFigure": false, "stage": {แบบฉากของฉาก ดูข้างบน}}`;
+const STAGE_SCENE_SHAPE = `{"voice": "คำพูด 1–2 ประโยค", "screen": "ข้อความบนจอ ไม่เกิน ${SCREEN_MAX} ตัวอักษร", "picture": "", "showFigure": false, "shots": [ช็อต 1–${SH.shots} ช็อต ดูข้างบน]} หรือแทน shots ด้วย "stage": {ฉากพิเศษ ดูข้างบน}`;
 const shapeFor = (design?: PromptDesign) => (design === "motion" ? MOTION_SCENE_SHAPE : design === "stage" ? STAGE_SCENE_SHAPE : SCENE_SHAPE);
 
 /** each stage layout's JSON as the model writes it: the names are StageLayout's, the limits STAGE_LIMITS */
@@ -239,20 +244,49 @@ const STAGE_SHAPES: Record<StageKind, string> = {
   end: `{"kind":"end","lines":["คำเล็ก ไม่เกิน ${SL.endSmall} ตัวอักษร","คำใหญ่ ไม่เกิน ${SL.endBig} ตัวอักษร","บรรทัดล่าง ไม่เกิน ${SL.endBottom} ตัวอักษร"]} เช่น ["เพราะ","ร่ม","ต้องกาง ก่อนป่วย"]`,
 };
 
-/** the stage rules (ละครตัวเส้น): what each kind is, its JSON, the props, how the scenes run; check.ts holds the model to the limits */
+/** one story shot's JSON as the model writes it: the names are ActShot's, the limits SHOT_LIMITS */
+const SHOT_SHAPE = `{"place":"รหัสสถานที่","cast":[{"action":"รหัสท่า","then":"รหัสท่าที่เปลี่ยนไปกลางช็อต ละได้","label":"ป้ายชื่อ ไม่เกิน ${SH.label} ตัวอักษร ละได้"}],"props":[{"kind":"รหัสของ","word":"คำบนของ ไม่เกิน ${SH.word} ตัวอักษร","value":ตัวเลข,"unit":"หน่วย ไม่เกิน ${SH.unit} ตัวอักษร"}],"camera":"รหัสกล้อง","words":["หัวข้อเล็ก ไม่เกิน ${SH.small} ตัวอักษร ใส่ \"\" ได้","หัวข้อใหญ่ ไม่เกิน ${SH.big} ตัวอักษร"]}`;
+/** the prompt's one shots scene (the mockup's first two shots), no figure in it to copy; a test holds it to checkShots */
+const SHOTS_EXAMPLE = JSON.stringify({
+  voice: "แม่ค้าคนนี้ขายดีทุกวัน จนวันหนึ่งเจ็บหน้าอกกะทันหันค่ะ", screen: "วันที่ไม่คาดคิด", picture: "", showFigure: false,
+  shots: [
+    { place: "shop", cast: [{ action: "walk", label: "แม่ค้า" }], props: [{ kind: "box" }], camera: "follow", words: ["แม่ค้าออนไลน์", "ขายดีทุกวัน"] },
+    { place: "shop", cast: [{ action: "clutch", then: "kneel" }], props: [{ kind: "heart" }], camera: "zoomIn", words: ["วันหนึ่ง", "เจ็บหน้าอกกะทันหัน"] },
+  ],
+});
+/** ids with their Thai, for the model: "walk (เดิน), run (วิ่ง)" */
+const named = <T extends string>(ids: readonly T[], names: Record<T, string>) => ids.map((x) => `${x} (${names[x]})`).join(", ");
+
+/**
+ * the stage rules (ละครตัวเส้น): the two forms a scene takes (story shots or one special layout), each one's JSON, the
+ * library's ids, how the scenes run; check.ts holds the model to the limits
+ */
 function stageRules(count: number): string[] {
   const names = STAGE_KINDS.map((k) => `${k.id} (${k.name})`).join(", ");
   return [
-    "รูปแบบฉาก (stage): คลิปนี้เป็นละครตัวเส้น คนเส้นบนเวทีมืด ระบบวาดทุกฉากเอง ไม่มีรูป AI ไม่มีอุปกรณ์ ทุกฉากต้องมี stage หนึ่งแบบ เลือกจาก " + names,
+    "รูปแบบฉาก: คลิปนี้เป็นละครตัวเส้น ระบบวาดทุกฉากเอง ไม่มีรูป AI ไม่มีอุปกรณ์ แต่ละฉากใส่ shots หรือ stage อย่างใดอย่างหนึ่ง ห้ามใส่ทั้งสองอย่าง",
+    `1) shots: ช็อตเล่าเรื่อง 1–${SH.shots} ช็อต แบ่งเวลาคำพูดของฉากเท่าๆ กัน แต่ละช็อตประกอบจากคลังด้านล่าง`,
+    "2) stage: ฉากพิเศษหนึ่งแบบตลอดคำพูด เหมาะกับคำถามเปิดเรื่อง การเทียบสองคน ตัวเลขใหญ่ และคำปิดท้าย เลือกจาก " + names,
     ...STAGE_KINDS.map((k) => `- ${k.id} (${k.name}): ${STAGE_SHAPES[k.id]}`),
     `- trouble คือเรื่องร้าย ใส่รหัสใดรหัสหนึ่ง: ${STAGE_TROUBLES.map((t) => `${t} (${TROUBLE_NAMES[t]})`).join(", ")}`,
     `- help คือของมาช่วย ใส่รหัสใดรหัสหนึ่ง: ${STAGE_HELPS.map((h) => `${h} (${HELP_NAMES[h]})`).join(", ")}`,
     "- trouble และ help ใส่เป็นรหัสภาษาอังกฤษตามรายการเท่านั้น คำที่ขึ้นบนจอใส่ใน troubleWord และ helpWord เป็นภาษาไทยสั้นๆ",
-    count >= 3 ? "- ฉากแรกต้องเป็น hook ฉากสุดท้ายต้องเป็น end" : "- ฉากแรกต้องเป็น hook",
-    "- ต้องมี split อย่างน้อย 1 ฉาก ฉากที่อยู่ติดกันห้ามใช้แบบเดียวกัน",
-    "- value ของ number ต้องเป็นตัวเลขตัวหนึ่งที่เขียนอยู่ในโจทย์หรือตัวเลขแผนเท่านั้น เป็นจำนวนเต็มมากกว่าศูนย์ ไม่ใส่จุลภาค ห้ามคิดตัวเลขเอง ถ้าไม่มีตัวเลขที่เข้ากับฉาก อย่าใช้ number",
-    "- ข้อความใน stage ทุกช่องทำตามกฎเดียวกับคำพูดข้างบนทุกข้อ รวมถึงคำต้องห้าม ห้ามอีโมจิ ห้ามลิงก์ ตัวเลขในคำใช้ได้เฉพาะตัวเลขในโจทย์หรือแผน",
-    "- ฉากที่ showFigure เป็น true ระบบวาดตัวเลขแผนให้ แต่ยังต้องมี stage",
+    `ช็อตหนึ่งช็อต: ${SHOT_SHAPE}`,
+    `- action (ท่า): ${named(STAGE_ACTIONS, ACTION_NAMES)}`,
+    `- place (สถานที่): ${named(STAGE_PLACES, PLACE_NAMES)}`,
+    `- kind ของ props (ของประกอบฉาก): ${named(STAGE_PROPS, PROP_NAMES)}`,
+    `- camera (กล้อง): ${named(STAGE_CAMERAS, CAMERA_NAMES)}`,
+    `- ช็อตละ 1–${SH.cast} คน และของ 0–${SH.props} ชิ้น (ไม่มีของใส่ []) ใส่รหัสภาษาอังกฤษตามรายการเท่านั้น`,
+    "- then ใส่เมื่อคนนั้นเปลี่ยนท่ากลางช็อต เช่น clutch แล้ว then เป็น kneel ไม่เปลี่ยนท่าให้ละไว้",
+    "- word ใส่เฉพาะ umbrella shield closed cloud และต้องมีทุกครั้ง value กับ unit ใส่เฉพาะ number",
+    "- camera split แบ่งจอบนล่าง คนแรกอยู่บน คนที่สองอยู่ล่าง ใช้เทียบคนที่ไม่ได้เตรียมกับคนที่เตรียมไว้",
+    `- ตัวอย่างฉากแบบ shots: ${SHOTS_EXAMPLE}`,
+    `- ใช้ shots อย่างน้อย ${Math.ceil(count / 2)} ฉาก จาก ${count} ฉาก`,
+    count >= 4 ? "- ฉากแรกต้องเป็น hook ฉากสุดท้ายต้องเป็น end (เป็น stage ทั้งคู่)" : "- ฉากแรกต้องเป็น hook (เป็น stage)",
+    "- ต้องมีการเทียบสองคนอย่างน้อย 1 ฉาก: stage แบบ split หรือช็อตที่ camera เป็น split ฉาก stage ที่อยู่ติดกันห้ามใช้แบบเดียวกัน",
+    "- value ของ number (stage แบบ number และของ number ในช็อต) ต้องเป็นตัวเลขตัวหนึ่งที่เขียนอยู่ในโจทย์หรือตัวเลขแผนเท่านั้น เป็นจำนวนเต็มมากกว่าศูนย์ ไม่ใส่จุลภาค ห้ามคิดตัวเลขเอง ถ้าไม่มีตัวเลขที่เข้ากับฉาก อย่าใช้ number",
+    "- ข้อความใน stage และ shots ทุกช่องทำตามกฎเดียวกับคำพูดข้างบนทุกข้อ รวมถึงคำต้องห้าม ห้ามอีโมจิ ห้ามลิงก์ ตัวเลขในคำใช้ได้เฉพาะตัวเลขในโจทย์หรือแผน",
+    "- ฉากที่ showFigure เป็น true ระบบวาดตัวเลขแผนให้ แต่ยังต้องมี shots หรือ stage",
   ];
 }
 
@@ -332,13 +366,26 @@ const pictureFrom = (screen: string) => screen.replace(/[\d๐-๙][\d๐-๙,.]
  */
 function sceneOf(x: unknown, forDevice: Set<number>, tax: TaxSources, design?: PromptDesign, allowed?: Set<number>): { scene: PromptScene; wantsFigure: boolean; motionWhy: string[] } {
   const o = (x ?? {}) as Record<string, unknown>;
-  // ละครตัวเส้น: the words and a layout checkStage passes, nothing else (no device, part, motion or picture words); a
-  // layout that fails is dropped and its reasons go back to the model, as motion's do
+  // ละครตัวเส้น: the words and shots checkShots passes or a layout checkStage passes, nothing else (no device, part,
+  // motion or picture words). Given both, the shots when they pass, else the layout when it passes (never asked again);
+  // what fails is dropped and its reasons go back to the model, as motion's do: the shots' when shots were given
   if (design === "stage") {
     const s: PromptScene = { voice: clean(o.voice, 400), screen: clean(o.screen, SCREEN_MAX), picture: "" };
-    const st = checkStage(o.stage, allowed ?? forDevice, forDevice);
-    if (!Array.isArray(st)) s.stage = st;
-    return { scene: s, wantsFigure: o.showFigure === true, motionWhy: Array.isArray(st) ? st : [] };
+    const nums = allowed ?? forDevice;
+    const given = (v: unknown) => v !== undefined && v !== null;
+    let why: string[] = [];
+    if (given(o.shots)) {
+      const sh = checkShots(o.shots, nums, forDevice);
+      if (failed(sh)) why = sh;
+      else s.shots = sh;
+    }
+    if (!s.shots && given(o.stage)) {
+      const st = checkStage(o.stage, nums, forDevice);
+      if (!Array.isArray(st)) { s.stage = st; why = []; }
+      else if (!why.length) why = st;
+    }
+    if (!s.shots && !s.stage && !why.length) why = ["stage หรือ shots: ไม่มีทั้งสองอย่าง ใส่อย่างใดอย่างหนึ่ง"];
+    return { scene: s, wantsFigure: o.showFigure === true, motionWhy: why };
   }
   const s: PromptScene = { voice: clean(o.voice, 400), screen: clean(o.screen, SCREEN_MAX), picture: clean(o.picture, 300) };
   let dropped = false;
@@ -358,6 +405,9 @@ function sceneOf(x: unknown, forDevice: Set<number>, tax: TaxSources, design?: P
   }
   return { scene: s, wantsFigure: o.showFigure === true, motionWhy };
 }
+
+/** checkShots refused: its reasons, never shots */
+const failed = (r: ActShot[] | string[]): r is string[] => typeof r[0] === "string";
 
 /**
  * a scene settled for โมชันกราฟิก once its figure card is known, before it is checked: the premium card draws the
@@ -476,13 +526,13 @@ export async function writeStory(input: { brief: string; scenes: SceneCount; fig
   const notes = [...bad.keys()].sort((a, b) => a - b);
   for (const i of notes) {
     const s = scenes[i];
-    // ละครตัวเส้น (spec: a layout failing twice becomes { kind: "hook", lines: ["", screen] }): the scene keeps its words
-    // when they and that hook pass; else the fixed outline, as a hook whose lines fit
+    // ละครตัวเส้น (spec: a scene failing twice becomes one empty-place stand shot with its screen words as the heading):
+    // the scene keeps its words when they and that shot pass; else the fixed outline, as one such shot whose heading fits
     if (design === "stage") {
-      const own = plainStage(s.screen);
-      scenes[i] = ownWords(s) && !Array.isArray(checkStage(own, allowed, forDevice))
-        ? { voice: s.voice, screen: s.screen, picture: "", ...(s.showFigure ? { showFigure: true } : {}), stage: own }
-        : { ...plainLine(i), picture: "", stage: { kind: "hook", lines: [...PLAIN_STAGE_LINES[i % PLAIN_STAGE_LINES.length]] } };
+      const own = [plainShot(s.screen)];
+      scenes[i] = ownWords(s) && !failed(checkShots(own, allowed, forDevice))
+        ? { voice: s.voice, screen: s.screen, picture: "", ...(s.showFigure ? { showFigure: true } : {}), shots: own }
+        : { ...plainLine(i), picture: "", shots: [{ ...plainShot(""), words: [...PLAIN_STAGE_LINES[i % PLAIN_STAGE_LINES.length]] }] };
       continue;
     }
     if (design === "motion" && ownWords(s)) {
@@ -535,7 +585,7 @@ export async function rewriteScene(input: { brief: string; scenes: PromptScene[]
   const sys = [...rules(brief, count, figure, input.format, design), `ตอบเป็น JSON object เดียว: {"scene": ${shapeFor(design)}}`].join("\n");
   const bare = (t: unknown) => (typeof t === "string" ? t.replace(/[<>]/g, "") : "");
   const lines = scenes.map((s, i) =>
-    `ฉากที่ ${i + 1}${i === at ? " (ฉากที่จะเขียนใหม่)" : ""}: พูดว่า "${bare(s.voice)}" บนจอ "${bare(s.screen)}"${s.device ? ` อุปกรณ์ ${s.device.layout}` : ""}${design === "motion" && s.motion ? ` รูปแบบภาพ ${s.motion.kind}` : ""}${design === "stage" && s.stage ? ` แบบฉาก ${s.stage.kind}` : ""}`);
+    `ฉากที่ ${i + 1}${i === at ? " (ฉากที่จะเขียนใหม่)" : ""}: พูดว่า "${bare(s.voice)}" บนจอ "${bare(s.screen)}"${s.device ? ` อุปกรณ์ ${s.device.layout}` : ""}${design === "motion" && s.motion ? ` รูปแบบภาพ ${s.motion.kind}` : ""}${design === "stage" && s.stage ? ` แบบฉาก ${s.stage.kind}` : ""}${design === "stage" && s.shots ? ` ช็อตเล่าเรื่อง ${s.shots.length} ช็อต` : ""}`);
   const room = deviceMax(count) - scenes.filter((s, i) => i !== at && s.device).length;
   const shownElsewhere = scenes.some((s, i) => i !== at && s.showFigure);
   // painted scenes the others already hold (โมชันกราฟิก): this one paints only while they leave room under the cap

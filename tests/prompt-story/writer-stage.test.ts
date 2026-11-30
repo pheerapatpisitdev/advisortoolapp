@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { checkStage } from "@/lib/prompt-story/check";
-import { pictureScenes, plainStage, STAGE_KINDS, type PromptScene } from "@/lib/prompt-story/types";
+import { checkShots, checkStage } from "@/lib/prompt-story/check";
+import { pictureScenes, plainShot, plainStage, STAGE_KINDS, type PromptScene } from "@/lib/prompt-story/types";
 
 const chat = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/ai/client", () => ({ chat: (...a: unknown[]) => chat(...a) }));
@@ -16,6 +16,8 @@ const rescue = { kind: "rescue", who: "คนที่เตรียมไว�
 const end = { kind: "end", lines: ["เพราะ", "ร่ม", "ต้องกาง ก่อนป่วย"] };
 const reply = (scenes: unknown[]) => JSON.stringify({ onTopic: true, refusal: "", title: "ดูแลครอบครัว", caption: "คุยกันได้เลย", scenes });
 const ok = (stage: unknown) => !Array.isArray(checkStage(stage, new Set([40, 5000]), new Set([40, 5000])));
+// round 2: a scene failing twice falls back to story shots, not a hook
+const shotsOk = (shots: unknown) => { const r = checkShots(shots, new Set([40, 5000]), new Set([40, 5000])); return !(r.length && typeof r[0] === "string"); };
 
 describe("writer: ละครตัวเส้น", () => {
   it("the stage prompt names every kind, the troubles and helps with their Thai, and asks for stage", async () => {
@@ -29,7 +31,7 @@ describe("writer: ละครตัวเส้น", () => {
     expect(sys).toContain("umbrella (ร่ม)");
     expect(sys).toContain("ฉากแรกต้องเป็น hook");
     expect(sys).toContain("ฉากสุดท้ายต้องเป็น end");
-    expect(sys).toContain("split อย่างน้อย 1 ฉาก");
+    expect(sys).toContain("การเทียบสองคนอย่างน้อย 1 ฉาก");
     expect(sys).toContain("5000");
     expect(sys).toContain("<<<BRIEF_DATA>>>");
     expect(sys).toContain("ห้ามมีคำเหล่านี้");
@@ -75,7 +77,7 @@ describe("writer: ละครตัวเส้น", () => {
     expect(pictureScenes({ scenes: r.scenes, design: "stage" })).toBe(0);
   });
 
-  it("a number the brief lacks is asked again with stage.value, then the scene keeps its words as plainStage of its screen", async () => {
+  it("a number the brief lacks is asked again with stage.value, then the scene keeps its words as plainShot of its screen", async () => {
     const own = { voice: "ค่าห้องวันนี้แพงกว่าที่คิดนะคะ", screen: "ค่าห้องแพง" };
     const ask = vi.fn().mockResolvedValue(reply([sc(hook), sc(split), sc(rescue), sc(number(12345), own), sc(end)]));
     const r = await writeStory({ brief: BRIEF, scenes: 5, design: "stage", ask });
@@ -83,9 +85,9 @@ describe("writer: ละครตัวเส้น", () => {
     expect(ask).toHaveBeenCalledTimes(2);
     expect(ask.mock.calls[1].join("\n")).toContain("stage.value");
     expect(r.notes).toEqual([3]);
-    expect(r.scenes[3]).toEqual({ ...own, picture: "", stage: plainStage(own.screen) });
-    expect(plainStage(own.screen)).toEqual({ kind: "hook", lines: ["", "ค่าห้องแพง"] });
-    expect(ok(r.scenes[3].stage)).toBe(true);
+    expect(r.scenes[3]).toEqual({ ...own, picture: "", shots: [plainShot(own.screen)] });
+    expect(plainShot(own.screen).words).toEqual(["", "ค่าห้องแพง"]);
+    expect(shotsOk(r.scenes[3].shots)).toBe(true);
     expect(r.scenes[4].stage?.kind).toBe("end");
   });
 
@@ -103,16 +105,16 @@ describe("writer: ละครตัวเส้น", () => {
     expect(ok(plainStage("ค่ารักษาแพงขึ้นทุกปีไม่หยุดเลย"))).toBe(false);
   });
 
-  it("a 30-letter screen with a space, its layout failing twice, keeps its own words as a split hook", async () => {
+  it("a 30-letter screen with a space, its layout failing twice, keeps its own words as a split shot heading", async () => {
     const own = { voice: "ค่ารักษาขึ้นทุกปีนะคะ", screen: "ค่ารักษาแพงขึ้นทุกปี ไม่หยุดนะ" };
     const ask = vi.fn().mockResolvedValue(reply([sc(hook), sc({ kind: "nope" }, own), sc(end)]));
     const r = await writeStory({ brief: BRIEF, scenes: 3, design: "stage", ask });
     if (!r.ok) throw new Error("not ok");
     expect(r.notes).toEqual([1]);
-    expect(r.scenes[1]).toEqual({ ...own, picture: "", stage: { kind: "hook", lines: ["ค่ารักษาแพงขึ้นทุกปี", "ไม่หยุดนะ"] } });
+    expect(r.scenes[1]).toEqual({ ...own, picture: "", shots: [{ place: "empty", cast: [{ action: "stand" }], props: [], camera: "wide", words: ["ค่ารักษาแพงขึ้นทุกปี", "ไม่หยุดนะ"] }] });
   });
 
-  it("a 30-letter screen with no space, failing twice, takes the fixed outline with a stage that passes", async () => {
+  it("a 30-letter screen with no space, failing twice, takes the fixed outline with a shot that passes", async () => {
     const long = { screen: "ค่ารักษาแพงขึ้นทุกปีไม่หยุดเลย" };
     expect([...long.screen].length).toBe(30);
     const ask = vi.fn().mockResolvedValue(reply([sc(hook), sc({ kind: "nope" }, long), sc(end)]));
@@ -121,11 +123,12 @@ describe("writer: ละครตัวเส้น", () => {
     expect(r.notes).toEqual([1]);
     expect(r.scenes[1].picture).toBe("");
     expect(r.scenes[1].screen).toBe("ช่วยให้ครอบครัวไปต่อได้");
-    expect(r.scenes[1].stage).toEqual({ kind: "hook", lines: ["ช่วยให้ครอบครัว", "ไปต่อได้"] });
-    expect(ok(r.scenes[1].stage)).toBe(true);
+    expect(r.scenes[1].stage).toBeUndefined();
+    expect(r.scenes[1].shots?.[0].words).toEqual(["ช่วยให้ครอบครัว", "ไปต่อได้"]);
+    expect(shotsOk(r.scenes[1].shots)).toBe(true);
   });
 
-  it("a scene whose own words fail twice takes the fixed outline, its stage a passing hook", async () => {
+  it("a scene whose own words fail twice takes the fixed outline, its shot one that passes", async () => {
     const ask = vi.fn().mockResolvedValue(reply([sc(hook), sc(split, { voice: "ค่าห้อง 99999 บาท" }), sc(end)]));
     const r = await writeStory({ brief: BRIEF, scenes: 3, design: "stage", ask });
     if (!r.ok) throw new Error("not ok");
@@ -133,7 +136,7 @@ describe("writer: ละครตัวเส้น", () => {
     expect(r.scenes[1].voice).toBe("ประกันช่วยให้ครอบครัวยังไปต่อได้ เมื่อมีเรื่องไม่คาดคิดเกิดขึ้น");
     expect(r.scenes[1].picture).toBe("");
     expect(r.scenes[1].motion).toBeUndefined();
-    expect(ok(r.scenes[1].stage)).toBe(true);
+    expect(shotsOk(r.scenes[1].shots)).toBe(true);
   });
 
   it("a scene with no stage is asked again, and a good retry is kept", async () => {
