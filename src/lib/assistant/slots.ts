@@ -22,6 +22,11 @@ export interface Undecided {
   formSent?: true;
   /** the last turn was answered from the library, so "ขอรายละเอียดเพิ่มเติม" is about that answer */
   answered?: true;
+  /**
+   * A plan with no brain of its own (บำนาญ, CI 123, …) asked what it still needs to be priced:
+   * the next message is the answer, read together with what was said before (dispatch.ts).
+   */
+  asking?: { kind: "pension" | "ci123" | "cancer" | "plan"; code?: string; label?: string; text: string };
 }
 
 /**

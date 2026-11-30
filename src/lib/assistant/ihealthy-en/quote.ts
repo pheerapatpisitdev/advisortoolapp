@@ -136,14 +136,17 @@ function pricedPlans(table: IHealthyTable, age: number, sex: Sex, codes: string[
 const lines = (priced: { code: string; amount: string }[]) =>
   priced.map((row) => `${planLabel(row.code)} ${row.amount} THB`).join("\n");
 
-export function healthMenuEn(age: number, sex: Sex, today: Date = new Date()): Reply {
+export function healthMenuEn(age: number, sex: Sex, today: Date = new Date(), named?: readonly string[]): Reply {
   const table = iHealthyTable(today);
   const no = unpriceable(table, age);
   if (no) return one(no);
 
   const sellable = plansFor(table, age).map((p) => p.code);
   const order = table.plans.map((p) => p.code);
-  const priced = pricedPlans(table, age, sex, phoneColumns(order, sellable));
+  // the plans asked for by name, when a few were; else the three the adverts sell
+  const chosen = named?.filter((code) => sellable.includes(code)) ?? [];
+  const codes = chosen.length >= 2 ? order.filter((code) => chosen.includes(code)) : phoneColumns(order, sellable);
+  const priced = pricedPlans(table, age, sex, codes);
   if (priced.length === 0) return one(NO_PRICE_EN);
 
   const v = arrangementFor({ age, sex, plan: priced[0].code });
@@ -152,7 +155,7 @@ export function healthMenuEn(age: number, sex: Sex, today: Date = new Date()): R
   return {
     messages: [{
       text: `${W.sex[sex]}, age ${age} — yearly premium 🏥\n${lines(priced)}\n${inIt}`,
-      card: `/api/ihealthy-card/table?${cardQuery(table, v)}&l=en&fit=phone`,
+      card: `/api/ihealthy-card/table?${cardQuery(table, v)}&l=en&fit=phone${chosen.length >= 2 ? `&${new URLSearchParams({ plans: codes.join(",") })}` : ""}`,
     }],
     replies: priced.map((row) => planLabel(row.code)),
   };

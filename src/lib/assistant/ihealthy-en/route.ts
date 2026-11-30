@@ -19,12 +19,36 @@ import { merge, planNamedIn, type HealthSlots } from "../ihealthy/route";
  * wrong premium (review, 2026-10-02).
  */
 const SEX = "female|woman|lady|girl|male|man|gentleman|boy|f|m";
-/** "35 male", "35, male", "35/F", "35yo m", "25m", "35 years old female" */
-const AGE_THEN_SEX = new RegExp(
-  String.raw`(?<![\d,.])(\d{1,2})\s*(?:years?\s*old|yrs?|y\/?o)?\s*[,/-]?\s*(${SEX})\b`, "i",
-);
+/** "35 male", "35, male", "35/F", "35yo m", "25m", "35 years old female", "33 old male" */
+const AGE_THEN_SEX_SOURCE = String.raw`(?<![\d,.])(\d{1,2})\s*(?:years?\s*-?\s*old|year|yrs?|y\/?o|old)?\s*[,/-]?\s*(${SEX})\b`;
+const AGE_THEN_SEX = new RegExp(AGE_THEN_SEX_SOURCE, "i");
 /** "F 42", "male 45", "F, 35" — never the m of "I'm" */
-const SEX_THEN_AGE = new RegExp(String.raw`(?<![\w'’])(${SEX})\s*[,/-]?\s*(?:aged?\s*)?(\d{1,2})(?![\d,]|\.\d)`, "i");
+const SEX_THEN_AGE_SOURCE = String.raw`(?<![\w'’])(${SEX})\s*[,/-]?\s*(?:aged?\s*)?(\d{1,2})(?![\d,]|\.\d)`;
+const SEX_THEN_AGE = new RegExp(SEX_THEN_AGE_SOURCE, "i");
+
+/**
+ * Everyone a message prices, when it names more than one: "33 year old male, 23 year old
+ * female". The man was quoted and the woman left out, and when the two were said again the
+ * woman's age went out beside the man's sex — "Male, age 23" (chat review 2026-11-30). Read
+ * one way round or the other, never mixed, so a sex is never paired with its neighbour's age.
+ * Fewer than two is nobody: one person is `personInEn`'s.
+ */
+export function peopleInEn(text: string): { age: number; sex: "M" | "F" }[] {
+  const read = (source: string, ageAt: number, sexAt: number) => {
+    const seen = new Set<string>();
+    const out: { age: number; sex: "M" | "F" }[] = [];
+    for (const m of text.matchAll(new RegExp(source, "gi"))) {
+      const person = { age: Number(m[ageAt]), sex: sexOf(m[sexAt]) };
+      const key = `${person.age}${person.sex}`;
+      if (!seen.has(key)) { seen.add(key); out.push(person); }
+    }
+    return out;
+  };
+  const after = read(AGE_THEN_SEX_SOURCE, 1, 2);
+  if (after.length >= 2) return after;
+  const before = read(SEX_THEN_AGE_SOURCE, 2, 1);
+  return before.length >= 2 ? before : [];
+}
 
 /** An age said as an age: "35 years old", "age 35", "aged 35", "I'm 35", "I'm actually 45". */
 // "I'm 35" first: "I'm 35, can I renew until age 80?" is a man of thirty-five, and an age said

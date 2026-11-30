@@ -61,7 +61,7 @@ function lines(priced: { code: string; amount: string }[]): string {
  * is something a customer compares, and they compare it on a phone — so the picture carries
  * the three the sales page shows on one, and the buttons under it are those three by name.
  */
-export function healthMenu(age: number, sex: Sex, today: Date = new Date()): Reply {
+export function healthMenu(age: number, sex: Sex, today: Date = new Date(), named?: readonly string[]): Reply {
   const table = iHealthyTable(today);
   if (age < table.ageMin || age > table.ageMax) {
     return one(`ไอเฮลท์ตี้ อัลตร้า รับประกันอายุ ${table.ageMin}-${table.ageMax} ปีครับ อายุ ${age} ปีอยู่นอกช่วงนี้ ${HEALTH_HAND_OVER}`);
@@ -72,7 +72,10 @@ export function healthMenu(age: number, sex: Sex, today: Date = new Date()): Rep
 
   const sellable = plansFor(table, age).map((p) => p.code);
   const order = table.plans.map((p) => p.code);
-  const priced = pricedPlans(table, age, sex, phoneColumns(order, sellable));
+  // the plans asked for by name, when a few were (`plansNamedIn`); else the three the adverts sell
+  const chosen = named?.filter((code) => sellable.includes(code)) ?? [];
+  const codes = chosen.length >= 2 ? order.filter((code) => chosen.includes(code)) : phoneColumns(order, sellable);
+  const priced = pricedPlans(table, age, sex, codes);
 
   if (priced.length === 0) {
     return one(`ตอนนี้ยังคิดราคาให้ไม่ได้ครับ ${HEALTH_HAND_OVER}`);
@@ -84,7 +87,7 @@ export function healthMenu(age: number, sex: Sex, today: Date = new Date()): Rep
   return {
     messages: [{
       text: `${SEX_WORD[sex]} ${age} ปี เบี้ยรวมต่อปีครับ 🏥\n${lines(priced)}\n${whatIsInIt(table, v)}`,
-      card: `/api/ihealthy-card/table?${cardQuery(table, v)}&fit=phone`,
+      card: `/api/ihealthy-card/table?${cardQuery(table, v)}&fit=phone${chosen.length >= 2 ? `&${new URLSearchParams({ plans: codes.join(",") })}` : ""}`,
     }],
     replies: priced.map((row) => planLabel(row.code)),
   };

@@ -95,10 +95,15 @@ export function productNamedIn(text: string): Product | undefined {
  * contract under it, not a change of subject.
  */
 const TOPICS: [Product, RegExp][] = [
-  ["ihealthy", /ค่ารักษา|ค่าห้อง|เหมาจ่าย|ค่าหมอ|ผู้ป่วยใน|ผู้ป่วยนอก|\bopd\b|\bipd\b|แอดมิท|นอนโรงพยาบาล|นอน\s*รพ|ค่าผ่าตัด|วงเงินค่ารักษา|(?:โรงพยาบาล|รพ\.?)\s*(?:ในเครือ|คู่สัญญา)/i],
+  // "สอบถามเบี้ยสุขภาพ": health said without the word ประกัน, which is the name above — not
+  // ตรวจสุขภาพ or แถลงสุขภาพ, which every plan's application asks (chat review 2026-11-30)
+  ["ihealthy", /(?:เบี้ย|แผน|คุ้มครอง|ดูแล)\s*สุขภาพ|ค่ารักษา|ค่าห้อง|เหมาจ่าย|ค่าหมอ|ผู้ป่วยใน|ผู้ป่วยนอก|\bopd\b|\bipd\b|แอดมิท|นอนโรงพยาบาล|นอน\s*รพ|ค่าผ่าตัด|วงเงินค่ารักษา|(?:โรงพยาบาล|รพ\.?)\s*(?:ในเครือ|คู่สัญญา)/i],
   // "มรดกเก็บออม 50 บาทต่อวัน": a bare มรดก names no plan, but a daily budget beside it can only be this one
   ["lifeprotect", /มรดก.*(?:ต่อวัน|วันละ|\/\s*วัน)|ทุน\s*\d|ทุนประกัน|\d+\s*ล้าน|\d+\s*แสน|(?:จ่าย|ชำระ)\s*(?:เบี้ย)?\s*\d+\s*ปี|อายุ\s*99|เวนคืน|เสียชีวิต/i],
 ];
+
+/** A yearly ceiling on medical bills in millions: "ค่ารักษา10ล้าน", "วงเงินค่ารักษาปีละ 25 ล้าน". */
+const BILL_CEILING = /(?:ค่ารักษา(?:พยาบาล)?|วงเงิน(?:ค่ารักษา)?|เหมาจ่าย|ค่าห้อง)\s*(?:ปีละ|ต่อปี)?\s*\d+(?:[.,]\d+)?\s*(?:ล้าน|แสน)/g;
 
 /**
  * "ประกันโรคร้ายแรง" on its own — what an advertisement's button says — is iShield (owner,
@@ -120,7 +125,20 @@ export function productByTopic(text: string): Product | undefined {
   if (aboutAGroup(text)) return undefined;
   if (CRITICAL_ILLNESS.test(text) && !OTHER_ILLNESS_PLAN.test(text)) return "ishield";
   const found = TOPICS.filter(([, re]) => re.test(text));
-  return found.length === 1 ? found[0][0] : undefined;
+  if (found.length === 1) return found[0][0];
+  /**
+   * "ผญ 28ปี ค่ารักษา10ล้าน": the ten million is the yearly ceiling on the bills, which is
+   * how the adverts sell the health plans, and it read as a Life Protect sum as well — two
+   * subjects, so the customer was shown a menu with no health plan on it. A sum that belongs
+   * to a bill word is the health plan's; with it taken out, if nothing about life is left, the
+   * subject is health.
+   */
+  const lifeAndHealth = found.length === 2 && found.some(([p]) => p === "ihealthy") && found.some(([p]) => p === "lifeprotect");
+  if (lifeAndHealth) {
+    const life = TOPICS.find(([p]) => p === "lifeprotect")![1];
+    if (!life.test(text.replace(BILL_CEILING, " "))) return "ihealthy";
+  }
+  return undefined;
 }
 
 /**
