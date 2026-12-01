@@ -8,7 +8,7 @@ import { abs, box } from "../motion/css";
 import { ease, r2, rise } from "../motion/ease";
 import { fitSize } from "../motion/fit";
 import type { StageLook } from "../types";
-import { frameAir, frameDust, SheetSvg } from "./layouts";
+import { frameAir, frameDust, frameRoom, SheetSvg } from "./layouts";
 import { drawsDust, type StageAir } from "./air";
 import { Cone, KANIT, KANIT_LETTER, type Light } from "./pieces";
 import { stagePalette } from "./palette";
@@ -94,7 +94,8 @@ export function stageContact({ contact, customer, narrator, size, t, clipT, air 
   const light: Light = { stage: WHOLE, x: SHEET.w / 2, spread: 170, opacity: 0.6 * ease(t / 0.7) };
   const tag = { fontSize: u(22), fontWeight: 500, lineHeight: 1.3, whiteSpace: "nowrap", borderRadius: 999, padding: `${u(6)}px ${u(16)}px` } as const;
   return (
-    <div style={{ display: "flex", position: "relative", width: w, height: h, overflow: "hidden", background: pal.ground, fontFamily: KANIT }}>
+    <div style={{ display: "flex", position: "relative", width: w, height: h, overflow: "hidden", background: pal.backdrop ?? pal.ground, fontFamily: KANIT }}>
+      {frameRoom(pal, size)}
       {frameAir({ pal, size, t: clipT ?? t, air, amount: 0.3 })}
       {pal.cones ? (
         <SheetSvg pal={pal} size={size}>

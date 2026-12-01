@@ -2,7 +2,7 @@ import { STORY_CLIP_COLORS as C } from "@/lib/card-theme";
 import { readStageLook, type StageLook } from "../types";
 
 /**
- * ละครตัวเส้น's two looks (owner, 2026-11-30, round 2 spec "Looks"): every colour the stage draws, for the white
+ * ละครตัวเส้น's looks: every colour the stage draws, including the original white
  * Minimalist Stickman look (off-white ground, black lines, one orange-gold accent; no glow, no spotlight cones — a soft
  * ground shadow instead — and no dust) and for round 1's dark stage, whose values here are round 1's exactly (its
  * markup is held to round 1's by tests/prompt-story/stage-palette.test.tsx).
@@ -15,7 +15,7 @@ import { readStageLook, type StageLook } from "../types";
  *   prop or argument to every drawing beneath it: `<Figure pal />`, `<Cone pal />`, `<Rain pal />`, `<Trouble pal />`,
  *   `<Help pal />`, `<Pill pal />`, `<Tick pal />`, `<StageDefs pal />`, `<SheetSvg pal />`, frameAir/frameRain/frameDust
  *   ({ pal }), and the rig, places, props and shots to come (`Rig({ pal })`, `Place({ pal })`, `Prop({ pal })`);
- * - no React context, and no drawing names a colour of its own (STORY_CLIP_COLORS holds them; the palette test checks).
+ * - drawings take their colours from the palette (the palette test checks).
  * A drawing branches on the palette's features (`pal.glow`, `pal.cones`, `pal.dust`, `pal.sweat`, `pal.paperEdge`,
  * `pal.ringBand`, `pal.edge`), never
  * on `pal.look`.
@@ -28,6 +28,21 @@ export type StagePalette = {
   look: StageLook;
   /** the frame's ground */
   ground: string;
+  /** background shading shared by the scene, contact card and joins */
+  backdrop?: string;
+  /** low pools of light and a mirrored actor silhouette */
+  reflectiveFloor?: true;
+  /** Materials for a perspective floor, shaded figures and the solid faces of the set. */
+  depth?: {
+    floorFar: string;
+    floorNear: string;
+    haze: string;
+    castShadow: string;
+    figureShade: string;
+    setFront: string;
+    setSide: string;
+    setTop: string;
+  };
   /** plain words: a heading's small line, a tick's words, a cloud's word */
   words: string;
   /** the figure and every drawn line of a prop; a solid shape's edge */
@@ -237,7 +252,116 @@ const white: StagePalette = {
   contactEdge: C.stwAccent,
 };
 
-export const STAGE_PALETTES: Record<StageLook, StagePalette> = { white, dark };
+const reflection: StagePalette = {
+  ...dark,
+  look: "reflection",
+  ground: "#080807",
+  backdrop: "radial-gradient(ellipse at 50% 64%, #211a14 0%, #080807 66%)",
+  reflectiveFloor: true,
+  words: "#f7f1e7",
+  ink: "#fff6e8",
+  soft: "#63564b",
+  accent: "#ffb052",
+  glow: { warm: "rgba(255,228,186,0.54)", cold: C.stColdGlow, gold: "rgba(255,174,78,0.63)", fire: `rgba(${C.stRed},0.8)` },
+  cones: { red: "237,86,59", gold: "255,176,82", white: "237,223,199" },
+  goldTop: "#ffe2a6",
+  goldBottom: "#f29947",
+  goldSolid: "#ffb052",
+  goldDeep: "#ae5b27",
+  goldEdge: "#ffb052",
+  goldWords: "#ffe2a6",
+  rain: "rgba(181,199,219,0.35)",
+  subBack: "rgba(255,244,218,0.09)",
+  subNow: "#ffe2a6",
+  contact: "#e8d1ab",
+  contactEdge: "rgba(255,176,82,0.55)",
+};
 
-/** a look's palette; no look (or anything but "dark") is white, as readStageLook reads it */
+const cream: StagePalette = {
+  ...white,
+  look: "cream",
+  ground: "#efe5ce",
+  backdrop: "radial-gradient(ellipse at 47% 34%, #f9f2df 8%, #eee2c7 67%, #d6c3a3 100%)",
+  words: "#302820",
+  ink: "#302820",
+  wet: "#302820",
+  sweat: "#685040",
+  soft: "#b8a487",
+  shadow: "#c9b89d",
+  solid: "#e2d2b8",
+  puddle: "#9eb8bb",
+  accent: "#a15321",
+  goldFill: "#8a4c21",
+  goldTop: "#8a4c21",
+  goldBottom: "#e6bb7d",
+  goldSolid: "#e6bb7d",
+  goldDeep: "#674429",
+  ribs: "#bd8b51",
+  smallGold: "#804420",
+  windowWords: "#302820",
+  onGold: "#302820",
+  redEdge: "#9b3f2d",
+  redWords: "#9b3f2d",
+  onRed: "#fff4df",
+  goldEdge: "#ad703e",
+  goldWords: "#804420",
+  pillBack: "rgba(255,248,229,0.9)",
+  tick: "#397363",
+  cloud: "#c4beb0",
+  cloudEdge: "#685040",
+  paper: "#fff4df",
+  paperLine: "#685040",
+  paperEdge: "#685040",
+  blanket: "#a7c2c3",
+  box: "#c49a68",
+  rain: "rgba(65,96,103,0.35)",
+  subBack: "#382b22",
+  subNow: "#f4c681",
+  contact: "#594332",
+  contactBack: "rgba(255,248,229,0.9)",
+  contactEdge: "#ad703e",
+};
+
+const cinematic: StagePalette = {
+  ...dark,
+  look: "cinematic",
+  ground: "#121b29",
+  backdrop: "radial-gradient(ellipse at 50% 62%, #42536a 0%, #27374e 45%, #101925 100%)",
+  depth: {
+    floorFar: "#495266",
+    floorNear: "#142031",
+    haze: "#b2cce9",
+    castShadow: "#081019",
+    figureShade: "#68788e",
+    setFront: "#414e62",
+    setSide: "#263244",
+    setTop: "#78869b",
+  },
+  words: "#f1f5ff",
+  ink: "#eee0c9",
+  soft: "#8e9eb2",
+  wet: "#adcce5",
+  accent: "#edac55",
+  glow: null,
+  dust: null,
+  cones: { red: "239,136,97", gold: "255,186,100", white: "235,216,185" },
+  goldTop: "#ffe4ad",
+  goldBottom: "#efa450",
+  goldSolid: "#d49145",
+  goldDeep: "#805326",
+  ribs: "#805326",
+  redEdge: "#d37162",
+  redWords: "#ffbbb0",
+  goldEdge: "#edac55",
+  goldWords: "#ffe0a6",
+  subBack: "rgba(10,18,30,0.85)",
+  subNow: "#ffd898",
+  contact: "#e5e8f3",
+  contactBack: "rgba(10,18,30,0.72)",
+  contactEdge: "#8899b3",
+};
+
+export const STAGE_PALETTES: Record<StageLook, StagePalette> = { white, dark, reflection, cream, cinematic };
+
+/** A missing look uses the white palette. */
 export const stagePalette = (look?: StageLook): StagePalette => STAGE_PALETTES[readStageLook(look)];

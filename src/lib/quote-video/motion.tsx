@@ -716,7 +716,7 @@ function PriceJar({ c, t }: { c: MotionContext; t: number }) {
             <path d={JAR_SHIELD} fill={GOLD} stroke={WHITE} strokeWidth={5} />
           </g>
         </svg>
-        <div style={abs({ left: 0, width: 720, top: 250, flexDirection: "column", alignItems: "center", opacity: ease(turn) })}>
+        <div data-quote-surface="fill" style={abs({ left: 0, width: 720, top: 250, flexDirection: "column", alignItems: "center", opacity: ease(turn) })}>
           <div style={box({ fontSize: f.lead.amount.length > 9 ? 56 : 66, fontWeight: 700, color: NAVY })}>{f.lead.amount}</div>
           <div style={box({ fontSize: 40, fontWeight: 600, color: NAVY })}>บาท</div>
         </div>

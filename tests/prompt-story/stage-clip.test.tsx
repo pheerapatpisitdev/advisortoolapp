@@ -164,7 +164,8 @@ describe("the round-2 stage sample clips (story shots)", () => {
     const src = readFileSync(join(__dirname, "../../remotion/src/StoryClip.tsx"), "utf8");
     expect(src).toMatch(/const look = readStageLook\(freeIn\?\.stageLook\)/);
     expect(src).toMatch(/stageLayer\(\{[^}]*\blook\b[^}]*\}\)/);
-    expect(src).toContain("background: stage ? stagePalette(look).ground");
+    expect(src).toContain("const pal = stagePalette(look)");
+    expect(src).toContain("background: stage ? (pal.backdrop ?? pal.ground)");
     expect(src).not.toContain("STORY_CLIP_COLORS.stGround");
   });
 

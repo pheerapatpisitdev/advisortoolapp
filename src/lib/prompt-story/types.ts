@@ -136,9 +136,10 @@ export function plainStage(screen: string): StageLayout {
 }
 
 /** ละครตัวเส้น round 2: story shots composed from a library (spec 2026-11-30-stage-storyboard-design.md). A stage scene has `stage` xor `shots` (1–3) */
-export type StageLook = "white" | "dark";
-/** anything but "dark" reads as white: a round-1 draft with no look opens in white */
-export const readStageLook = (v: unknown): StageLook => (v === "dark" ? "dark" : "white");
+export type StageLook = "white" | "dark" | "reflection" | "cream" | "cinematic";
+/** Unset and unrecognized looks use the original default. */
+export const readStageLook = (v: unknown): StageLook =>
+  v === "dark" || v === "reflection" || v === "cream" || v === "cinematic" ? v : "white";
 
 export const STAGE_ACTIONS = ["stand", "walk", "run", "sit", "clutch", "kneel", "lie", "cry", "sad", "cheer", "phone", "think", "point", "carry"] as const;
 export type StageAction = (typeof STAGE_ACTIONS)[number];

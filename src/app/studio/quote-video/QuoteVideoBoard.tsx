@@ -157,7 +157,7 @@ const TELL_HINT: Record<Tell, string> = {
   old: "Motion Graphic แบบที่ใช้อยู่ทุกวันนี้ เลือกธีมและความยาวได้",
 };
 /** the rows a recipe does not use fold into this one line (owner, 2026-11-12, 2ก) */
-const RECIPE_FOLD = "สูตรนี้มีสี ความยาว และบทของตัวเอง · ยาวประมาณ 25 วินาที · ไม่ใส่ชื่อลูกค้า · ราคาเท่า Motion Graphic";
+const RECIPE_FOLD = "สูตรนี้มีสี ความยาว และบทของตัวเอง · ยาวประมาณ 25 วินาที · ไม่ใส่ชื่อลูกค้า · ราคาเท่า Motion Graphic · ใช้ «แบบเดิม» ในการเล่าเพื่อเลือกธีม";
 /** สุ่มให้'s little picture: the three recipes' grounds side by side */
 const RANDOM_TILE = `linear-gradient(135deg, ${RECIPE_COLORS.ask.yellow} 0 33%, ${RECIPE_COLORS.life.ground} 33% 66%, ${RECIPE_COLORS.versus.blue} 66%)`;
 /** the four lengths (owner, 2026-10-13: up to 2 minutes; told.ts sceneOrder) */
@@ -710,7 +710,7 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
       <span className={label}>ธีม</span>
       <div className="flex flex-wrap gap-2">
         {STANDING_THEMES.map((k) => (
-          <button key={k} type="button" className={chip(theme === k)} onClick={() => pickTheme(k)}>
+          <button key={k} type="button" aria-pressed={theme === k} className={chip(theme === k)} onClick={() => pickTheme(k)}>
             <span aria-hidden className="inline-block h-3.5 w-5 shrink-0 rounded-[3px] border border-black/15" style={{ background: THEME_LABELS[k].swatch }} />
             {THEME_LABELS[k].name}
           </button>
@@ -796,6 +796,7 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
     look: [
       kind === "quote" && !recipeOn ? ({ short: "สั้น", full: "เต็ม", long: "90 วิ", max: "2 นาที" } as const)[length] : "",
       kind === "quote" ? (style === "motion" ? "Motion" : "ปกติ") : THEME_LABELS[theme].name,
+      kind === "quote" && style === "motion" && !recipeOn && theme === "cinematic" ? THEME_LABELS[theme].name : "",
       // the recipe, as the finished clip's card names it
       recipeOn ? (chosen ? RECIPE_NAMES[chosen] : "สุ่มสูตร") : "",
       SIZE_CHOICES.find((c) => c.size === shownSize)?.name.split(" ")[0] ?? "",

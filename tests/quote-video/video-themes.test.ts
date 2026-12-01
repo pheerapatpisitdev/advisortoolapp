@@ -1,25 +1,51 @@
-import { createElement as h, isValidElement, type ReactElement, type ReactNode } from "react";
+import { createElement as h, Fragment, isValidElement, type ReactElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { myColorPalette, POSTER_THEMES, QUOTE_VIDEO_COLORS as C, VIDEO_FESTIVAL_COLORS, VIDEO_THEME_COLORS } from "@/lib/card-theme";
 import { DEFAULT_THEME, readTheme, STANDING_THEMES, THEME_KEYS, THEME_LABELS } from "@/lib/quote-video/theme-keys";
-import { themed } from "@/lib/quote-video/themes";
+import { themeBack, themed } from "@/lib/quote-video/themes";
 import { a, El, motionFrame, type MotionContext } from "@/lib/quote-video/motion";
+import { cinematicHero } from "@/lib/quote-video/cinematic";
+import { checked } from "@/lib/quote-video/check-input";
+import { quotePartsFor } from "@/lib/quote-video/make";
 import { quoteVideoFacts, quoteVideoScript, type VideoInput } from "@/lib/quote-video/script";
 import { textClips } from "../helpers/text-clips";
+import { SIZES } from "@/lib/quote-video/timeline";
 import { wideQuoteFrame, type WideQuoteContext } from "@/lib/quote-video/wide";
 
 type El = ReactElement<{ style?: Record<string, unknown>; children?: ReactNode }>;
 const kids = (e: El) => [e.props.children].flat().filter(isValidElement) as El[];
 
 describe("วิดีโอนำเสนอ themes (owner, 2026-10-17)", () => {
-  it("offers ไวท์บอร์ด first, then แบบเดิม, and reads any other look as ไวท์บอร์ด (owner chose ก ก, 2026-11-21; ธีมเทศกาล out 2026-11-20)", () => {
-    expect(STANDING_THEMES).toEqual(["board", "navy"]);
-    expect(THEME_KEYS).toEqual(["board", "navy"]);
+  it("offers ไวท์บอร์ด first, then แบบเดิม and ฉากลึก แสงภาพยนตร์", () => {
+    expect(STANDING_THEMES).toEqual(["board", "navy", "cinematic"]);
+    expect(THEME_KEYS).toEqual(["board", "navy", "cinematic"]);
     expect(DEFAULT_THEME).toBe("board");
     expect(THEME_LABELS.navy.name).toBe("แบบเดิม");
     // โน้ตแปะ and ตัวหนังสือเด้ง taken away 2026-11-21, ธีมเทศกาล 2026-11-20, and every look taken away before
     for (const gone of ["sticky", "kinetic", "festival", "paper", "glass", "mine", "editorial", "collage", "clean", "gold", undefined]) expect(readTheme(gone)).toBe("board");
     expect(readTheme("navy")).toBe("navy");
+    expect(readTheme("cinematic")).toBe("cinematic");
+  });
+
+  it.each(["portrait", "square", "landscape"] as const)("renders a cinematic opening over the perspective stage in %s with the quote's actual figure", (size) => {
+    const v: VideoInput = { product: "LIFEPROTECT", variant: "WLF19H", age: 35, sex: "M", sumAssured: 1_000_000, style: "motion", theme: "cinematic", size };
+    const input = checked(v);
+    if (typeof input === "string") throw new Error(input);
+    const facts = quoteVideoFacts(input)!;
+    const contact = { name: "ตัวอย่าง", phone: "0812345678" };
+    const script = quoteVideoScript(facts, "", "F", "full");
+    const parts = quotePartsFor({ input, customer_name: "" }, contact, script.map(() => 8));
+    expect(parts.motion$?.theme).toBe("cinematic");
+    expect(parts.script).toEqual(script);
+    const c: MotionContext = { facts, customer: "", contact, words: [], voiceSec: 8, hero: cinematicHero };
+    const frame = size === "portrait" ? motionFrame("lead", c, 8) : wideQuoteFrame("lead", c, 8, size);
+    const { w, h: height } = SIZES[size];
+    const html = renderToStaticMarkup(h(Fragment, null, themeBack("cinematic", w, height), themed(frame, "cinematic")));
+    expect(html).toContain('data-stage-depth="room"');
+    expect(html).toContain('data-cinematic-hero="true"');
+    expect(html).toContain(facts.lead.amount);
+    expect(html).toContain(facts.planLine);
   });
 
   it("leaves a navy frame as it was", () => {
@@ -27,6 +53,20 @@ describe("วิดีโอนำเสนอ themes (owner, 2026-10-17)", () =
     expect(themed(frame, "navy")).toBe(frame);
     // ธีมเทศกาล without its festival named draws as น้ำเงินทอง
     expect(themed(frame, "festival")).toBe(frame);
+  });
+
+  it("keeps light text readable on cinematic pricing badges", () => {
+    const frame = h("div", { style: { background: C.motionGreen, color: C.paper } }, "จ่ายเบี้ยแค่ 19 ปี");
+    const badge = themed(frame, "cinematic") as El;
+    expect(badge.props.style?.background).toBe(VIDEO_THEME_COLORS.cinematic.statusFill.green);
+    expect(badge.props.style?.color).toBe(VIDEO_THEME_COLORS.cinematic.ink);
+  });
+
+  it("uses dark text on the golden shield in the cinematic savings-jar variant", () => {
+    const facts = quoteVideoFacts({ product: "LIFEPROTECT", variant: "WLF19H", age: 35, sex: "M", sumAssured: 1_000_000 })!;
+    const ctx: MotionContext = { facts, customer: "", contact: { name: "", phone: "" }, words: [], voiceSec: 8, priceJar: true };
+    const html = renderToStaticMarkup(themed(motionFrame("price", ctx, 7), "cinematic"));
+    expect(html).toContain(`color:${VIDEO_THEME_COLORS.cinematic.onFill}">${facts.lead.amount}<`);
   });
 
   it("repaints ธีมเทศกาล in its festival's colours", () => {

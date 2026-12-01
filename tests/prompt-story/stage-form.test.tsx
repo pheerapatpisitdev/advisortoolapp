@@ -90,8 +90,14 @@ describe("the price line in ละครตัวเส้น", () => {
 });
 
 describe("the look of ละครตัวเส้น (Task 10)", () => {
-  it("shows พื้นขาว เส้นดำ (ใหม่, checked) then เวทีมืด under ละครตัวเส้น", () => {
-    expect(radios("หน้าตาละครตัวเส้น")).toEqual([{ on: "true", text: "พื้นขาว เส้นดำ ใหม่" }, { on: "false", text: "เวทีมืด" }]);
+  it("offers five looks, with พื้นขาว เส้นดำ as the default", () => {
+    expect(radios("หน้าตาละครตัวเส้น")).toEqual([
+      { on: "true", text: "พื้นขาว เส้นดำ" },
+      { on: "false", text: "เวทีมืด" },
+      { on: "false", text: "พื้นดำ เงาสะท้อน ใหม่" },
+      { on: "false", text: "กระดาษครีม เส้นหมึก ใหม่" },
+      { on: "false", text: "ฉากลึก แสงภาพยนตร์ ใหม่" },
+    ]);
   });
   it("is drawn by the stage form only", async () => {
     const { StageLookChips } = await import("@/app/studio/prompt-story/PromptStoryBoard");
@@ -106,13 +112,19 @@ describe("the look of ละครตัวเส้น (Task 10)", () => {
     expect("stageLook" in writeArgs({ ...a, design: "motion", stageLook: "dark" })).toBe(false);
     expect("stageLook" in writeArgs({ ...a, design: "classic", stageLook: "dark" })).toBe(false);
     expect(makeArgs("stage", "dark")).toEqual({ design: "stage", stageLook: "dark" });
+    expect(makeArgs("stage", "reflection")).toEqual({ design: "stage", stageLook: "reflection" });
+    expect(makeArgs("stage", "cream")).toEqual({ design: "stage", stageLook: "cream" });
+    expect(makeArgs("stage", "cinematic")).toEqual({ design: "stage", stageLook: "cinematic" });
     expect(makeArgs("stage")).toEqual({ design: "stage", stageLook: "white" });
     expect(makeArgs("motion", "dark")).toEqual({ design: "motion" });
     expect(makeArgs("classic", "dark")).toEqual({});
   });
-  it("reads the remembered look: dark only when stored dark", async () => {
+  it("reads the remembered look or uses white as the default", async () => {
     const { readStageLook } = await import("@/lib/prompt-story/types");
     expect(readStageLook("dark")).toBe("dark");
+    expect(readStageLook("reflection")).toBe("reflection");
+    expect(readStageLook("cream")).toBe("cream");
+    expect(readStageLook("cinematic")).toBe("cinematic");
     expect(readStageLook(undefined)).toBe("white");
   });
   it("changing the look needs no rewrite: the stale notice ignores it", async () => {

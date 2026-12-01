@@ -738,7 +738,7 @@ function maxZoom(words: Box[], action: Box[], ceiling: number): number {
 /* ---------------------------------------------------------------- the drawing */
 
 /** what a shot draws: its sheet, its frame's rain (amount, shelter) and frame extras, its lights and air */
-export type ShotDrawn = { sheet: JSX.Element; rain: number; shelter?: Shelter; lights: Light[]; frame?: (x0: number, x1: number) => JSX.Element | null; air: StageAir };
+export type ShotDrawn = { sheet: JSX.Element; rain: number; shelter?: Shelter; lights: Light[]; frame?: (x0: number, x1: number) => JSX.Element | null; air: StageAir; roomShift: number };
 
 /** the split's divider, across the frame (layouts.tsx's) */
 const DIVIDER_Y = 351;
@@ -766,8 +766,9 @@ export function shotDrawn(shot: ActShot, ctx: StageCtx, u: number, t: number, pa
   const bandDraw = plan.bands.map((b, bi) => {
     const slot: Slot = { band: b.band, k: b.k, split: plan.bands.length > 1, cast: [], props: [] };
     const g = b.band.ground;
+    const lightX = (a: BandPlan["actors"][number]) => pal.cones && !pal.reflectiveFloor && !pal.depth ? a.mark : a.x;
     b.actors.forEach((a) => {
-      const [x, ground] = onCam(toSheet(slot, [pal.cones ? a.mark : a.x, g]));
+      const [x, ground] = onCam(toSheet(slot, [lightX(a), g]));
       lights.push({ stage: { y0: onCam([0, b.band.y0])[1], y1: onCam([0, b.band.y1])[1], ground }, x, spread: 90 * b.k * s, opacity: 0.8 });
     });
     b.props.forEach((p) => {
@@ -777,10 +778,10 @@ export function shotDrawn(shot: ActShot, ctx: StageCtx, u: number, t: number, pa
     const strikes = cloud && b.props.some((p) => p.prop.kind === "cloud");
     return (
       <g key={bi} transform={b.k === 1 ? undefined : `translate(${MID} ${g}) scale(${b.k}) translate(${-MID} ${-g})`}>
-        {b.actors.map((a, i) => <Cone key={i} pal={pal} stage={b.local} tone={toneOf(a.actor)} x={pal.cones ? a.mark : a.x} spread={90} opacity={0.8} />)}
+        {b.actors.map((a, i) => <Cone key={i} pal={pal} stage={b.local} tone={toneOf(a.actor)} x={lightX(a)} spread={90} opacity={0.8} />)}
         <Place kind={shot.place} band={b.local} pal={pal} t={t} closed={b.shut} plate={false} />
         {b.actors.map((a, i) => (a.stool ? <Seat key={i} x={a.x} band={b.local} pal={pal} /> : null))}
-        {b.actors.map((a, i) => <Rig key={i} x={a.x} ground={a.ground} s={1} face={a.face} pose={a.pose} pal={pal} cold={hurts(a.actor)} opacity={1} />)}
+        {b.actors.map((a, i) => <Rig key={i} x={a.x} ground={a.ground} s={1} face={a.face} pose={a.pose} pal={pal} cold={hurts(a.actor)} opacity={1} onFloor={a.ground === g} />)}
         {/* the big number over the bills, whose papers fall clear of its headline and unit */}
         {b.props.map((p, i) => ({ p, i })).sort((x, y) => Number(x.p.prop.kind === "number") - Number(y.p.prop.kind === "number")).map(({ p, i }) => (
           <Prop key={i} prop={p.prop} at={p.at} band={b.local} pal={pal} t={t} p={p.p} strike={p.prop.kind === "cloud" ? hit : 0} sky={false} keepOff={p.prop.kind === "bill" ? numberStretch(b.props) : undefined} />
@@ -828,6 +829,7 @@ export function shotDrawn(shot: ActShot, ctx: StageCtx, u: number, t: number, pa
   return {
     sheet,
     air,
+    roomShift: (tx + MID * (s - 1)) * 0.22,
     rain: air === "rain" ? (cloud ? 0.8 : 0.6) : 0,
     shelter: shelters.length ? (x, y) => shelters.some((f) => f(x, y)) : undefined,
     lights,

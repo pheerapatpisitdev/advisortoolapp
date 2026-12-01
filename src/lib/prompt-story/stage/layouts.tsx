@@ -7,6 +7,7 @@ import { Cone, Dust, Figure, Help, KANIT, KANIT_LETTER, Pill, Rain, StageDefs, T
 import { drawsDust, type StageAir } from "./air";
 import { sceneShotAt, shotDrawn } from "./shots";
 import { stagePalette, type StagePalette } from "./palette";
+import { DepthRoom } from "./depth";
 import { countShown, LOWER, SHEET, sheetBox, STAGE_BEATS, UPPER, WHOLE, type StageBand } from "./sheet";
 
 /**
@@ -94,6 +95,12 @@ function frameView(size: VideoSize, children: (x0: number, y0: number, vw: numbe
       {children(x0, y0, vw, vh)}
     </svg>
   );
+}
+
+export function frameRoom(pal: StagePalette, size: VideoSize, split = false, shift = 0): JSX.Element | null {
+  const depth = pal.depth;
+  if (!depth) return null;
+  return frameView(size, (x0, y0, w, h) => <DepthRoom depth={depth} seam={pal.soft} x0={x0} y0={y0} w={w} h={h} split={split} shift={shift} />);
 }
 
 /**
@@ -416,10 +423,13 @@ export function stageBody(scene: PromptScene, ctx: StageCtx, t: number): JSX.Ele
   const pal = stagePalette(ctx.look);
   if (scene.shots?.length && !(scene.showFigure && ctx.figure)) return shotsBody(scene, ctx, t, pal);
   const air = ctx.air ?? "rain";
-  const d = scene.showFigure && ctx.figure ? figureCard(ctx.figure, t, pal) : drawn(scene.stage ?? plainStage(scene.screen), ctx, t, pal);
+  const figure = scene.showFigure ? ctx.figure : null;
+  const layout = scene.stage ?? plainStage(scene.screen);
+  const d = figure ? figureCard(figure, t, pal) : drawn(layout, ctx, t, pal);
   const head = d.heading && ctx.heading && ctx.heading[1] ? <Heading pal={pal} small={ctx.heading[0]} big={ctx.heading[1]} /> : null;
   return (
-    <div style={{ display: "flex", position: "relative", width: w, height: h, overflow: "hidden", background: pal.ground, fontFamily: KANIT }}>
+    <div style={{ display: "flex", position: "relative", width: w, height: h, overflow: "hidden", background: pal.backdrop ?? pal.ground, fontFamily: KANIT }}>
+      {frameRoom(pal, ctx.size, !figure && layout.kind === "split")}
       {frameAir({ pal, size: ctx.size, t: ctx.clipT ?? t, air, amount: d.rain, shelter: d.shelter, extra: d.frame })}
       <SheetSvg pal={pal} size={ctx.size}>
         {d.sheet}
@@ -439,11 +449,13 @@ function shotsBody(scene: PromptScene, ctx: StageCtx, t: number, pal: StagePalet
   const { w, h } = SIZES[ctx.size];
   const shots = scene.shots!;
   const at = sceneShotAt(scene, ctx.dur, t);
-  const d = shotDrawn(shots[at.index], ctx, at.u, t - at.at, pal);
+  const shot = shots[at.index];
+  const d = shotDrawn(shot, ctx, at.u, t - at.at, pal);
   const clipT = ctx.clipT ?? t;
   return (
-    <div style={{ display: "flex", position: "relative", width: w, height: h, overflow: "hidden", background: pal.ground, fontFamily: KANIT }}>
+    <div style={{ display: "flex", position: "relative", width: w, height: h, overflow: "hidden", background: pal.backdrop ?? pal.ground, fontFamily: KANIT }}>
       <div style={{ display: "flex", position: "absolute", left: 0, top: 0, width: w, height: h, opacity: r2(at.fade) }}>
+        {frameRoom(pal, ctx.size, shot.camera === "split", d.roomShift)}
         {frameAir({ pal, size: ctx.size, t: clipT, air: d.air, amount: d.rain, shelter: d.shelter, extra: d.frame })}
         <SheetSvg pal={pal} size={ctx.size} open>
           {d.sheet}

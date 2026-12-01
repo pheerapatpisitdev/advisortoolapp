@@ -54,7 +54,7 @@ fi
 #    stage kind, trouble and help, portrait and landscape, with their rain, dust and ambience), at once
 g run jobs update remotion-port --region "$REGION" --image "$IMAGE"
 pids=()
-for theme in paper st-pool48 st-free c-lp r-ask st-health-roomcost st-neon-health st-money-lifeneed st-meta-mythjinx st-save-retiresave st-health2-ipdopd ad-lp st-free-stage st-free-stage-2 st-free-stage-white st-free-stage-mix; do
+for theme in paper cinematic st-pool48 st-free c-lp r-ask st-health-roomcost st-neon-health st-money-lifeneed st-meta-mythjinx st-save-retiresave st-health2-ipdopd ad-lp st-free-stage st-free-stage-2 st-free-stage-white st-free-stage-mix st-free-stage-cinematic; do
   g run jobs execute remotion-port --region "$REGION" --wait --args=node,cloudrun/smoke.mjs \
     --update-env-vars "THEME=$theme,PUBLIC=build/public,PREFIX=ship" >/dev/null 2>&1 &
   pids+=("$!:$theme")

@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { AbsoluteFill, Audio, continueRender, delayRender, Sequence, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { motionBackground, motionBgHeight, motionFrame, type MotionContext } from "@/lib/quote-video/motion";
+import { cinematicHero } from "@/lib/quote-video/cinematic";
 import { wideQuoteFrame } from "@/lib/quote-video/wide";
 import { lookFill, lookOf, mineFront, themeBack, themeBackground, themed } from "@/lib/quote-video/themes";
 import { TRANSITIONS } from "@/lib/quote-video/job";
@@ -229,6 +230,7 @@ export function Clip(p: ClipProps) {
     const c: MotionContext = {
       facts: p.facts, narrator: p.narrator, customer: p.customer, contact,
       words: sc.voice.split(" ").filter(Boolean), voiceSec: sc.voiceSec, ...p.shown,
+      ...(p.theme === "cinematic" ? { hero: cinematicHero } : {}),
       ...(p.ad && sc.key === "contact" ? { ctaTitle: ctaTitle(p.ad.cta, w) } : {}),
     };
     // the ground drifts up the scene (down on every other one), as buildJob's crop does

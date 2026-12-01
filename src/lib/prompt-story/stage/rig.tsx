@@ -1,6 +1,7 @@
 import type { StageAction } from "../types";
 import { clamp, inout, r2 } from "../motion/ease";
-import { GLOW } from "./pieces";
+import { FloorReflection, GLOW } from "./pieces";
+import { DEPTH_HEAD } from "./depth";
 import type { StagePalette } from "./palette";
 
 /**
@@ -281,7 +282,7 @@ export function rigPoints({ x, ground, s, face, pose }: RigPlace): RigPoints {
 const pt = (q: P2) => `${r2(q[0])} ${r2(q[1])}`;
 const line = (...qs: P2[]) => `M${qs.map(pt).join(" L")}`;
 
-type RigProps = RigPlace & { pal: StagePalette; cold?: boolean; opacity: number };
+type RigProps = RigPlace & { pal: StagePalette; cold?: boolean; opacity: number; onFloor?: boolean };
 
 /**
  * the figure in its pose, feet (or its lowest point) at (x, ground), about 160 units tall at s 1, facing right (face 1)
@@ -290,7 +291,7 @@ type RigProps = RigPlace & { pal: StagePalette; cold?: boolean; opacity: number 
  * hand at the face shows). In a look that glows, a blurred copy in its warm glow (cold: its cold one) lies under it,
  * as round 1's Figure.
  */
-export function Rig({ x, ground, s, face, pose, pal, cold = false, opacity }: RigProps) {
+export function Rig({ x, ground, s, face, pose, pal, cold = false, opacity, onFloor = true }: RigProps) {
   if (opacity <= 0) return null;
   const j = joints(pose);
   const far = line(j.sh, j.elbow2, j.hand2);
@@ -299,18 +300,20 @@ export function Rig({ x, ground, s, face, pose, pal, cold = false, opacity }: Ri
   const halo = pal.glow ? (cold ? pal.glow.cold : pal.glow.warm) : undefined;
   const hx = r2(j.head[0]);
   const hy = r2(j.head[1]);
+  const paths = `${far} ${body} ${near}`;
   return (
     <g opacity={r2(clamp(opacity))} transform={`translate(${r2(x)} ${r2(ground)}) scale(${r2(s * face)} ${r2(s)})`}>
+      {pal.reflectiveFloor && onFloor ? <FloorReflection paths={paths} ink={pal.ink} width={LINE} head={[hx, hy]} radius={HEAD_R} /> : null}
       {halo ? (
         <g filter={GLOW} stroke={halo} strokeWidth={LINE + 3} fill="none" strokeLinecap="round" strokeLinejoin="round">
-          <path d={`${far} ${body} ${near}`} />
+          <path d={paths} />
           <circle cx={hx} cy={hy} r={HEAD_R} />
         </g>
       ) : null}
       <g stroke={pal.ink} strokeWidth={LINE} fill="none" strokeLinecap="round" strokeLinejoin="round">
-        <path d={far} />
+        <path d={far} stroke={pal.depth?.figureShade} />
         <path d={body} />
-        <circle cx={hx} cy={hy} r={HEAD_R} fill={pal.ground} />
+        <circle cx={hx} cy={hy} r={HEAD_R} fill={pal.depth ? DEPTH_HEAD : pal.reflectiveFloor ? pal.ink : pal.ground} strokeWidth={pal.depth ? 1.5 : undefined} />
         <path d={near} />
       </g>
     </g>

@@ -135,5 +135,11 @@ export const STAGE_SHOT_SAMPLES: { name: string; size: VideoSize; input: PromptS
   { name: "st-free-stage-mix", size: "landscape", input: mix },
 ];
 
+export const STAGE_LOOK_SAMPLES: typeof STAGE_SHOT_SAMPLES = [
+  { name: "st-free-stage-reflection", size: "portrait", input: { ...white, stageLook: "reflection" } },
+  { name: "st-free-stage-cream", size: "portrait", input: { ...white, stageLook: "cream" } },
+  { name: "st-free-stage-cinematic", size: "portrait", input: { ...white, stageLook: "cinematic" } },
+];
+
 /** a spoken line's length in the samples: about 9 letters a second, at least 2.5 s (prepare.test.ts secsOf) */
 export const sampleSecs = (voice: string) => Math.max(2.5, [...voice].length / 9);

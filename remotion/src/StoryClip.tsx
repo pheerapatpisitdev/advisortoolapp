@@ -115,6 +115,7 @@ export function StoryClip(p: StoryClipProps) {
   const rainy = stage && freeIn ? clipRainy(freeIn.scenes, Boolean(figure)) : false;
   // ละครตัวเส้น: the clip's look, which every layer is drawn in and whose ground the joins pass through
   const look = readStageLook(freeIn?.stageLook);
+  const pal = stagePalette(look);
   const wipes: number[] = [];
   const layers = p.scenes.map((sc, s) => {
     if (T < sc.start || T >= sc.start + sc.dur) return null;
@@ -171,7 +172,7 @@ export function StoryClip(p: StoryClipProps) {
     );
   });
   return (
-    <AbsoluteFill className={lookIn?.art === "paper" ? "sat paper" : lookIn?.art === "minimal" && lookIn.ground === "warm" ? "sat warm" : "sat"} style={{ background: stage ? stagePalette(look).ground : motion ? STORY_CLIP_COLORS.mgInk : "#000" }}>
+    <AbsoluteFill className={lookIn?.art === "paper" ? "sat paper" : lookIn?.art === "minimal" && lookIn.ground === "warm" ? "sat warm" : "sat"} style={{ background: stage ? (pal.backdrop ?? pal.ground) : motion ? STORY_CLIP_COLORS.mgInk : "#000" }}>
       <style>{SATORI_CSS}{PAPER_CSS}</style>
       {layers}
       {/* โมชันกราฟิก: the gold edge of the join running now, over the scenes, and a bar a scene along the top */}

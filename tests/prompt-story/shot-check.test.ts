@@ -140,8 +140,10 @@ describe("checkedPromptStory with shots", () => {
     expect(r).toMatch(/^ฉากที่ 2: ช็อตที่ 2 ตัวละคร 1 ท่าทาง: /);
     expect(checkedPromptStory(form([base({ shots: [shot, shot, shot, shot] }), base(), base()]), "F")).toMatch(/^ฉากที่ 1: ช็อต: /);
   });
-  it("keeps stageLook dark, reads anything else as white, and only for stage", () => {
-    expect((checkedPromptStory(form([base(), base(), base()], { stageLook: "dark" }), "F") as Out).stageLook).toBe("dark");
+  it("keeps recognized stage looks, falls back to white, and stores them for stage only", () => {
+    for (const stageLook of ["white", "dark", "reflection", "cream", "cinematic"]) {
+      expect((checkedPromptStory(form([base(), base(), base()], { stageLook }), "F") as Out).stageLook).toBe(stageLook);
+    }
     expect((checkedPromptStory(form([base(), base(), base()], { stageLook: "x" }), "F") as Out).stageLook).toBe("white");
     expect((checkedPromptStory(form([base(), base(), base()]), "F") as Out).stageLook).toBe("white");
     expect("stageLook" in (checkedPromptStory(form([1, 2, 3].map(() => ({ voice: "ก", screen: "ข", picture: "a" })), { design: "motion", stageLook: "dark" }), "F") as object)).toBe(false);

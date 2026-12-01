@@ -513,6 +513,8 @@ export interface VideoThemePalette {
   /** a white card, and the words on it */
   card: string; onCard: string; onCardRgb: string;
   second: string; red: string; green: string; pen: string; bluePen: string;
+  /** Darker status fills when those colors sit behind light text. */
+  statusFill?: { red: string; green: string };
   /** the subtitle's band, its words and the word being said */
   subBg: string; subInk: string; subRgb: string; subAccent: string;
   /** the face every word is set in: Plex unless the theme has its own (renderPng loads it) */
@@ -536,6 +538,13 @@ export interface VideoThemePalette {
 }
 
 export const VIDEO_THEME_COLORS = {
+  cinematic: {
+    ink: "#f1f5ff", inkRgb: "241,245,255", accent: "#ffe4ad", fill: "#eeb166", onFill: "#22202a",
+    card: "#f5f1e8", onCard: "#172436", onCardRgb: "23,36,54", second: "#a9c8e9", red: "#ffb9aa", green: "#9fe2c3", pen: "#9f3e2e", bluePen: "#315883",
+    statusFill: { red: "#883d35", green: "#225a4b" },
+    subBg: "rgba(10,18,30,0.88)", subInk: "#f1f5ff", subRgb: "241,245,255", subAccent: "#ffe4ad",
+    ground: "#121b29", shapes: [],
+  },
   paper: {
     ink: "#22252b", inkRgb: "34,37,43", accent: "#c2412d", fill: "#f2c75c", onFill: "#22252b",
     card: "#fbf8f0", onCard: "#22252b", onCardRgb: "34,37,43", second: "#d6a63a", red: "#c2412d", green: "#2f7d4f", pen: "#c2412d", bluePen: "#2f5fa8",

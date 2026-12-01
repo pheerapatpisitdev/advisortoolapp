@@ -45,7 +45,13 @@ const DESIGNS: { id: FormDesign; name: string; tag?: string }[] = [
 const PAINTERS: { id: PromptStoryInput["painter"]; name: string }[] = [{ id: "standard", name: "มาตรฐาน" }, { id: "sharp", name: "คมชัด" }, { id: "gemini", name: "Gemini" }];
 const SCENES = SCENE_COUNTS;
 const LOOK_KEY = "prompt-story-look";
-const STAGE_LOOKS: { id: StageLook; name: string; tag?: string }[] = [{ id: "white", name: "พื้นขาว เส้นดำ", tag: "ใหม่" }, { id: "dark", name: "เวทีมืด" }];
+const STAGE_LOOKS: { id: StageLook; name: string; tag?: string }[] = [
+  { id: "white", name: "พื้นขาว เส้นดำ" },
+  { id: "dark", name: "เวทีมืด" },
+  { id: "reflection", name: "พื้นดำ เงาสะท้อน", tag: "ใหม่" },
+  { id: "cream", name: "กระดาษครีม เส้นหมึก", tag: "ใหม่" },
+  { id: "cinematic", name: "ฉากลึก แสงภาพยนตร์", tag: "ใหม่" },
+];
 const DEFAULT_LOOK: Look = { size: "portrait", narrator: "F", voice: "", gemini: "" };
 
 /** the remembered look and, with it, the remembered design (read from the same stored object) */
@@ -57,7 +63,7 @@ function readDesignKept(): FormDesign {
   }
 }
 
-/** the remembered look of ละครตัวเส้น, from the same stored object (white unless dark was kept) */
+/** the remembered look of ละครตัวเส้น, from the same stored object */
 function readStageLookKept(): StageLook {
   try {
     return readStageLook((JSON.parse(localStorage.getItem(LOOK_KEY) ?? "null") as { stageLook?: unknown } | null)?.stageLook);
@@ -66,7 +72,7 @@ function readStageLookKept(): StageLook {
   }
 }
 
-/** the two looks of ละครตัวเส้น: drawn under ละครตัวเส้น only */
+/** the looks offered under ละครตัวเส้น */
 export function StageLookChips({ design, look, onPick }: { design: FormDesign; look: StageLook; onPick: (l: StageLook) => void }) {
   if (design !== "stage") return null;
   return (

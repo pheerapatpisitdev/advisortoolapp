@@ -19,17 +19,18 @@
 import { VIDEO_THEME_EXTRA } from "@/lib/card-theme";
 
 /** "chat": แชทถาม-ตอบ's drawing (chat.tsx), set by the style, never picked as a look nor read from a request */
-export type ThemeKey = "navy" | "paper" | "board" | "kinetic" | "mine" | "festival" | "chat" | "glass" | "sticky";
+export type ThemeKey = "navy" | "paper" | "board" | "kinetic" | "mine" | "festival" | "chat" | "glass" | "sticky" | "cinematic";
 /** the looks a request may ask for; any other (a look taken away, or none) is read as DEFAULT_THEME */
-export const THEME_KEYS: ThemeKey[] = ["board", "navy"];
+export const THEME_KEYS: ThemeKey[] = ["board", "navy", "cinematic"];
 /** the looks the form offers */
-export const STANDING_THEMES: ThemeKey[] = ["board", "navy"];
+export const STANDING_THEMES: ThemeKey[] = THEME_KEYS;
 export const DEFAULT_THEME: ThemeKey = "board";
 export const readTheme = (v: unknown): ThemeKey => (THEME_KEYS.includes(v as ThemeKey) ? (v as ThemeKey) : DEFAULT_THEME);
 
 /** what the form shows for each */
 export const THEME_LABELS: Record<ThemeKey, { name: string; swatch: string; note: string }> = {
   navy: { name: "แบบเดิม", swatch: VIDEO_THEME_EXTRA.swatch.navy, note: "หน้าตาเดิมของ Motion Graphic พื้นน้ำเงิน ตัวเลขสีทอง" },
+  cinematic: { name: "ฉากลึก แสงภาพยนตร์", swatch: "linear-gradient(135deg,#121b29 15%,#42536a 65%,#efa450)", note: "พื้นมีระยะ แสงและเงาโทนน้ำเงินทอง พร้อมการ์ดตัวเลขของแผน" },
   paper: { name: "วาดมือบนกระดาษ", swatch: VIDEO_THEME_EXTRA.swatch.paper, note: "พื้นกระดาษ ลายมือ ปากกาแดงเน้นตัวเลข" },
   board: { name: "ไวท์บอร์ด", swatch: VIDEO_THEME_EXTRA.swatch.board, note: "ปากกาเขียนทีละอย่างตามเสียง เหมือนนั่งอธิบายบนกระดาน ปากกาแดงวงจุดสำคัญ" },
   kinetic: { name: "ตัวหนังสือเด้ง", swatch: VIDEO_THEME_EXTRA.swatch.kinetic, note: "ไม่มีรูป ตัวหนังสือใหญ่เด้งตามเสียงทีละคำ ตัวเลขเต็มจอ พื้นสลับดำ เหลือง น้ำเงิน เหมาะกับ Reels และ TikTok" },

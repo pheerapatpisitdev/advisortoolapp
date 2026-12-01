@@ -7,7 +7,7 @@ import { STAGE_PALETTES, stagePalette } from "@/lib/prompt-story/stage/palette";
 import { StageSubtitle, stageContact, stagePill } from "@/lib/prompt-story/stage/chrome";
 import { stageLayer } from "@/lib/prompt-story/stage/clip";
 import { stageBody } from "@/lib/prompt-story/stage/layouts";
-import type { StageLayout } from "@/lib/prompt-story/types";
+import type { PromptScene, StageLayout } from "@/lib/prompt-story/types";
 import { CONTACT, contextFor, DUR, hashOf, HEADING, KINDS, scene, SIZE_LIST, stageCases } from "./stage-looks.cases";
 
 /**
@@ -73,6 +73,58 @@ describe("the dark look draws exactly as round 1 did", () => {
   });
   it.each(cases)("%s", (name, draw) => {
     expect(hashOf(draw()), name).toBe(FIXTURE[name]);
+  });
+});
+
+describe("the reference looks", () => {
+  const shot: PromptScene = {
+    voice: "เริ่มวันนี้", screen: "เริ่มวันนี้", picture: "",
+    shots: [{ place: "empty", cast: [{ action: "walk" }], props: [], camera: "follow", words: ["", "เริ่มวันนี้"] }],
+  };
+
+  it.each(["reflection", "cream"] as const)("%s reaches both scene types and the contact card", (look) => {
+    const pal = stagePalette(look);
+    const c = contextFor("portrait");
+    const layers = [shot, scene(KINDS.hook), null].map((sc) =>
+      renderToStaticMarkup(stageLayer({ scene: sc, c, t: 3, dur: DUR, figure: null, rainy: false, look })),
+    );
+    for (const html of layers) {
+      expect(html).toContain(`background:${pal.backdrop}`);
+      pure(html);
+    }
+    for (const html of layers.slice(0, 2)) {
+      expect(html).toContain(`stroke="${pal.ink}"`);
+      if (look === "reflection") {
+        expect(html).toContain('mask="url(#stReflectionMask)"');
+        expect(html).toContain("stPool-");
+      } else {
+        expect(html).toContain('data-shadow="1"');
+        expect(html).not.toMatch(/stReflectionMask|stGlow|stCone/);
+      }
+    }
+    expect(layers[2]).toContain(CONTACT.name);
+  });
+
+  it.each(SIZE_LIST)("cinematic builds a perspective floor and shades the cast on %s", (size) => {
+    const ctx = { size, dur: DUR, figure: null, look: "cinematic" as const };
+    const withBox: PromptScene = {
+      ...shot,
+      shots: [{ place: "shop", cast: [{ action: "carry" }], props: [{ kind: "box" }], camera: "follow" }],
+    };
+    const html = renderToStaticMarkup(stageBody(withBox, ctx, 3));
+    expect(html).toContain('data-stage-depth="room"');
+    expect(html).toContain('data-stage-depth="light"');
+    expect(html).toContain('data-stage-depth="shop"');
+    expect(html).toContain('data-stage-depth="box"');
+    expect(html).toContain('fill="url(#stDepthHead)"');
+    expect(html.match(/fill="url\(#stDepthFloor\)"/g)).toHaveLength(1);
+    pure(html);
+    const split = renderToStaticMarkup(stageBody(scene(KINDS.split), ctx, 3));
+    expect(split.match(/fill="url\(#stDepthFloor\)"/g)).toHaveLength(2);
+    pure(split);
+    const card = renderToStaticMarkup(stageContact({ contact: CONTACT, customer: "", narrator: "F", size, t: 3, look: "cinematic" }));
+    expect(card).toContain('data-stage-depth="room"');
+    expect(card).toContain(CONTACT.name);
   });
 });
 

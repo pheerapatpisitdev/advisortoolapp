@@ -4,6 +4,7 @@ import { clamp, ease, r2 } from "../motion/ease";
 import { fitSize, letters } from "../motion/fit";
 import { scatter, SHEET, type StageBand } from "./sheet";
 import { GOLD_ID, type StagePalette } from "./palette";
+import { DEPTH_HEAD, DepthHead, DepthLight } from "./depth";
 
 /**
  * ละครตัวเส้น's pieces (owner, 2026-11-29, mockup v2's `figure`, `cone`, `rain`, `cloud`, `umbrella`, `bills`, `shop`,
@@ -41,11 +42,24 @@ export const Glow = () => (
 /** the defs a look's drawing names: the gold gradient when its gold words are one, the glow when it glows; none in white */
 export function StageDefs({ pal }: { pal: StagePalette }) {
   const gradient = pal.goldFill === `url(#${GOLD_ID})`;
-  if (!gradient && !pal.glow) return null;
+  if (!gradient && !pal.glow && !pal.depth) return null;
   return (
     <defs>
       {gradient ? <GoldWords pal={pal} /> : null}
       {pal.glow ? <Glow /> : null}
+      {pal.depth ? <DepthHead lit={pal.ink} shade={pal.depth.figureShade} /> : null}
+      {pal.reflectiveFloor ? (
+        <>
+          <linearGradient id="stReflectionFade" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="21">
+            <stop offset="0" stopColor="white" stopOpacity="0.62" />
+            <stop offset="0.45" stopColor="white" stopOpacity="0.28" />
+            <stop offset="1" stopColor="white" stopOpacity="0" />
+          </linearGradient>
+          <mask id="stReflectionMask" maskUnits="userSpaceOnUse" x="-150" y="0" width="300" height="21">
+            <rect x="-150" y="0" width="300" height="21" fill="url(#stReflectionFade)" />
+          </mask>
+        </>
+      ) : null}
     </defs>
   );
 }
@@ -103,6 +117,18 @@ const pt = (x: number, y: number) => `${r2(x)} ${r2(y)}`;
 export type FigurePose = "stand" | "hurt" | "hold" | "cheer";
 type FigureProps = { pal: StagePalette; x: number; ground: number; s: number; pose: FigurePose; wet: number; glow: "warm" | "cold"; opacity: number };
 
+/** A short reflection in the actor's coordinates, rooted on the same floor as its feet. */
+export function FloorReflection({ paths, ink, width, head, radius }: { paths: string; ink: string; width: number; head: [number, number]; radius: number }) {
+  return (
+    <g mask="url(#stReflectionMask)" aria-hidden="true">
+      <g transform="translate(0 1) scale(1 -0.3)" stroke={ink} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round">
+        <path d={paths} fill="none" />
+        <circle cx={head[0]} cy={head[1]} r={radius} fill={ink} />
+      </g>
+    </g>
+  );
+}
+
 /**
  * the stick figure, feet at (x, ground), 162 units tall at s 1. hurt: bent, an arm over the head; hold: one hand out
  * to a help; cheer: both arms up. `wet` 0→1 turns the ink to the look's wet ink (the dark's wet blue; the white keeps its
@@ -113,7 +139,7 @@ export function Figure({ pal, x, ground, s, pose, wet, glow, opacity }: FigurePr
   const w = clamp(wet);
   const bend = pose === "hurt" ? 14 : 0;
   const neck = [bend * 0.6, -118];
-  const head = [bend, -142 + bend * 0.4];
+  const head: [number, number] = [bend, -142 + bend * 0.4];
   const sh = pt(neck[0], neck[1] + 6);
   const arms: Record<FigurePose, string[]> = {
     hurt: [`M${sh} L${pt(neck[0] + 26, neck[1] - 18)} L${pt(head[0] + 8, head[1] - 22)}`, `M${sh} L${pt(neck[0] - 20, neck[1] + 44)}`],
@@ -128,10 +154,11 @@ export function Figure({ pal, x, ground, s, pose, wet, glow, opacity }: FigurePr
   const sweat = pal.sweat && w > 0.3 ? [[head[0] - 30, head[1] - 4], [head[0] - 38, head[1] + 14]] : [];
   return (
     <g opacity={r2(clamp(opacity))} transform={`translate(${pt(x, ground)}) scale(${r2(s)})`}>
+      {pal.reflectiveFloor ? <FloorReflection paths={d.join(" ")} ink={ink} width={7} head={head} radius={20} /> : null}
       {w > 0 && <ellipse cx="0" cy="4" rx={r2(70 * w)} ry="9" fill={pal.puddle} opacity={r2(0.6 * w)} />}
       <GlowLines d={d} stroke={ink} width={7} glow={halo} />
       {halo ? <circle cx={r2(head[0])} cy={r2(head[1])} r="20" fill="none" stroke={halo} strokeWidth="10" filter={GLOW} /> : null}
-      <circle cx={r2(head[0])} cy={r2(head[1])} r="20" fill="none" stroke={ink} strokeWidth="7" />
+      <circle cx={r2(head[0])} cy={r2(head[1])} r="20" fill={pal.depth ? DEPTH_HEAD : pal.reflectiveFloor ? ink : "none"} stroke={ink} strokeWidth={pal.depth ? "1.5" : "7"} />
       {sweat.map(([sx, sy], i) => (
         <path key={i} data-sweat="1" d={`M${pt(sx, sy - 7)} Q${pt(sx + 5, sy + 1)} ${pt(sx, sy + 4)} Q${pt(sx - 5, sy + 1)} ${pt(sx, sy - 7)} Z`} fill={pal.sweat ?? undefined} opacity={r2(clamp((w - 0.3) / 0.4))} />
       ))}
@@ -154,6 +181,20 @@ export function Cone({ pal, stage, tone, x, spread, opacity }: { pal: StagePalet
     return <ellipse data-shadow="1" cx={r2(x)} cy={r2(stage.ground + 3)} rx={r2(spread * 0.62)} ry="8" fill={pal.shadow} opacity={r2(0.45 + 0.55 * clamp(opacity))} />;
   }
   const rgb = pal.cones[tone];
+  if (pal.depth) return <DepthLight depth={pal.depth} stage={stage} rgb={rgb} tone={tone} x={x} spread={spread} opacity={opacity} />;
+  if (pal.reflectiveFloor) {
+    const id = `stPool-${tone}`;
+    return (
+      <g opacity={r2(clamp(opacity))}>
+        <radialGradient id={id}>
+          <stop offset="0" stopColor={`rgb(${rgb})`} stopOpacity="0.36" />
+          <stop offset="1" stopColor={`rgb(${rgb})`} stopOpacity="0" />
+        </radialGradient>
+        <ellipse cx={r2(x)} cy={r2(stage.ground - 20)} rx={r2(spread * 1.45)} ry="110" fill={`url(#${id})`} />
+        <ellipse cx={r2(x)} cy={stage.ground} rx={r2(spread * 1.2)} ry="3" fill={`url(#${id})`} />
+      </g>
+    );
+  }
   const id = `stCone${rgb.replace(/\D+/g, "-")}`;
   const foot = stage.ground + 18;
   return (

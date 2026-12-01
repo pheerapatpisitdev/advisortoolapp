@@ -4,6 +4,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { it } from "vitest";
 import type { PromptStoryInput } from "@/lib/prompt-story/types";
+import type { VideoInput } from "@/lib/quote-video/script";
 
 /**
  * The Remotion trial's prepare step (owner, 2026-10-17: "ย้ายทั้งหมดเลย"). Everything the clip shows
@@ -15,7 +16,7 @@ import type { PromptStoryInput } from "@/lib/prompt-story/types";
  * The voice is the Mac's Narisa; no paid call is made and no database is read. (The OLD=1
  * comparison with the satori engine went with it, 2026-10-20.)
  *
- *   npx vitest run --config remotion/prepare/vitest.config.ts       (THEMES=navy,paper)
+ *   npx vitest run --config remotion/prepare/vitest.config.ts       (THEMES=navy,paper,cinematic)
  *
  * IHEALTHY=th:paper,zh:navy,ru:paper,my:navy writes iHealthy clips instead (props/ih-<lang>.json),
  * each language in the theme named, with the Chinese, Russian or Burmese face cut down by the app's
@@ -30,7 +31,7 @@ const APP = join(ROOT, "..");
 
 const TODAY = new Date("2026-10-17T12:00:00+07:00");
 const CONTACT = { name: "ภีรพัฒน์ ตัวอย่าง", phone: "081-234-5678", line: "@unitclub" };
-const THEMES = (process.env.THEMES ?? "navy,paper").split(",") as ("navy" | "paper")[];
+const THEMES = (process.env.THEMES ?? "navy,paper,cinematic").split(",") as NonNullable<VideoInput["theme"]>[];
 
 /** a Google font's whole face (OFL), saved once: Google gives a plain TrueType file to a client that names no browser */
 async function googleFont(family: string, weight: number, file: string) {
@@ -72,7 +73,7 @@ it.skipIf(Boolean(process.env.IHEALTHY))("prepares the Remotion props and assets
   for (const f of readdirSync(join(APP, "public/story/faces"))) copyFileSync(join(APP, "public/story/faces", f), join(PUB, "story/faces", f));
   const sex = "M" as const;
 
-  const inputOf = (theme: string) => ({ product: "LIFEPROTECT" as const, variant: "WLF19H", age: 35, sex, sumAssured: 1_000_000, style: "motion" as const, theme: theme as "navy", size: "portrait" as const });
+  const inputOf = (theme: NonNullable<VideoInput["theme"]>): VideoInput => ({ product: "LIFEPROTECT", variant: "WLF19H", age: 35, sex, sumAssured: 1_000_000, style: "motion", theme, size: "portrait" });
   const facts = quoteVideoFacts(inputOf("navy"), TODAY)!;
   const script = quoteVideoScript(facts, "", "F", "full", {});
 
@@ -599,8 +600,8 @@ it.skipIf(Boolean(process.env.IHEALTHY))("prepares the story clip samples", asyn
   // action, place, prop and camera among them (stage-samples.ts). Every layout and shot is held to its brief by the
   // app's own check, no scene painting a picture; their ambience comes from public/fx (remotion/sounds' st-*.mp3)
   const { checkShots, checkStage } = await import("@/lib/prompt-story/check");
-  const { STAGE_SAMPLES, STAGE_SHOT_SAMPLES } = await import("./stage-samples");
-  for (const { name, size, input } of [...STAGE_SAMPLES, ...STAGE_SHOT_SAMPLES]) {
+  const { STAGE_SAMPLES, STAGE_SHOT_SAMPLES, STAGE_LOOK_SAMPLES } = await import("./stage-samples");
+  for (const { name, size, input } of [...STAGE_SAMPLES, ...STAGE_SHOT_SAMPLES, ...STAGE_LOOK_SAMPLES]) {
     const bad = checkScript(input.scenes, input.brief);
     if (bad.length) throw new Error(`${name}: ${JSON.stringify(bad)}`);
     for (const sc of input.scenes) {

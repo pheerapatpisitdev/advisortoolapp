@@ -71,6 +71,13 @@ const PLACES: Record<StagePlace, PlaceDraw> = {
     const open = 1 - clamp(closed);
     return (
       <g>
+        {pal.depth ? (
+          <g data-stage-depth="shop">
+            <rect x={x} y={roof} width={w} height={h} fill={pal.depth.setFront} />
+            <path d={`M${pt(x + w, roof - 24)} l22 -15 v${h + 24} l-22 15 Z`} fill={pal.depth.setSide} />
+            <path d={`M${pt(x - 6, roof - 24)} l22 -15 h${w + 12} l-22 15 Z`} fill={pal.depth.setTop} />
+          </g>
+        ) : null}
         <GlowLines d={[`M${pt(x, g)} L${pt(x, roof)} L${pt(x + w, roof)} L${pt(x + w, g)}`]} stroke={pal.ink} width={4} glow={pal.glow?.warm} />
         <rect x={r2(x - 6)} y={r2(roof - 24)} width={w + 12} height="24" fill={pal.soft} />
         <g opacity={r2(0.25 + 0.75 * open)}>
@@ -139,6 +146,13 @@ const PLACES: Record<StagePlace, PlaceDraw> = {
     const slope = (x: number) => apex + ((eave + 8 - apex) * (x - mid)) / (x1 + 12 - mid);
     return (
       <g>
+        {pal.depth ? (
+          <g data-stage-depth="house">
+            <path d={`M${pt(x0, g)} V${eave} L${pt(mid, apex)} L${pt(x1, eave)} V${g} Z`} fill={pal.depth.setFront} />
+            <path d={`M${pt(x1, eave)} l20 -14 v108 l-20 14 Z`} fill={pal.depth.setSide} />
+            <path d={`M${pt(mid, apex)} l20 -14 L${pt(x1 + 32, eave - 6)} l-20 14 Z`} fill={pal.depth.setTop} />
+          </g>
+        ) : null}
         <rect x="412" y={r2(g - 90)} width="50" height="38" fill={light(pal, 0.1 + 0.3 * clamp(lit))} />
         <GlowLines
           d={[
@@ -165,6 +179,13 @@ const PLACES: Record<StagePlace, PlaceDraw> = {
     const sTop = top - 64;
     return (
       <g>
+        {pal.depth ? (
+          <g data-stage-depth="desk">
+            <path d={`M${pt(x0, top)} l18 -13 h${x1 - x0} l-18 13 Z`} fill={pal.depth.setTop} />
+            <path d={`M${pt(x0, top)} H${x1} v9 H${x0} Z`} fill={pal.depth.setFront} />
+            <path d={`M${pt(x1 - 58, top + 5)} H${x1 - 8} v31 h-50 Z`} fill={pal.depth.setSide} />
+          </g>
+        ) : null}
         <rect x={r2(sx0)} y={r2(sTop)} width={sw} height="50" rx="4" fill={pal.screen} />
         <g fill={pal.soft}>
           {[18, 30, 24].map((h, i) => <rect key={i} x={r2(sx0 + 22 + i * 16)} y={r2(sTop + 42 - h)} width="10" height={h} />)}
@@ -230,7 +251,7 @@ export function Place({ kind, band, pal, t, lit = 1, closed = 0, plate = true }:
   const g = band.ground;
   return (
     <g>
-      <path d={`M${pt(30, g)} L${pt(510, g)}`} stroke={pal.soft} strokeWidth="3" strokeLinecap="round" />
+      {pal.depth ? null : <path d={`M${pt(30, g)} L${pt(510, g)}`} stroke={pal.soft} strokeWidth="3" strokeLinecap="round" />}
       {PLACES[kind]({ pal, g, t, lit, closed, plate })}
     </g>
   );
@@ -351,6 +372,16 @@ const PROPS: Record<StagePropKind, PropDraw> = {
   /** the mockup's parcel: cardboard, ink edges and its tape down the middle; dropped in */
   box: ({ at, pal, p, k }) => {
     const [x, y] = [at[0], at[1] - (1 - k) * 24];
+    if (pal.depth) {
+      return (
+        <g opacity={r2(clamp(p * 3))} data-stage-depth="box" stroke={pal.goldDeep} strokeWidth="1.5" strokeLinejoin="round">
+          <path d={`M${pt(x - 22, y - 11)} l9 -7 h35 l-9 7 Z`} fill={pal.goldTop} />
+          <path d={`M${pt(x + 13, y - 11)} l9 -7 v29 l-9 7 Z`} fill={pal.goldDeep} />
+          <path d={`M${pt(x - 22, y - 11)} h35 v29 h-35 Z`} fill={pal.goldSolid} />
+          <path d={`M${pt(x - 1, y - 18)} l-9 7 v16`} fill="none" stroke={pal.goldTop} strokeWidth="4" />
+        </g>
+      );
+    }
     return (
       <g opacity={r2(clamp(p * 3))}>
         <rect x={r2(x - 22)} y={r2(y - 18)} width="44" height="36" fill={pal.box} stroke={pal.ink} strokeWidth="3" strokeLinejoin="round" />
