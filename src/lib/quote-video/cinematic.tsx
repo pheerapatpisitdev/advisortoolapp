@@ -1,3 +1,4 @@
+import { VIDEO_THEME_EXTRA } from "@/lib/card-theme";
 import { StageDefs } from "@/lib/prompt-story/stage/pieces";
 import { stagePalette } from "@/lib/prompt-story/stage/palette";
 import { actionPose, POSES, Rig } from "@/lib/prompt-story/stage/rig";
@@ -15,7 +16,7 @@ export function cinematicHero(s: Record<string, Anim>, t: number, w: number, h: 
       <StageDefs pal={pal} />
       <defs>
         <linearGradient id="quoteShieldFace" x1="0" y1="0" x2="1" y2="1">
-          <stop stopColor="#546a86" />
+          <stop stopColor={VIDEO_THEME_EXTRA.cinematicShieldFace} />
           <stop offset="1" stopColor={pal.ground} />
         </linearGradient>
         <radialGradient id="quoteShieldLight">
