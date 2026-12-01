@@ -13,7 +13,8 @@ done
 
 cd "$(git rev-parse --show-toplevel)" || exit 1
 echo "pre-push: checking types and tests before main goes to production…"
-if ! npx tsc --noEmit; then
+# A cold typecheck of this workspace exceeds Node's default heap.
+if ! node --max-old-space-size=6144 node_modules/typescript/bin/tsc --noEmit; then
   echo "pre-push: types do not check — nothing pushed." >&2
   exit 1
 fi
