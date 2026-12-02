@@ -15,8 +15,8 @@ import { useLang } from "./lang";
  * it rather than a bare number. `bg-inherit` on the sticky cell is what keeps the stripe
  * under it: a fixed colour there would paint one row's stripe over all of them.
  */
-/** same pen as the printed quotation, so the screen and the paper mark the chosen ME alike */
-const meHighlight: React.CSSProperties = { backgroundColor: "var(--gi-me-mark)", color: "var(--gi-me-ink)", borderRadius: 2, paddingInline: 2 };
+/** same pen as the printed quotation, so the screen and the paper mark the same rows alike */
+const rowMark: React.CSSProperties = { backgroundColor: "var(--gi-row-mark)", color: "var(--gi-row-mark-ink)", borderRadius: 2, paddingInline: 2 };
 
 export function BenefitTable({ sheet }: { sheet: QuoteSheet }) {
   const { t, fmt } = useLang();
@@ -75,11 +75,11 @@ export function BenefitTable({ sheet }: { sheet: QuoteSheet }) {
                     scope="row"
                     className="sticky left-0 bg-inherit px-4 py-3 text-left font-medium text-[var(--gi-ink-soft)]"
                   >
-                    {row.key === "meSelected" ? <mark style={meHighlight}>{row.label}</mark> : row.label}
+                    {row.marks ? <mark style={rowMark}>{row.label}</mark> : row.label}
                   </th>
                   {row.values.map((v, j) => (
                     <td key={sheet.columns[j].no} className="tabular whitespace-nowrap px-2.5 py-3 text-right font-bold">
-                      {row.key === "meSelected" && sheet.columns[j].includeRider ? <mark style={meHighlight}>{v}</mark> : v}
+                      {row.marks?.[j] ? <mark style={rowMark}>{v}</mark> : v}
                     </td>
                   ))}
                 </tr>

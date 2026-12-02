@@ -23,9 +23,9 @@
   --gi-navy-soft: var(--bot-blue);
   --gi-gold: var(--bot-sand);
   --gi-gold-deep: var(--bot-sand-line);
-  /* the pen over the chosen ME line, the same yellow the printed quotation (QuoteSheetDoc) uses */
-  --gi-me-mark: #fff08a;
-  --gi-me-ink: #15181d;
+  /* the pen over the rows an agent points at (PA chosen ME, health other-medical + emergency OPD), the same yellow the printed quotation (QuoteSheetDoc) uses */
+  --gi-row-mark: #fff08a;
+  --gi-row-mark-ink: #15181d;
   /* Was a teal, and was the page's action colour: buttons, the checkbox, the links, the focus
      ring. There is one accent in this application now and it is the navy. Nothing here puts
      an action on top of a navy panel, so the two never meet. */

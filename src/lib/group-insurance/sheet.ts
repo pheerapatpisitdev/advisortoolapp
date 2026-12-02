@@ -21,7 +21,15 @@ export interface BenefitLine {
   label: string;
   /** one per group, in the same order as `columns` */
   values: string[];
+  /** the highlighter pen: null for a plain row; otherwise the label is marked, and each value whose flag is true */
+  marks: boolean[] | null;
 }
+
+/**
+ * Rows the agent points the customer at. The PA's chosen ME is marked only where a group bought
+ * it, since a "—" has nothing to point at; the two health rows are the plan's own and always hold a figure.
+ */
+const MARKED_HEALTH_ROWS: ReadonlySet<string> = new Set(["hOtherMedical", "hEmergencyOpd"]);
 
 export interface GroupColumn {
   /** 1-based, because it is shown to a person */
@@ -77,13 +85,14 @@ function benefitLines(product: Product, t: T, groups: GroupQuote[], anyRider: bo
   if (product === "pa") {
     for (const b of GI.paMainBenefits) {
       const key = b.key as Key;
-      lines.push({ key, label: t(key), values: groups.map((g) => b.values[g.planIdx]) });
+      lines.push({ key, label: t(key), values: groups.map((g) => b.values[g.planIdx]), marks: null });
     }
     if (anyRider) {
       lines.push({
         key: "meSelected",
         label: t("meSelected"),
         values: groups.map((g) => (g.includeRider ? GI.paMeCoverLevels[g.riderIdx] : "—")),
+        marks: groups.map((g) => g.includeRider),
       });
     }
     return lines;
@@ -92,7 +101,12 @@ function benefitLines(product: Product, t: T, groups: GroupQuote[], anyRider: bo
   for (const b of GI.healthBenefits) {
     if (b.key === "hOpdPerVisit") continue;
     const key = b.key as Key;
-    lines.push({ key, label: t(key), values: groups.map((g) => b.values[g.planIdx]) });
+    lines.push({
+      key,
+      label: t(key),
+      values: groups.map((g) => b.values[g.planIdx]),
+      marks: MARKED_HEALTH_ROWS.has(b.key) ? groups.map(() => true) : null,
+    });
   }
   if (anyRider) {
     const opd = GI.healthBenefits.find((b) => b.key === "hOpdPerVisit");
@@ -100,6 +114,7 @@ function benefitLines(product: Product, t: T, groups: GroupQuote[], anyRider: bo
       key: "hOpdPerVisit",
       label: t("hOpdPerVisit"),
       values: groups.map((g) => (g.includeRider && opd ? opd.values[g.riderIdx] : "—")),
+      marks: null,
     });
   }
   return lines;

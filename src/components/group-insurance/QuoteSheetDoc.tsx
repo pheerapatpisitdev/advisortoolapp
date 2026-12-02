@@ -42,7 +42,7 @@ export function QuoteSheetDoc({
     padding: "7px 10px", textAlign: "right", fontWeight: 700, color: "#15181d", fontSize: 12,
     whiteSpace: "nowrap", borderLeft: "1px solid #e2e4e8", fontVariantNumeric: "tabular-nums",
   };
-  const meHighlight: React.CSSProperties = { backgroundColor: "#fff08a", color: "#15181d", borderRadius: 2, paddingInline: 2 };
+  const rowMark: React.CSSProperties = { backgroundColor: "#fff08a", color: "#15181d", borderRadius: 2, paddingInline: 2 };
 
   const premiumRows: { label: string; value: (c: (typeof columns)[number]) => string; accent?: string; strong?: boolean }[] = [
     { label: sheet.mainLabel, value: (c) => fmt(c.mainPremium) },
@@ -150,11 +150,11 @@ export function QuoteSheetDoc({
           {sheet.benefits.map((row, i) => (
             <tr key={row.key} style={{ background: i % 2 === 0 ? "#ffffff" : "#f7f7f8", borderTop: "1px solid #e2e4e8" }}>
               <th scope="row" style={{ ...labelCell, fontWeight: 400 }}>
-                {row.key === "meSelected" ? <mark style={meHighlight}>{row.label}</mark> : row.label}
+                {row.marks ? <mark style={rowMark}>{row.label}</mark> : row.label}
               </th>
               {row.values.map((v, j) => (
                 <td key={columns[j].no} style={numCell}>
-                  {row.key === "meSelected" && columns[j].includeRider ? <mark style={meHighlight}>{v}</mark> : v}
+                  {row.marks?.[j] ? <mark style={rowMark}>{v}</mark> : v}
                 </td>
               ))}
             </tr>
