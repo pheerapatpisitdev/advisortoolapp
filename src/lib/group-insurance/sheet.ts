@@ -17,6 +17,7 @@ import { computeMultiGroupQuote, type GroupInput } from "./quote";
 import type { Key } from "./translations";
 
 export interface BenefitLine {
+  key: Key;
   label: string;
   /** one per group, in the same order as `columns` */
   values: string[];
@@ -75,10 +76,12 @@ function benefitLines(product: Product, t: T, groups: GroupQuote[], anyRider: bo
   const lines: BenefitLine[] = [];
   if (product === "pa") {
     for (const b of GI.paMainBenefits) {
-      lines.push({ label: t(b.key as Key), values: groups.map((g) => b.values[g.planIdx]) });
+      const key = b.key as Key;
+      lines.push({ key, label: t(key), values: groups.map((g) => b.values[g.planIdx]) });
     }
     if (anyRider) {
       lines.push({
+        key: "meSelected",
         label: t("meSelected"),
         values: groups.map((g) => (g.includeRider ? GI.paMeCoverLevels[g.riderIdx] : "—")),
       });
@@ -88,11 +91,13 @@ function benefitLines(product: Product, t: T, groups: GroupQuote[], anyRider: bo
   // OPD is pulled out of the main list because it is the rider, and reads off riderIdx
   for (const b of GI.healthBenefits) {
     if (b.key === "hOpdPerVisit") continue;
-    lines.push({ label: t(b.key as Key), values: groups.map((g) => b.values[g.planIdx]) });
+    const key = b.key as Key;
+    lines.push({ key, label: t(key), values: groups.map((g) => b.values[g.planIdx]) });
   }
   if (anyRider) {
     const opd = GI.healthBenefits.find((b) => b.key === "hOpdPerVisit");
     lines.push({
+      key: "hOpdPerVisit",
       label: t("hOpdPerVisit"),
       values: groups.map((g) => (g.includeRider && opd ? opd.values[g.riderIdx] : "—")),
     });
