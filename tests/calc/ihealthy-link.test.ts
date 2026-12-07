@@ -120,6 +120,10 @@ describe("a link written by hand", () => {
     expect(initialFrom(table, { base: "WLF99HX", sa: "900000" }).sumAssured).toBe(50_000);
     expect(initialFrom(table, { base: "WLF99H", sa: "50000" }).sumAssured).toBe(150_000);
     expect(initialFrom(table, { base: "WLF99H", sa: "3000000" }).sumAssured).toBe(3_000_000);
+    // a typed sum off the button list is kept, to the thousand, inside 150,000 – 50 million
+    expect(initialFrom(table, { base: "WLF99H", sa: "750000" }).sumAssured).toBe(750_000);
+    expect(initialFrom(table, { base: "WLF99H", sa: "333333" }).sumAssured).toBe(333_000);
+    expect(initialFrom(table, { base: "WLF99H", sa: "90000000" }).sumAssured).toBe(50_000_000);
   });
 
   it("reads the first of a repeated key", () => {

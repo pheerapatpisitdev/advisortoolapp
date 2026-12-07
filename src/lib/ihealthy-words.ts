@@ -70,6 +70,12 @@ export interface IHealthyWords {
   /** the base plan and its sum, as one line on the card */
   baseWithSum: (label: string, sum: number) => string;
   fixedSum: (sum: number) => string;
+  /** under the typed sum: the range it takes and the rounding */
+  sumTypedHint: (min: number, max: number) => string;
+  /** under the typed sum, once a figure was moved: raised to the floor, held at the ceiling, or rounded */
+  sumRaised: (min: number) => string;
+  sumCapped: (max: number) => string;
+  sumRounded: (sum: number) => string;
   /** the heading of the row that asks how long the base is paid for, where it may vary */
   payTerm: string;
   /** a pay-term button: a fixed number of years, or up to an age */
@@ -356,6 +362,10 @@ const th: IHealthyWords = {
   sumOf: (sum) => `ทุน ${n(sum)}`,
   baseWithSum: (label, sum) => `${label} ทุน ${n(sum)}`,
   fixedSum: (sum) => `${n(sum)} บาท · แพ็กเกจกำหนดไว้ เปลี่ยนไม่ได้`,
+  sumTypedHint: (min, max) => `พิมพ์ได้ตั้งแต่ ${n(min)} – ${n(max / 1e6)} ล้าน · ปัดเป็นหลักพัน`,
+  sumRaised: (min) => `ทุนขั้นต่ำ ${n(min)} บาท ปรับให้แล้ว`,
+  sumCapped: (max) => `ทุนสูงสุด ${n(max / 1e6)} ล้าน ปรับให้แล้ว`,
+  sumRounded: (sum) => `ปัดเป็นหลักพัน: ${n(sum)} บาท`,
   payTerm: "ระยะชำระเบี้ยสัญญาหลัก",
   payFor: (y) => `จ่าย ${y} ปี`,
   payTo: (a) => `ถึงอายุ ${a}`,
@@ -532,6 +542,10 @@ const en: IHealthyWords = {
   sumOf: (sum) => `Sum ${n(sum)}`,
   baseWithSum: (label, sum) => `${label}, sum assured ${n(sum)}`,
   fixedSum: (sum) => `${n(sum)} baht · fixed by the package`,
+  sumTypedHint: (min, max) => `Type any sum from ${n(min)} to ${n(max / 1e6)} million · rounded to the thousand`,
+  sumRaised: (min) => `The lowest sum is ${n(min)} baht, so it was raised`,
+  sumCapped: (max) => `The highest sum is ${n(max / 1e6)} million, so it was lowered`,
+  sumRounded: (sum) => `Rounded to the thousand: ${n(sum)} baht`,
   payTerm: "Base premium term",
   payFor: (y) => `Pay ${y} years`,
   payTo: (a) => `To age ${a}`,
@@ -784,6 +798,10 @@ const zh: IHealthyWords = {
   sumOf: (sum) => `保额 ${n(sum)}`,
   baseWithSum: (label, sum) => `${label} 保额 ${n(sum)}`,
   fixedSum: (sum) => `${n(sum)} 泰铢 · 套餐固定，不可更改`,
+  sumTypedHint: (min, max) => `可输入 ${n(min)} 至 ${n(max)} 泰铢 · 取整到千位`,
+  sumRaised: (min) => `最低保额为 ${n(min)} 泰铢，已自动调整`,
+  sumCapped: (max) => `最高保额为 ${n(max)} 泰铢，已自动调整`,
+  sumRounded: (sum) => `已取整到千位：${n(sum)} 泰铢`,
   payTerm: "主合同缴费期",
   payFor: (y) => `缴费 ${y} 年`,
   payTo: (a) => `缴至 ${a} 岁`,
@@ -1024,6 +1042,10 @@ const ru: IHealthyWords = {
   sumOf: (sum) => `Сумма ${n(sum)}`,
   baseWithSum: (label, sum) => `${label}, страховая сумма ${n(sum)}`,
   fixedSum: (sum) => `${n(sum)} бат · задана пакетом, изменить нельзя`,
+  sumTypedHint: (min, max) => `Введите сумму от ${n(min)} до ${n(max / 1e6)} млн · округляется до тысячи`,
+  sumRaised: (min) => `Минимальная сумма — ${n(min)} бат, сумма увеличена`,
+  sumCapped: (max) => `Максимальная сумма — ${n(max / 1e6)} млн, сумма уменьшена`,
+  sumRounded: (sum) => `Округлено до тысячи: ${n(sum)} бат`,
   payTerm: "Срок уплаты основного договора",
   payFor: (y) => `Взносы ${y} лет`,
   payTo: (a) => `До ${a} лет`,
@@ -1266,6 +1288,10 @@ const my: IHealthyWords = {
   sumOf: (sum) => `အာမခံငွေ ${n(sum)}`,
   baseWithSum: (label, sum) => `${label} အာမခံငွေ ${n(sum)}`,
   fixedSum: (sum) => `${n(sum)} ဘတ် · ပက်ကေ့ချ်က သတ်မှတ်ထားပြီး ပြောင်း၍မရပါ`,
+  sumTypedHint: (min, max) => `${n(min)} မှ ${n(max / 1e6)} သန်း အထိ ရိုက်ထည့်နိုင်သည် · ထောင်ဂဏန်းသို့ ပြည့်စေသည်`,
+  sumRaised: (min) => `အနည်းဆုံး ${n(min)} ဘတ် ဖြစ်၍ ပြင်ပေးထားသည်`,
+  sumCapped: (max) => `အများဆုံး ${n(max / 1e6)} သန်း ဖြစ်၍ ပြင်ပေးထားသည်`,
+  sumRounded: (sum) => `ထောင်ဂဏန်းသို့ ပြည့်စေပြီး: ${n(sum)} ဘတ်`,
   payTerm: "အဓိကစာချုပ် ပရီမီယံ ပေးသွင်းကာလ",
   payFor: (y) => `${y} နှစ် ပေးသွင်း`,
   payTo: (a) => `အသက် ${a} အထိ`,
@@ -1515,6 +1541,10 @@ const fr: IHealthyWords = {
   sumOf: (sum) => `Capital ${nFr(sum)}`,
   baseWithSum: (label, sum) => `${label}, capital assuré ${nFr(sum)}`,
   fixedSum: (sum) => `${nFr(sum)} bahts · fixé par le package`,
+  sumTypedHint: (min, max) => `Saisissez un capital de ${nFr(min)} à ${nFr(max / 1e6)} millions · arrondi au millier`,
+  sumRaised: (min) => `Le capital minimum est de ${nFr(min)} bahts, il a été relevé`,
+  sumCapped: (max) => `Le capital maximum est de ${nFr(max / 1e6)} millions, il a été abaissé`,
+  sumRounded: (sum) => `Arrondi au millier : ${nFr(sum)} bahts`,
   payTerm: "Durée de paiement du contrat principal",
   payFor: (y) => `Payer ${y} ans`,
   payTo: (a) => `Jusqu'à ${a} ans`,
@@ -1757,6 +1787,10 @@ const de: IHealthyWords = {
   sumOf: (sum) => `Summe ${nDe(sum)}`,
   baseWithSum: (label, sum) => `${label}, Versicherungssumme ${nDe(sum)}`,
   fixedSum: (sum) => `${nDe(sum)} Baht · durch das Paket festgelegt`,
+  sumTypedHint: (min, max) => `Beliebige Summe von ${nDe(min)} bis ${nDe(max / 1e6)} Mio. eingeben · auf Tausend gerundet`,
+  sumRaised: (min) => `Die Mindestsumme beträgt ${nDe(min)} Baht, sie wurde angehoben`,
+  sumCapped: (max) => `Die Höchstsumme beträgt ${nDe(max / 1e6)} Mio., sie wurde gesenkt`,
+  sumRounded: (sum) => `Auf Tausend gerundet: ${nDe(sum)} Baht`,
   payTerm: "Beitragszahlungsdauer des Hauptvertrags",
   payFor: (y) => `${y} Jahre zahlen`,
   payTo: (a) => `Bis Alter ${a}`,

@@ -107,17 +107,25 @@ export function sumsFor(base: IHealthyBase): number[] {
   return offered.length > 0 ? offered : [base.saMin];
 }
 
+/** The most a typed sum may reach, and the step it lands on — the same as the Life Protect
+ * page (src/lib/quote-pdf/pages.ts), so an agent typing on either form gets the same rounding. */
+export const TYPED_SUM_MAX = 50_000_000;
+export const TYPED_SUM_STEP = 1_000;
+
 /**
  * The sum to price, given the one the customer last asked for.
  *
- * Reading it back through the base on every render is what stops the package's fifty
- * thousand from being carried over to a base that is not issued under a hundred and fifty —
- * an arrangement the engine would zero — and what keeps the select's value one of the
- * options it is showing.
+ * A base that pins its sum gets that sum whatever was asked — which is what stops the
+ * package's fifty thousand from being carried over to a base that is not issued under a
+ * hundred and fifty, an arrangement the engine would zero. Any other base takes the typed
+ * figure to the nearest thousand, raised to its own floor and held under fifty million; the
+ * list above is only the quick buttons, not a limit.
  */
 export function sumFor(base: IHealthyBase, wanted: number): number {
-  const sums = sumsFor(base);
-  return sums.includes(wanted) ? wanted : sums[0];
+  if (base.fixedSum !== undefined) return base.fixedSum;
+  if (!Number.isFinite(wanted) || wanted <= 0) return sumsFor(base)[0];
+  const kept = Math.round(wanted / TYPED_SUM_STEP) * TYPED_SUM_STEP;
+  return Math.min(Math.max(TYPED_SUM_MAX, base.saMin), Math.max(base.saMin, kept));
 }
 
 export interface IHealthyArrangement {

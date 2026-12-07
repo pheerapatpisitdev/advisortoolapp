@@ -16,7 +16,7 @@ import {
 /** Re-exported where it has always been named from, so its readers need no edit. */
 export type { IHealthyShown };
 import {
-  baseFor, resolveArrangement, sumFor, sumsFor, type IHealthyInitial,
+  TYPED_SUM_MAX, baseFor, resolveArrangement, sumFor, sumsFor, type IHealthyInitial,
 } from "@/lib/ihealthy-choice";
 import { cardPath, queryFrom } from "@/lib/ihealthy-link";
 import { fullCardPath } from "@/lib/ihealthy-full-link";
@@ -121,6 +121,20 @@ export function IHealthyCalculator(
   const base = baseFor(table, wantBase);
   const sumOptions = sumsFor(base);
   const sumAssured = sumFor(base, wantSum);
+  /** the sum as it is being typed; null once it has landed */
+  const [sumTyped, setSumTyped] = useState<string | null>(null);
+  /** why a typed figure was moved, said once under the field until the next change */
+  const [sumNote, setSumNote] = useState<"raised" | "capped" | "rounded" | null>(null);
+  const settleSum = () => {
+    const digits = sumTyped?.replace(/\D/g, "") ?? "";
+    if (digits !== "") {
+      const typed = Number(digits);
+      const sum = sumFor(base, typed);
+      setWantSum(sum);
+      setSumNote(sum > typed && sum === base.saMin ? "raised" : sum < typed && sum === TYPED_SUM_MAX ? "capped" : sum !== typed ? "rounded" : null);
+    }
+    setSumTyped(null);
+  };
   const { plan, plans, territory, coverage, coverages } = resolveArrangement(
     table, age, { plan: wantPlan, territory: wantTerritory, coverage: wantCoverage },
   );
@@ -552,9 +566,48 @@ export function IHealthyCalculator(
           ) : (
             <>
               <label htmlFor="ihu-sum" className={label}>{w.baseSum}</label>
-              <select id="ihu-sum" className={field} value={sumAssured} onChange={(e) => setWantSum(Number(e.target.value))}>
-                {sumOptions.map((s) => <option key={s} value={s}>{fig(s)} {w.baht}</option>)}
-              </select>
+              {/* any sum can be typed; the buttons under it are the usual ones, one tap each */}
+              <div className="mt-1.5 flex items-center gap-2 rounded-sm border border-[var(--lg-panel-line)] bg-[var(--lg-raise)] px-3 focus-within:border-[var(--lg-gold)]">
+                <input
+                  id="ihu-sum" type="text" inputMode="numeric" autoComplete="off"
+                  value={sumTyped ?? fig(sumAssured)}
+                  // a tap starts a fresh number (a click's mouseup undoes select(), so typing would
+                  // land after the old digits); leaving it empty puts the old sum back
+                  placeholder={fig(sumAssured)}
+                  onFocus={() => setSumTyped("")}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, "").slice(0, 9);
+                    setSumTyped(digits === "" ? "" : fig(Number(digits)));
+                  }}
+                  onBlur={settleSum}
+                  onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+                  className="min-w-0 flex-1 bg-transparent py-2.5 text-lg tabular-nums text-[var(--lg-white)] outline-none"
+                />
+                <span className="text-sm text-[var(--lg-mute)]">{w.baht}</span>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {sumOptions.map((s) => {
+                  const on = s === sumAssured;
+                  const big = s >= 1_000_000 ? w.big(s) : undefined;
+                  return (
+                    <button
+                      key={s} type="button" aria-pressed={on}
+                      onClick={() => { setWantSum(s); setSumNote(null); }}
+                      className={`rounded-full border px-3 py-1 text-xs tabular-nums transition-colors ${
+                        on ? "lg-metal-face border-[var(--lg-gold)] font-medium" : "border-[var(--lg-panel-line)] text-[var(--lg-mute)]"
+                      }`}
+                    >
+                      {big ? `${big.num} ${big.unit}` : fig(s)}
+                    </button>
+                  );
+                })}
+              </div>
+              {sumNote && (
+                <p className={hint} role="status">
+                  {sumNote === "raised" ? w.sumRaised(base.saMin) : sumNote === "capped" ? w.sumCapped(TYPED_SUM_MAX) : w.sumRounded(sumAssured)}
+                </p>
+              )}
+              <p className={hint}>{w.sumTypedHint(base.saMin, TYPED_SUM_MAX)}</p>
             </>
           )}
         </div>
