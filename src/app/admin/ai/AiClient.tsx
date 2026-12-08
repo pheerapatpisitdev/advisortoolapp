@@ -63,6 +63,34 @@ const SITE: Record<string, string> = {
   elevenlabs: "elevenlabs.io", openrouter: "openrouter.ai", gcp: "console.cloud.google.com",
 };
 
+/**
+ * where each company shows what it really charged (owner chose ก and ข both, 2026-12-08, mockup
+ * https://claude.ai/artifact/Heck9s1xVcE8Kgvv4ToaFv): the company's own page, signed in there, to set
+ * against what our usage table works out. TypeSafe has no billing page we know of, so it has none.
+ */
+const BILL: Record<string, { url: string; page: string }> = {
+  anthropic: { url: "https://platform.claude.com/cost", page: "platform.claude.com › Cost" },
+  openai: { url: "https://platform.openai.com/usage", page: "platform.openai.com › Usage" },
+  google: { url: "https://aistudio.google.com/usage", page: "aistudio.google.com › Usage" },
+  zai: { url: "https://z.ai/manage-apikey/billing", page: "z.ai › Billing" },
+  elevenlabs: { url: "https://elevenlabs.io/app/usage", page: "elevenlabs.io › Usage" },
+  openrouter: { url: "https://openrouter.ai/activity", page: "openrouter.ai › Activity" },
+  gcp: { url: "https://console.cloud.google.com/billing", page: "console.cloud.google.com › Billing" },
+};
+
+/** the row in a company's card that opens its own billing page */
+function BillItem({ id }: { id: string }) {
+  const bill = BILL[id];
+  if (!bill) return null;
+  return (
+    <Item
+      title={`ค่าใช้จ่ายจริงที่ ${nameOf(id).replace(/ \(.*\)$/, "")} เรียกเก็บ`}
+      description={`เปิด ${bill.page} ของค่ายเอง เทียบกับยอดที่ระบบเราคำนวณ`}
+      control={<a href={bill.url} target="_blank" rel="noreferrer" className="whitespace-nowrap text-sm text-[var(--bot-navy)] underline-offset-2 hover:underline">ดูบิลจริง ↗</a>}
+    />
+  );
+}
+
 /** what the system uses a company for beyond its rows in the model table */
 const EXTRA_USES: Record<string, Record<string, string[]>> = {
   google: { เสียง: ["เสียงพากย์ Gemini (API)"] },
@@ -180,6 +208,21 @@ export function KeysSection({ keys, providers, models, video }: {
           description="ค่าใช้จ่ายและงานที่แต่ละค่ายทำ อยู่ที่หน้าการใช้งานและค่า AI"
           control={<a href="/admin/stats?tab=provider" className="text-sm text-[var(--bot-navy)] underline-offset-2 hover:underline">ไปที่ตามค่าย AI →</a>}
         />
+        <Item title="ค่าใช้จ่ายจริงที่แต่ละค่ายเรียกเก็บ" description="เปิดหน้าบิลของค่ายนั้นเอง (ต้องเข้าระบบของค่าย) ใช้เทียบกับยอดที่ระบบเราคำนวณ">
+          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {[...held, ...notHeld].filter((p) => BILL[p.id]).map((p) => (
+              <a key={p.id} href={BILL[p.id].url} target="_blank" rel="noreferrer"
+                 className="flex min-h-11 items-center gap-2.5 rounded-xl border border-[var(--bot-line)] bg-[var(--bot-surface)] px-3 py-2 transition hover:border-[var(--bot-navy)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--bot-navy)]">
+                <ProviderMark id={p.id} size={16} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm text-[var(--bot-ink)]">{nameOf(p.id)}</span>
+                  <span className="block truncate text-xs text-[var(--bot-ink-mute)]">{BILL[p.id].page}</span>
+                </span>
+                <span aria-hidden className="text-sm text-[var(--bot-navy)]">↗</span>
+              </a>
+            ))}
+          </div>
+        </Item>
       </Group>
 
       {shown && (
@@ -273,6 +316,7 @@ function ProviderCard({ p, models, pending, busy, note, check, run }: {
                              onChange={(next) => run(where, () => setProviderEnabled(p.id, next), `${next ? "เปิด" : "ปิด"} ${nameOf(p.id)} แล้ว`)} />}
           />
           <Item title="ทดสอบล่าสุด" description="กดทดสอบกุญแจทั้งหมดที่หน้ากุญแจเพื่อดูผลใหม่" control={<Status check={check} />} />
+          <BillItem id={p.id} />
         </Group>
       )}
       <Uses uses={uses} />
@@ -330,6 +374,7 @@ function GcpCard({ held, pending, busy, note, check, run }: {
             }} />}
           />
           <Item title="ทดสอบล่าสุด" description="ถามสิทธิ์อย่างเดียว ไม่ได้สั่งงาน" control={<Status check={check} />} />
+          <BillItem id={GCP} />
         </Group>
       )}
       <Uses uses={EXTRA_USES.gcp} />
