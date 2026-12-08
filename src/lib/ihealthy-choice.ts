@@ -128,6 +128,21 @@ export function sumFor(base: IHealthyBase, wanted: number): number {
   return Math.min(Math.max(TYPED_SUM_MAX, base.saMin), Math.max(base.saMin, kept));
 }
 
+/**
+ * Why a typed figure did not land as typed, for the line under the field: raised to the
+ * base's floor, held at the ceiling, or only rounded to the thousand — or null when it landed
+ * as typed. Judged on the rounded figure, so 149,600 (which rounds to the 150,000 floor on its
+ * own) is "rounded", and only a figure still under the floor after rounding is "raised".
+ */
+export function sumNoteFor(base: IHealthyBase, typed: number): "raised" | "capped" | "rounded" | null {
+  const sum = sumFor(base, typed);
+  if (sum === typed) return null;
+  const rounded = Math.round(typed / TYPED_SUM_STEP) * TYPED_SUM_STEP;
+  if (rounded < base.saMin) return "raised";
+  if (rounded > sum) return "capped";
+  return "rounded";
+}
+
 export interface IHealthyArrangement {
   /** the plan being priced, and every plan this age may buy */
   plan?: IHealthyPlanOption;

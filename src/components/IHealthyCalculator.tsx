@@ -16,7 +16,7 @@ import {
 /** Re-exported where it has always been named from, so its readers need no edit. */
 export type { IHealthyShown };
 import {
-  TYPED_SUM_MAX, baseFor, resolveArrangement, sumFor, sumsFor, type IHealthyInitial,
+  TYPED_SUM_MAX, baseFor, resolveArrangement, sumFor, sumNoteFor, sumsFor, type IHealthyInitial,
 } from "@/lib/ihealthy-choice";
 import { cardPath, queryFrom } from "@/lib/ihealthy-link";
 import { fullCardPath } from "@/lib/ihealthy-full-link";
@@ -123,18 +123,18 @@ export function IHealthyCalculator(
   const sumAssured = sumFor(base, wantSum);
   /** the sum as it is being typed; null once it has landed */
   const [sumTyped, setSumTyped] = useState<string | null>(null);
-  /** why a typed figure was moved, said once under the field until the next change */
+  /** why a typed figure was moved, said under the field until the next change: a new base or new typing clears it */
   const [sumNote, setSumNote] = useState<"raised" | "capped" | "rounded" | null>(null);
   const settleSum = () => {
     const digits = sumTyped?.replace(/\D/g, "") ?? "";
     if (digits !== "") {
       const typed = Number(digits);
-      const sum = sumFor(base, typed);
-      setWantSum(sum);
-      setSumNote(sum > typed && sum === base.saMin ? "raised" : sum < typed && sum === TYPED_SUM_MAX ? "capped" : sum !== typed ? "rounded" : null);
+      setWantSum(sumFor(base, typed));
+      setSumNote(sumNoteFor(base, typed));
     }
     setSumTyped(null);
   };
+  const pickBase = (variant: string) => { setWantBase(variant); setSumNote(null); };
   const { plan, plans, territory, coverage, coverages } = resolveArrangement(
     table, age, { plan: wantPlan, territory: wantTerritory, coverage: wantCoverage },
   );
@@ -508,7 +508,7 @@ export function IHealthyCalculator(
             {groups.map((b) => (
               <button
                 key={b.variant} type="button" aria-pressed={b.group === base.group}
-                onClick={() => { if (b.group !== base.group) setWantBase(b.variant); }}
+                onClick={() => { if (b.group !== base.group) pickBase(b.variant); }}
                 className={chip(b.group === base.group)}
               >
                 <span className="block">{bases(b).short}</span>
@@ -535,7 +535,7 @@ export function IHealthyCalculator(
                 return (
                   <button
                     key={t.variant} type="button" aria-pressed={t.variant === base.variant}
-                    onClick={() => setWantBase(t.variant)} className={chip(t.variant === base.variant)}
+                    onClick={() => pickBase(t.variant)} className={chip(t.variant === base.variant)}
                   >
                     <span className="block">{termName(t)}</span>
                     {yearly !== undefined && (
@@ -574,7 +574,7 @@ export function IHealthyCalculator(
                   // a tap starts a fresh number (a click's mouseup undoes select(), so typing would
                   // land after the old digits); leaving it empty puts the old sum back
                   placeholder={fig(sumAssured)}
-                  onFocus={() => setSumTyped("")}
+                  onFocus={() => { setSumTyped(""); setSumNote(null); }}
                   onChange={(e) => {
                     const digits = e.target.value.replace(/\D/g, "").slice(0, 9);
                     setSumTyped(digits === "" ? "" : fig(Number(digits)));

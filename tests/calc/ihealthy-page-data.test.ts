@@ -6,7 +6,7 @@ import type { PayMode, Sex } from "@/calc/types";
 import { iHealthyTable } from "@/lib/ihealthy-table";
 import { MODES, coveragesFor, iHealthyPricing, plansFor } from "@/lib/ihealthy-quote";
 import {
-  IHEALTHY_OPENING, baseFor, resolveArrangement, sumFor, sumsFor,
+  IHEALTHY_OPENING, baseFor, resolveArrangement, sumFor, sumNoteFor, sumsFor,
 } from "@/lib/ihealthy-choice";
 import { shownAt } from "@/lib/ihealthy-quote";
 
@@ -71,6 +71,19 @@ describe("the sums the form offers", () => {
   it("keeps the customer's own sum when the base does sell it", () => {
     const open = table.bases.find((b) => b.fixedSum === undefined)!;
     expect(sumFor(open, 2_000_000)).toBe(2_000_000);
+  });
+
+  it("says why a typed sum moved: raised only when rounding alone does not reach the floor", () => {
+    const open = table.bases.find((b) => b.fixedSum === undefined)!;
+    expect(open.saMin).toBe(150_000);
+    expect(sumNoteFor(open, 750_000)).toBeNull();
+    expect(sumNoteFor(open, 333_333)).toBe("rounded");
+    // 149,600 rounds to the 150,000 floor by itself: that is rounding, not raising
+    expect(sumNoteFor(open, 149_600)).toBe("rounded");
+    expect(sumNoteFor(open, 149_400)).toBe("raised");
+    expect(sumNoteFor(open, 120_000)).toBe("raised");
+    expect(sumNoteFor(open, 90_000_000)).toBe("capped");
+    expect(sumNoteFor(open, 50_000_400)).toBe("rounded");
   });
 });
 
