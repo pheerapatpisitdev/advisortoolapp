@@ -15,7 +15,7 @@ import { openConversation, openLead, record, type RecordedEvent } from "@/lib/ch
 import { WANTS_IN } from "@/lib/assistant/common";
 import { RECRUIT_PRODUCT } from "@/lib/crm/plans";
 import { GATHER_MS, botTurn, gathered, keepTranscript } from "@/lib/chat/transcript";
-import { agentFormReply, agentOfLine, asksForForm, formLinkFor } from "@/lib/line/agent-form";
+import { withoutForm } from "@/lib/line/no-form";
 import { answerClipChat } from "@/lib/line/clip-order-run";
 import { asksForClip, startsClip, startsOrder } from "@/lib/line/clip-order";
 
@@ -144,42 +144,6 @@ async function answeredClipChat(
 
 const CLIP_ORDER_FAILED = "ขออภัยครับ ระบบสั่งคลิปขัดข้องชั่วคราว ลองอีกครั้ง หรือสั่งที่หน้าวิดีโอนำเสนอ advisortool.app/studio/quote-video";
 
-const FORM_LINK_FAILED = "ขออภัยครับ ดึงลิงก์ฟอร์มของคุณไม่สำเร็จ ลองพิมพ์ขอฟอร์มอีกครั้งนะครับ";
-
-/**
- * ลิงก์ฟอร์มใบคำขอของฉัน (owner chose ค ก ก, 2026-11-27): an agent linked by เชื่อม LINE ของฉัน who
- * asks for a form is answered as an agent, with their own form or where to set one — never the
- * agency's, whose applications would not reach them. True when this turn was that. A customer, or
- * an agent the account cannot tell (not linked, or the link unreadable), goes on to the brains.
- * No lead is opened: an agent is not a sale.
- */
-async function answeredAgentForm(
-  asked: string, userId: string, replyToken: string,
-  session: Awaited<ReturnType<typeof loadSession>>,
-  thread: Parameters<typeof keepTranscript>[0],
-): Promise<boolean> {
-  if (!asksForForm(asked)) return false;
-  const agentId = await agentOfLine(userId).catch((e) => {
-    console.error("[line] agent of chat not read:", e);
-    return null;
-  });
-  if (!agentId) return false;
-  const texts = await formLinkFor(agentId).then(agentFormReply).catch((e) => {
-    console.error("[line] agent form link not read:", e);
-    return [FORM_LINK_FAILED];
-  });
-  await say(replyToken, userId, toMessages(texts.map((text) => ({ text }))));
-  const said = texts.map((text) => ({ text }));
-  await keepTranscript({ ...thread, product: productOf(session.slots) }, [botTurn(said, undefined)]);
-  await saveTurn("line", thread.userHash, {
-    base: session,
-    added: [{ role: "user", content: asked }, { role: "assistant", content: texts.join("\n\n") }],
-    slots: session.slots,
-    conversationId: thread.conversationId,
-  });
-  return true;
-}
-
 /**
  * `destination` is the account's own id, from the webhook body. It stands where Messenger puts
  * the Page's id, so the report can tell which account a conversation came in on. `startedAt`
@@ -247,11 +211,6 @@ export async function handle(event: LineEvent, destination = "", opts: { started
   }
   const asked = burst.text;
 
-  // a linked agent asking for a form gets their own, not the agency's (src/lib/line/agent-form.ts)
-  if (await answeredAgentForm(asked, userId, replyToken, session, thread)) {
-    await record(conversationId, ledger, productOf(session.slots));
-    return;
-  }
   // a linked agent ordering a clip in the chat, or asking ขอคลิป (src/lib/line/clip-order.ts)
   if (await answeredClipChat(asked, userId, replyToken, session, thread)) {
     await record(conversationId, ledger, productOf(session.slots));
@@ -263,7 +222,9 @@ export async function handle(event: LineEvent, destination = "", opts: { started
 
   await showLoading(userId).catch(() => {});
   try {
-    const answer = await answered(history, session.slots, turnBudgetMs(opts.startedAt, Date.now(), opts.tail));
+    const got = await answered(history, session.slots, turnBudgetMs(opts.startedAt, Date.now(), opts.tail));
+    // no form in LINE (owner, 2026-12-08): the admin gets in touch here instead (src/lib/line/no-form.ts)
+    const answer = { ...got, messages: withoutForm(got.messages) };
     if (answer.taught) countLessonHit(answer.taught);
 
     // the words first and each card after the words it belongs to, as on Messenger
@@ -298,8 +259,8 @@ export async function handle(event: LineEvent, destination = "", opts: { started
     // a would-be agent is filed under หาทีม, whatever plan the thread was about before
     const product = answer.recruit ? RECRUIT_PRODUCT : productOf(answer.slots);
     if (answer.priced) ledger.push({ kind: "quoted", data: { ...answer.quote } });
-    if (wantsIn) ledger.push({ kind: "handover" });
-    if (justSent) ledger.push({ kind: "form_sent" });
+    // no form goes out in LINE: a customer who decides is handed to the admin, not sent a form
+    if (wantsIn || justSent) ledger.push({ kind: "handover" });
     if (answer.formDone) ledger.push({ kind: "form_done" });
     if (answer.recruit) ledger.push({ kind: "recruit_interest" });
 
@@ -309,7 +270,7 @@ export async function handle(event: LineEvent, destination = "", opts: { started
     if (answer.recruit) {
       await openLead(conversationId, userId, "interested", product);
     } else if (wantsIn || formSent || answer.formDone) {
-      const stage = answer.formDone ? "form_done" : formSent ? "form_sent" : "interested";
+      const stage = answer.formDone ? "form_done" : "interested";
       await openLead(conversationId, userId, stage, product);
     }
   } catch (e) {
