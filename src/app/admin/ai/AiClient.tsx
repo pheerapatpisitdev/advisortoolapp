@@ -210,7 +210,8 @@ export function KeysSection({ keys, providers, models, video }: {
         />
         <Item title="ค่าใช้จ่ายจริงที่แต่ละค่ายเรียกเก็บ" description="เปิดหน้าบิลของค่ายนั้นเอง (ต้องเข้าระบบของค่าย) ใช้เทียบกับยอดที่ระบบเราคำนวณ">
           <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {[...held, ...notHeld].filter((p) => BILL[p.id]).map((p) => (
+            {/* only the companies with a key, as the chips above: the rest stay behind อีก N รายการ */}
+            {held.filter((p) => BILL[p.id]).map((p) => (
               <a key={p.id} href={BILL[p.id].url} target="_blank" rel="noreferrer"
                  className="flex min-h-11 items-center gap-2.5 rounded-xl border border-[var(--bot-line)] bg-[var(--bot-surface)] px-3 py-2 transition hover:border-[var(--bot-navy)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--bot-navy)]">
                 <ProviderMark id={p.id} size={16} />

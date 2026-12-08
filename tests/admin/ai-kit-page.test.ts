@@ -30,6 +30,10 @@ describe("/admin/ai in the settings-kit look", () => {
     expect(html).toContain("<path d="); // a real mark, not only letters
     expect(html).toContain("ทดสอบกุญแจทั้งหมด");
     expect(html).not.toContain("4f2a"); // the tail is in the card, not on the page
+    // each company's own billing page, for the companies with a key only (owner, 2026-12-08)
+    expect(html).toContain("ค่าใช้จ่ายจริงที่แต่ละค่ายเรียกเก็บ");
+    expect(html).toContain('href="https://platform.claude.com/cost"');
+    expect(html).not.toContain("platform.openai.com/usage");
   });
 
   it("keeps the budget, its reset and the premium tables", () => {
