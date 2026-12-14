@@ -36,7 +36,17 @@ export interface OwnerLine {
   pendingCode: string | null;
   pendingUntil: string | null;
   telegram: OwnerTelegram;
+  /**
+   * The three money alerts (owner, 2026-12-15): AI cost by provider every morning, the moment the
+   * month's AI budget is reached, and every paid wallet top-up. Null while their columns are not
+   * in the database yet (20261225_owner_money_alerts.sql): nothing of the three is sent until then.
+   */
+  money: MoneySwitches | null;
 }
+
+export type MoneySwitch = "notify_ai_cost_daily" | "notify_ai_budget" | "notify_wallet_topup";
+export type MoneySwitches = Record<MoneySwitch, boolean>;
+export const MONEY_SWITCHES: readonly MoneySwitch[] = ["notify_ai_cost_daily", "notify_ai_budget", "notify_wallet_topup"];
 
 export interface OwnerTelegram {
   /** the bot's token is set as a Worker secret */
@@ -82,8 +92,65 @@ async function save(patch: Partial<Row>): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
+/**
+ * The three money switches, read apart from the rest so the page and the older alerts keep
+ * working before 20261225_owner_money_alerts.sql has run. Null until it has: a budget alert with
+ * no column to remember it was sent would go out on every refused call, so none of the three is
+ * sent before then.
+ */
+export async function moneySwitches(): Promise<MoneySwitches | null> {
+  const { data, error } = await supabaseAdmin().from("ins_ai_settings").select(MONEY_SWITCHES.join(", ")).maybeSingle();
+  if (error) {
+    if (/notify_ai_cost_daily|notify_ai_budget|notify_wallet_topup|column/.test(error.message)) return null;
+    throw new Error(error.message);
+  }
+  const d = (data ?? {}) as Partial<Record<MoneySwitch, boolean | null>>;
+  return Object.fromEntries(MONEY_SWITCHES.map((k) => [k, d[k] !== false])) as MoneySwitches;
+}
+
+export async function setMoneySwitch(kind: MoneySwitch, on: boolean): Promise<void> {
+  if (!MONEY_SWITCHES.includes(kind)) throw new Error(`unknown switch ${String(kind)}`);
+  const { error } = await supabaseAdmin().from("ins_ai_settings")
+    .upsert({ id: true, [kind]: on, updated_at: new Date().toISOString() }, { onConflict: "id" });
+  if (error) throw new Error(error.message);
+}
+
+/**
+ * One money alert to the owner, when its switch is on and there is somewhere to send it. Never
+ * throws: what it reports has already happened, and a message that could not go out is only
+ * written to the log. False when nothing was sent.
+ */
+export async function alertMoney(kind: MoneySwitch, text: string): Promise<boolean> {
+  try {
+    const switches = await moneySwitches();
+    if (!switches || !switches[kind]) return false;
+    const r = await row();
+    if (!r || !hasRoute(r)) return false;
+    return await deliver(r, text);
+  } catch (e) {
+    console.error(`[owner-alert] ${kind} alert not sent:`, e);
+    return false;
+  }
+}
+
+/**
+ * Claims the month's budget alert, so it goes out once however many calls are refused at the same
+ * moment: the update only matches while the column still holds another key. `key` is the spend
+ * period and the budget together, so a raised budget reached again is told again.
+ */
+export async function claimBudgetAlert(key: string): Promise<boolean> {
+  const { data, error } = await supabaseAdmin().from("ins_ai_settings")
+    .update({ budget_alert_key: key })
+    .eq("id", true)
+    .or(`budget_alert_key.is.null,budget_alert_key.neq."${key.replace(/"/g, "")}"`)
+    .select("id");
+  if (error) throw new Error(error.message);
+  return (data ?? []).length > 0;
+}
+
 export async function ownerLine(now = Date.now()): Promise<OwnerLine> {
   const r = await row();
+  const money = await moneySwitches().catch((e) => { console.error("[owner-alert] money switches not read:", e); return null; });
   const live = r?.owner_line_link_code && r.owner_line_link_expires && Date.parse(r.owner_line_link_expires) > now;
   const tgLive = r?.owner_telegram_link_code && r.owner_telegram_link_expires && Date.parse(r.owner_telegram_link_expires) > now;
   return {
@@ -102,6 +169,7 @@ export async function ownerLine(now = Date.now()): Promise<OwnerLine> {
       pendingCode: tgLive ? r!.owner_telegram_link_code : null,
       pendingUntil: tgLive ? r!.owner_telegram_link_expires : null,
     },
+    money,
   };
 }
 

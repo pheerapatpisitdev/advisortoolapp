@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { audit, requireStaff } from "@/lib/auth/viewer";
-import { confirmTelegramLink, startTelegramLink, unlinkTelegram } from "@/lib/line/owner-alert";
+import { confirmTelegramLink, MONEY_SWITCHES, setMoneySwitch, startTelegramLink, unlinkTelegram, type MoneySwitch } from "@/lib/line/owner-alert";
 import type { Result } from "../line/actions";
 
 /* ── the owner's own Telegram bot, for back-office alerts (owner, 2026-12-15) ─────────────── */
@@ -46,5 +46,20 @@ export async function unlinkTelegramAction(): Promise<Result> {
   await audit("telegram-owner-unlink", null);
   revalidatePath("/admin/telegram");
   revalidatePath("/admin/line");
+  return { ok: true };
+}
+
+/** The three money alerts' switches (owner, 2026-12-15): AI cost every morning, AI budget reached, paid top-up. */
+export async function notifyMoneyAction(kind: MoneySwitch, on: boolean): Promise<Result> {
+  await requireStaff("backoffice");
+  if (!MONEY_SWITCHES.includes(kind)) return { ok: false, error: "ไม่รู้จักการแจ้งเตือนนี้" };
+  try {
+    await setMoneySwitch(kind, on === true);
+  } catch (e) {
+    console.error(`[telegram] ${kind} switch not saved:`, e);
+    return { ok: false, error: "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง" };
+  }
+  await audit(`telegram-${kind}`, null, { on });
+  revalidatePath("/admin/telegram");
   return { ok: true };
 }

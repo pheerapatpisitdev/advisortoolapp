@@ -2,6 +2,7 @@ import { PASS_PURPOSE } from "@/lib/members/pass-checkout";
 import { addPaidPass, linkPassPaymentIntent, revokePaidPass } from "@/lib/members/pass-store";
 import { stripe } from "@/lib/stripe/client";
 import { formatBaht } from "./money";
+import { alertTopUp } from "./topup-alert";
 import { clawBack, creditTopUp, linkPaymentIntent, markTopUp, topUpOpened, topUpStatus, type ClawbackKind } from "./store";
 
 /**
@@ -208,6 +209,8 @@ export async function applyWalletAction(a: WalletAction): Promise<string> {
   // the wallet takes what Stripe charged, which a discount code would make less than the button
   // pressed (owner chose 33ก, 2026-10-18): credited as paid, and said in the log for the admin
   if (r === "credited") {
+    // the owner's Telegram hears of every paid top-up, once: a duplicate event is not "credited" (owner, 2026-12-15)
+    await alertTopUp(a.agentId, a.satang);
     const opened = await topUpOpened(a.sessionId).catch(() => null);
     if (opened !== null && opened !== a.satang) {
       console.warn(`STRIPE TOP-UP AMOUNT DIFFERS: session ${a.sessionId} opened ${opened} satang, paid ${a.satang} satang — credited what was paid`);

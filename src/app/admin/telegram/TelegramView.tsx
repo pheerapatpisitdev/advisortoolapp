@@ -8,7 +8,7 @@ import { AiStanding, Pill, quiet, Said, when } from "../line/LineTabs";
 import {
   notifyAiDownAction, notifyClipFailedAction, notifyNewMemberAction, notifySigninDownAction, testAlertAction, type Result,
 } from "../line/actions";
-import { confirmTelegramLinkAction, startTelegramLinkAction, unlinkTelegramAction } from "./actions";
+import { confirmTelegramLinkAction, notifyMoneyAction, startTelegramLinkAction, unlinkTelegramAction } from "./actions";
 
 export function TelegramView({ owner, health }: { owner: OwnerLine | null; health: Health[] | null }) {
   if (owner === null) return <Card title="Telegram"><Empty>อ่านการตั้งค่าไม่สำเร็จ ลองเปิดหน้านี้ใหม่</Empty></Card>;
@@ -85,6 +85,12 @@ function Switches({ owner, health }: { owner: OwnerLine; health: Health[] | null
     { on: owner.notifyAiDown, label: "แจ้งเมื่อ AI เจ้าไหนใช้ไม่ได้", act: notifyAiDownAction },
     { on: owner.notifyClipFailed, label: "แจ้งเมื่อคลิปไม่สำเร็จ", act: notifyClipFailedAction },
     { on: owner.notifySigninDown, label: "แจ้งเมื่อทางเข้าระบบใช้ไม่ได้ (UnitOS, Bluewealth, Google)", act: notifySigninDownAction },
+    // the money alerts (owner, 2026-12-15); shown once their columns are in the database
+    ...(owner.money ? [
+      { on: owner.money.notify_ai_cost_daily, label: "สรุปค่า AI แยกตามเจ้า ทุกเช้า 08:00", act: (on: boolean) => notifyMoneyAction("notify_ai_cost_daily", on) },
+      { on: owner.money.notify_ai_budget, label: "แจ้งทันทีเมื่อค่า AI ถึงงบของเดือน", act: (on: boolean) => notifyMoneyAction("notify_ai_budget", on) },
+      { on: owner.money.notify_wallet_topup, label: "แจ้งเมื่อมีคนเติมเงินเข้ากระเป๋า", act: (on: boolean) => notifyMoneyAction("notify_wallet_topup", on) },
+    ] : []),
   ];
   return (
     <Card title="แจ้งเรื่องอะไรบ้าง" hint="บัญชีสาธิตใกล้เต็มและการอ่านดัชนี Global Savings แจ้งเสมอ">

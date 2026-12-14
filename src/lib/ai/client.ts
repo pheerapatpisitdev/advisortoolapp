@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { after } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { inWalletRound, meterCost } from "@/lib/wallet/round";
 import { walletChargedThb } from "@/lib/wallet/store";
@@ -144,7 +145,22 @@ async function assertWithinBudget(config: Config) {
     console.error(`monthly_budget_thb is not a number (${String(config.budgetThb)}); treating it as no limit`);
     return;
   }
-  if ((await spentThisMonth()) >= budget) throw new BudgetExceeded();
+  const spent = await spentThisMonth();
+  if (spent >= budget) {
+    // the owner's Telegram is told once, the moment the first call is refused (owner, 2026-12-15):
+    // after the refusal, as the request's tail, so a customer's "out of budget" answer never waits on
+    // it; imported here so the alert's LINE and Telegram code is not loaded by every AI caller
+    const tell = () => import("./cost-alerts")
+      .then(async (m) => m.alertIfBudgetReached(spent, budget, await spendSince()))
+      .catch((e) => console.error("[ai-cost] budget alert not sent:", e));
+    try {
+      after(tell);
+    } catch {
+      // outside a request (a script, a test): sent without being waited for; the 30-minute check catches a miss
+      void tell();
+    }
+    throw new BudgetExceeded();
+  }
 }
 
 /** Records what a call cost. Never records the customer's words, only counts and money. */
