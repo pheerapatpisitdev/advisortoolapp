@@ -309,6 +309,11 @@ export const ADMIN_SECTIONS: AdminSection[] = [
       { href: "/admin/stats", label: "การใช้งานและค่า AI", icon: "chart", hue: "#4f2f82" },
     ],
   },
+  // the owner's own Telegram for every back-office alert, a heading of its own apart from LINE OA (owner, 2026-12-15)
+  {
+    title: "6 แจ้งเตือนหลังบ้าน",
+    pages: [{ href: "/admin/telegram", label: "Telegram", icon: "spark", hue: "#552e81" }],
+  },
   {
     title: "งานอื่น",
     pages: [

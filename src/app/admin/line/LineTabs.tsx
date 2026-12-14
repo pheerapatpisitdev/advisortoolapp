@@ -7,8 +7,8 @@ import type { OwnerLine } from "@/lib/line/owner-alert";
 import { HEALTH_LABEL, healthLabel, type Health } from "@/lib/ai/health-rules";
 import { Card, Empty } from "../ui";
 import {
-  broadcastAction, cancelBroadcastAction, confirmTelegramLinkAction, notifyAiDownAction, notifyClipFailedAction, notifyNewMemberAction, notifySigninDownAction, rebuildMenusAction, setBotAction, startLinkAction,
-  startTelegramLinkAction, testAlertAction, unlinkAction, unlinkTelegramAction, type Result,
+  broadcastAction, cancelBroadcastAction, notifyAiDownAction, notifyClipFailedAction, notifyNewMemberAction, notifySigninDownAction, rebuildMenusAction, setBotAction, startLinkAction,
+  testAlertAction, unlinkAction, type Result,
 } from "./actions";
 
 export interface LineView {
@@ -30,7 +30,7 @@ export interface LineView {
 /** The same look as /admin/welcome. Every control is at least 44px tall: the owner uses this on a phone. */
 const input = "min-h-11 w-full rounded border border-[var(--bot-line-strong)] bg-[var(--bot-surface)] px-3 py-2 text-sm";
 const primary = "min-h-11 rounded bg-[var(--line-oa-green)] px-4 text-sm font-semibold text-white disabled:opacity-40";
-const quiet = "min-h-11 rounded border border-[var(--bot-line-strong)] px-3 text-sm font-medium text-[var(--bot-ink-foot)] hover:bg-[var(--bot-band)] disabled:opacity-40";
+export const quiet = "min-h-11 rounded border border-[var(--bot-line-strong)] px-3 text-sm font-medium text-[var(--bot-ink-foot)] hover:bg-[var(--bot-band)] disabled:opacity-40";
 
 const TABS = [
   { id: "status", label: "สถานะ" },
@@ -40,11 +40,11 @@ const TABS = [
 type Tab = (typeof TABS)[number]["id"];
 
 const n = (v: number) => v.toLocaleString("en-US");
-const when = (iso: string) => new Date(iso).toLocaleString("th-TH", {
+export const when = (iso: string) => new Date(iso).toLocaleString("th-TH", {
   timeZone: "Asia/Bangkok", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
 });
 
-function Pill({ tone, children }: { tone: "ok" | "warn" | "bad" | "mute"; children: React.ReactNode }) {
+export function Pill({ tone, children }: { tone: "ok" | "warn" | "bad" | "mute"; children: React.ReactNode }) {
   const c = {
     ok: "bg-[var(--bot-ok-soft)] text-[var(--bot-ok)]",
     warn: "bg-[var(--bot-sand-soft)] text-[var(--bot-sand-ink)]",
@@ -65,7 +65,7 @@ function Figure({ label, value, note, children }: { label: string; value: string
   );
 }
 
-function Said({ result }: { result: Result | null }) {
+export function Said({ result }: { result: Result | null }) {
   if (!result) return null;
   return result.ok
     ? (result.note ? <p className="mt-2 rounded-md bg-[var(--bot-ok-soft)] px-3 py-2 text-sm text-[var(--bot-ok)]">{result.note}</p> : null)
@@ -173,10 +173,9 @@ function OwnerAlerts({ owner, health }: { owner: OwnerLine | null; health: Healt
 
   return (
     <>
-    {owner !== null && <TelegramAlerts tg={owner.telegram} />}
     <Card
       title={owner?.telegram.linked ? "แจ้งเตือนหลังบ้าน" : "แจ้งเตือนเข้า LINE ของฉัน"}
-      hint={owner?.telegram.linked ? "ส่งเข้า Telegram ที่ผูกไว้ LINE รับแทนเฉพาะตอน Telegram ส่งไม่ได้" : "แต่ละครั้งที่แจ้งใช้โควตา 1 จาก 300 ข้อความต่อเดือน (โควตาเดียวกับบรอดแคสต์)"}
+      hint={owner?.telegram.linked ? "ส่งเข้า Telegram ที่ผูกไว้ (เมนู แจ้งเตือนหลังบ้าน › Telegram) LINE รับแทนเฉพาะตอน Telegram ส่งไม่ได้" : "แต่ละครั้งที่แจ้งใช้โควตา 1 จาก 300 ข้อความต่อเดือน (โควตาเดียวกับบรอดแคสต์)"}
     >
       {owner === null ? <Empty>อ่านการตั้งค่าไม่สำเร็จ ลองเปิดหน้านี้ใหม่</Empty> : owner.linked || owner.telegram.linked ? (
         <div className="space-y-2 text-sm">
@@ -245,65 +244,11 @@ function OwnerAlerts({ owner, health }: { owner: OwnerLine | null; health: Healt
   );
 }
 
-/**
- * The owner's own Telegram bot (owner, 2026-12-15): linked once by tapping the t.me link and
- * pressing Start, then every back-office alert goes there instead of LINE.
- */
-function TelegramAlerts({ tg }: { tg: OwnerLine["telegram"] }) {
-  const router = useRouter();
-  const [pending, start] = useTransition();
-  const [result, setResult] = useState<Result | null>(null);
-  const [link, setLink] = useState<{ code: string; until: string; url?: string } | null>(
-    tg.pendingCode && tg.pendingUntil ? { code: tg.pendingCode, until: tg.pendingUntil } : null,
-  );
-  const run = (fn: () => Promise<Result>) => start(async () => {
-    setResult(await fn());
-    router.refresh();
-  });
-  const newCode = () => start(async () => {
-    const r = await startTelegramLinkAction();
-    setResult(r.ok ? null : r);
-    if (r.ok && r.code && r.until) setLink({ code: r.code, until: r.until, url: r.url });
-  });
-  const live = link && Date.parse(link.until) > Date.now();
-
-  return (
-    <Card title="แจ้งเตือนหลังบ้านเข้า Telegram" hint="ส่งไม่จำกัด ไม่ใช้โควตา LINE · ลูกค้าและตัวแทนยังได้ข้อความทาง LINE OA เหมือนเดิม">
-      {!tg.ready ? (
-        <p className="text-sm">ยังไม่ได้ใส่ token ของบอต Telegram (TELEGRAM_BOT_TOKEN) ใส่แล้วกลับมาหน้านี้เพื่อผูก</p>
-      ) : tg.linked ? (
-        <div className="space-y-2 text-sm">
-          <p><Pill tone="ok">ผูกแล้ว</Pill>{tg.linkedAt && <span className="ml-2 text-[var(--bot-ink-mute)]">เมื่อ {when(tg.linkedAt)}</span>}</p>
-          <p>แจ้งเตือนหลังบ้านทั้งหมดไปที่ Telegram นี้ LINE รับแทนเฉพาะตอน Telegram ส่งไม่ได้</p>
-          <button type="button" className={quiet} disabled={pending} onClick={() => run(unlinkTelegramAction)}>ยกเลิกการผูก Telegram</button>
-        </div>
-      ) : live ? (
-        <div className="space-y-2 text-sm">
-          {link.url
-            ? <p>เปิด <a className="font-semibold underline" href={link.url} target="_blank" rel="noreferrer">แชทบอตใน Telegram</a> แล้วกด Start ภายใน {when(link.until)} น.</p>
-            : <p>ส่งข้อความนี้ในแชทกับบอต Telegram ภายใน {when(link.until)} น.</p>}
-          <p className="inline-block rounded-lg bg-[var(--bot-navy-soft)] px-3 py-1.5 text-2xl font-bold tracking-widest tabular-nums">ผูก {link.code}</p>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className={quiet} disabled={pending} onClick={() => run(confirmTelegramLinkAction)}>กด Start แล้ว ตรวจการผูก</button>
-            <button type="button" className={quiet} disabled={pending} onClick={newCode}>ขอรหัสใหม่</button>
-          </div>
-        </div>
-      ) : (
-        <div className="space-y-2 text-sm">
-          <p>ผูก Telegram ของคุณครั้งเดียว แล้วแจ้งเตือนหลังบ้านทั้งหมดจะไปที่บอต Telegram แทน LINE</p>
-          <button type="button" className={quiet} disabled={pending} onClick={newCode}>ผูก Telegram</button>
-        </div>
-      )}
-      <Said result={result} />
-    </Card>
-  );
-}
-
 const ORDER = Object.keys(HEALTH_LABEL);
 const clock = (iso: string) => new Date(iso).toLocaleTimeString("th-TH", { timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit" });
 
 /** Each provider as the last 30-minute check left it: green answering, red down since a time. */
-function AiStanding({ health }: { health: Health[] | null }) {
+export function AiStanding({ health }: { health: Health[] | null }) {
   if (health === null) return <p className="ml-8 text-xs text-[var(--bot-ink-mute)]">อ่านสถานะ AI ไม่สำเร็จ</p>;
   if (health.length === 0) return <p className="ml-8 text-xs text-[var(--bot-ink-mute)]">ยังไม่ได้ตรวจ ระบบตรวจทุก 30 นาที</p>;
   const rows = [...health].sort((a, b) => ORDER.indexOf(a.provider) - ORDER.indexOf(b.provider));

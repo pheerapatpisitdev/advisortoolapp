@@ -4,7 +4,7 @@ import { audit, requireStaff } from "@/lib/auth/viewer";
 import { bucketPrefix, cancelBroadcast, createBroadcast, readBroadcastInput, sendBroadcast } from "@/lib/line/broadcasts";
 import { rebuildMenus } from "@/lib/line/rebuild";
 import { setLineBotEnabled } from "@/lib/line/settings";
-import { confirmTelegramLink, sendTestAlert, setNotifyAiDown, setNotifyClipFailed, setNotifySigninDown, setNotifyNewMember, startLink, startTelegramLink, unlink, unlinkTelegram } from "@/lib/line/owner-alert";
+import { sendTestAlert, setNotifyAiDown, setNotifyClipFailed, setNotifySigninDown, setNotifyNewMember, startLink, unlink } from "@/lib/line/owner-alert";
 
 /** Returned rather than thrown: Next hides a thrown message in production (see src/app/admin/ai/actions.ts). */
 export type Result = { ok: true; note?: string } | { ok: false; error: string };
@@ -94,6 +94,7 @@ export async function unlinkAction(): Promise<Result> {
   }
   await audit("line-owner-unlink", null);
   revalidatePath("/admin/line");
+  revalidatePath("/admin/telegram");
   return { ok: true };
 }
 
@@ -107,6 +108,7 @@ export async function notifyNewMemberAction(on: boolean): Promise<Result> {
   }
   await audit("line-notify-new-member", null, { on });
   revalidatePath("/admin/line");
+  revalidatePath("/admin/telegram");
   return { ok: true };
 }
 
@@ -120,6 +122,7 @@ export async function notifyAiDownAction(on: boolean): Promise<Result> {
   }
   await audit("line-notify-ai-down", null, { on });
   revalidatePath("/admin/line");
+  revalidatePath("/admin/telegram");
   return { ok: true };
 }
 
@@ -133,6 +136,7 @@ export async function notifyClipFailedAction(on: boolean): Promise<Result> {
   }
   await audit("line-notify-clip-failed", null, { on });
   revalidatePath("/admin/line");
+  revalidatePath("/admin/telegram");
   return { ok: true };
 }
 
@@ -157,47 +161,4 @@ export async function testAlertAction(): Promise<Result> {
     console.error("[line] test alert not sent:", e);
     return { ok: false, error: `ส่งไม่สำเร็จ: ${e instanceof Error ? e.message.slice(0, 200) : String(e)}` };
   }
-}
-
-/* ── the owner's own Telegram bot, for back-office alerts (owner, 2026-12-15) ─────────────── */
-
-export async function startTelegramLinkAction(): Promise<Result & { code?: string; until?: string; url?: string }> {
-  await requireStaff("backoffice");
-  try {
-    const { code, until, url } = await startTelegramLink();
-    await audit("telegram-owner-link-start", null);
-    return { ok: true, code, until, url };
-  } catch (e) {
-    console.error("[telegram] link code not made:", e);
-    const why = e instanceof Error && /TELEGRAM_BOT_TOKEN/.test(e.message) ? "ยังไม่ได้ใส่ token ของบอต Telegram" : "ติดต่อบอต Telegram ไม่สำเร็จ ตรวจ token แล้วลองใหม่";
-    return { ok: false, error: why };
-  }
-}
-
-export async function confirmTelegramLinkAction(): Promise<Result> {
-  await requireStaff("backoffice");
-  try {
-    const got = await confirmTelegramLink();
-    if (got === "waiting") return { ok: false, error: "ยังไม่เห็นรหัสในแชทบอต กด Start หรือส่งรหัสแล้วลองตรวจอีกครั้ง" };
-    if (got === "expired") return { ok: false, error: "รหัสหมดเวลาแล้ว ขอรหัสใหม่" };
-  } catch (e) {
-    console.error("[telegram] link not confirmed:", e);
-    return { ok: false, error: `ตรวจไม่สำเร็จ: ${e instanceof Error ? e.message.slice(0, 200) : String(e)}` };
-  }
-  await audit("telegram-owner-link", null);
-  revalidatePath("/admin/line");
-  return { ok: true, note: "ผูก Telegram แล้ว แจ้งเตือนหลังบ้านจะไปที่ Telegram" };
-}
-
-export async function unlinkTelegramAction(): Promise<Result> {
-  await requireStaff("backoffice");
-  try {
-    await unlinkTelegram();
-  } catch (e) {
-    console.error("[telegram] owner not unlinked:", e);
-    return { ok: false, error: "ยกเลิกไม่สำเร็จ ลองใหม่อีกครั้ง" };
-  }
-  await audit("telegram-owner-unlink", null);
-  revalidatePath("/admin/line");
-  return { ok: true };
 }
