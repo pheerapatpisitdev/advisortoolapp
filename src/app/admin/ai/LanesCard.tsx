@@ -147,6 +147,11 @@ export function LanesCard({ lanes, savable, video }: {
                       title={<>
                         {o?.name ?? r.id}
                         {o && o.name !== r.id && def.kind === "text" && <span className="ml-1.5 font-mono text-[0.68rem] text-[var(--bot-ink-faint)]">{r.id}</span>}
+                        {o?.swappedTo && (
+                          <span className="mt-0.5 block text-[0.7rem] text-[var(--bot-ink-mute)]">
+                            🔄 ผู้ให้บริการเลิกใช้รุ่นนี้แล้ว ระบบใช้ <span className="font-mono">{o.swappedTo}</span> แทนให้อัตโนมัติ
+                          </span>
+                        )}
                       </>}
                       description={<>
                         {o?.company ?? ""}{o?.price ? <> · <span className="tabular-nums">{o.price}</span></> : null} · 30 วัน {(view.used[r.id] ?? 0).toLocaleString("th-TH")}

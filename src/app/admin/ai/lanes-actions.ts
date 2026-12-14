@@ -10,6 +10,8 @@ import {
   LANES, READ_TASKS, VIDEO_POST_TASKS, VIDEO_SCRIPT_TASKS, isLaneKey, laneDef, laneEntries, parseLanes,
   type LaneEntry, type LaneKey, type SavedLanes, type VoiceService,
 } from "@/lib/ai/lanes";
+import { resolveName } from "@/lib/ai/retired";
+import { readSwaps, swapMap } from "@/lib/ai/swaps";
 import { PROVIDER_LABEL } from "./labels";
 import type { Result } from "./actions";
 
@@ -29,6 +31,8 @@ export interface LaneOption {
   /** the price in the lane's unit, said as the page shows it */
   price: string;
   status: LaneStatus;
+  /** the model the system calls in this one's place, because its company retired it (src/lib/ai/swaps.ts) */
+  swappedTo?: string;
 }
 
 export interface LaneView {
@@ -164,12 +168,13 @@ async function videoInfo(): Promise<VideoInfo> {
 async function context() {
   const supabase = supabaseAdmin();
   const since = new Date(Date.now() - DAYS * 86_400_000).toISOString();
-  const [models, prefs, keys, settings, counts] = await Promise.all([
+  const [models, prefs, keys, settings, counts, swapRows] = await Promise.all([
     supabase.from("model_configs").select("id, provider, kind, model_name, enabled, price"),
     supabase.from("ins_model_prefs").select("model_id, enabled"),
     supabase.from("ins_api_keys").select("provider, enabled"),
     supabase.from("ins_ai_settings").select("lanes").maybeSingle(),
     supabase.rpc("ins_task_model_counts", { p_since: since }),
+    readSwaps().catch(() => null),
   ]);
   const off = new Set((prefs.data ?? []).filter((p) => !p.enabled).map((p) => p.model_id as string));
   const held = new Map(((keys.data ?? []) as { provider: string; enabled: boolean | null }[]).map((k) => [k.provider, k.enabled !== false]));
@@ -183,6 +188,7 @@ async function context() {
     !held.has(provider) ? "no-key" : !held.get(provider) ? "off-provider" : enabled ? "ready" : "model-off";
   return {
     lines, status,
+    swaps: swapMap(swapRows),
     saved: settings.error ? {} : parseLanes((settings.data as { lanes?: unknown } | null)?.lanes),
     counts: counts.error ? [] : ((counts.data ?? []) as { task: string; model: string; calls: number | string }[]),
     savable: !settings.error,
@@ -206,6 +212,7 @@ function optionsOf(key: LaneKey, ctx: Awaited<ReturnType<typeof context>>, video
       company: PROVIDER_LABEL[m.provider] ?? m.provider,
       price: def.kind === "text" ? textPrice(m, key, video) : `${baht((m.price.perImageUsd ?? 0) * USD_TO_THB)} / รูป`,
       status: ctx.status(m.provider, m.enabled),
+      ...(def.kind === "text" && resolveName(m.model_name, ctx.swaps) !== m.model_name ? { swappedTo: resolveName(m.model_name, ctx.swaps) } : {}),
     }));
 }
 
