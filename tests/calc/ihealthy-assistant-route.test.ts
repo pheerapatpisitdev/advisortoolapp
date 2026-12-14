@@ -134,9 +134,16 @@ describe("what the model is allowed to fill in", () => {
   });
 
   it("reads an age out of a birthdate rather than trusting the model with the arithmetic", async () => {
-    routed = { intent: "quote", age: 43 };
-    const slots = await routeHealth(said("เกิด 14/12/2523 ผู้หญิง"), null);
-    expect(slots.age).toBe(45);
-    expect(slots.sex).toBe("F");
+    // a fixed day before the birthday: from 14 Dec 2026 on, the same birthdate is 46
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-01T12:00:00+07:00"));
+    try {
+      routed = { intent: "quote", age: 43 };
+      const slots = await routeHealth(said("เกิด 14/12/2523 ผู้หญิง"), null);
+      expect(slots.age).toBe(45);
+      expect(slots.sex).toBe("F");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
