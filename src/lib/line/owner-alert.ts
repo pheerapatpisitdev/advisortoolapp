@@ -3,6 +3,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { tryAgentLink } from "@/lib/line/agent-line";
 import { push, reply } from "@/lib/line/client";
 import { siteUrl } from "@/lib/site-url";
+import { botUsername, chatWithCode, recentUpdates, sendTelegram, telegramReady } from "@/lib/telegram/client";
 
 /**
  * Alerts to the owner's own LINE, sent by the official account (owner chose ก, 2026-10-15: one
@@ -11,6 +12,10 @@ import { siteUrl } from "@/lib/site-url";
  * The webhook keeps customers only as a hash, so the account cannot know which chat is the
  * owner's until the owner says so: /admin/line shows a code, the owner types it into the chat,
  * and that chat's id is kept. Each alert is a push, one of the month's 300.
+ *
+ * Telegram (owner, 2026-12-15): once the owner links their own Telegram bot, every alert here goes
+ * there instead, and LINE only takes one when Telegram refuses it. Customers' and agents' LINE
+ * messages are not alerts and do not come through here.
  */
 
 const LINK_TTL_MS = 10 * 60_000;
@@ -30,6 +35,16 @@ export interface OwnerLine {
   /** the code waiting to be typed, while it is still good */
   pendingCode: string | null;
   pendingUntil: string | null;
+  telegram: OwnerTelegram;
+}
+
+export interface OwnerTelegram {
+  /** the bot's token is set as a Worker secret */
+  ready: boolean;
+  linked: boolean;
+  linkedAt: string | null;
+  pendingCode: string | null;
+  pendingUntil: string | null;
 }
 
 interface Row {
@@ -41,14 +56,24 @@ interface Row {
   notify_ai_down: boolean | null;
   notify_clip_failed: boolean | null;
   notify_signin_down: boolean | null;
+  owner_telegram_chat_id: string | null;
+  owner_telegram_linked_at: string | null;
+  owner_telegram_link_code: string | null;
+  owner_telegram_link_expires: string | null;
 }
 
+const LINE_COLUMNS = "owner_line_user_id, owner_line_linked_at, owner_line_link_code, owner_line_link_expires, notify_new_member, notify_ai_down, notify_clip_failed, notify_signin_down";
+const TELEGRAM_COLUMNS = "owner_telegram_chat_id, owner_telegram_linked_at, owner_telegram_link_code, owner_telegram_link_expires";
+
 async function row(): Promise<Row | null> {
-  const { data, error } = await supabaseAdmin().from("ins_ai_settings")
-    .select("owner_line_user_id, owner_line_linked_at, owner_line_link_code, owner_line_link_expires, notify_new_member, notify_ai_down, notify_clip_failed, notify_signin_down")
-    .maybeSingle();
-  if (error) throw new Error(error.message);
-  return data as Row | null;
+  const db = supabaseAdmin();
+  const { data, error } = await db.from("ins_ai_settings").select(`${LINE_COLUMNS}, ${TELEGRAM_COLUMNS}`).maybeSingle();
+  if (!error) return data as Row | null;
+  // the Telegram columns come with 20261224_owner_telegram.sql: until it has run, LINE alerts carry on as before
+  if (!/owner_telegram/.test(error.message)) throw new Error(error.message);
+  const old = await db.from("ins_ai_settings").select(LINE_COLUMNS).maybeSingle();
+  if (old.error) throw new Error(old.error.message);
+  return old.data ? { ...(old.data as Omit<Row, "owner_telegram_chat_id">), owner_telegram_chat_id: null, owner_telegram_linked_at: null, owner_telegram_link_code: null, owner_telegram_link_expires: null } : null;
 }
 
 async function save(patch: Partial<Row>): Promise<void> {
@@ -60,8 +85,9 @@ async function save(patch: Partial<Row>): Promise<void> {
 export async function ownerLine(now = Date.now()): Promise<OwnerLine> {
   const r = await row();
   const live = r?.owner_line_link_code && r.owner_line_link_expires && Date.parse(r.owner_line_link_expires) > now;
+  const tgLive = r?.owner_telegram_link_code && r.owner_telegram_link_expires && Date.parse(r.owner_telegram_link_expires) > now;
   return {
-    linked: Boolean(r?.owner_line_user_id),
+    linked: lineLinked(r),
     linkedAt: r?.owner_line_linked_at ?? null,
     notifyNewMember: r?.notify_new_member !== false,
     notifyAiDown: r?.notify_ai_down !== false,
@@ -69,7 +95,76 @@ export async function ownerLine(now = Date.now()): Promise<OwnerLine> {
     notifySigninDown: r?.notify_signin_down !== false,
     pendingCode: live ? r!.owner_line_link_code : null,
     pendingUntil: live ? r!.owner_line_link_expires : null,
+    telegram: {
+      ready: telegramReady(),
+      linked: Boolean(r?.owner_telegram_chat_id),
+      linkedAt: r?.owner_telegram_linked_at ?? null,
+      pendingCode: tgLive ? r!.owner_telegram_link_code : null,
+      pendingUntil: tgLive ? r!.owner_telegram_link_expires : null,
+    },
   };
+}
+
+/** The owner's LINE alone, as /admin/line's LINE card shows it. */
+export function lineLinked(r: Pick<Row, "owner_line_user_id"> | null): boolean {
+  return Boolean(r?.owner_line_user_id);
+}
+
+/** Some way to reach the owner: their Telegram, their LINE, or both. */
+function hasRoute(r: Pick<Row, "owner_line_user_id" | "owner_telegram_chat_id"> | null): boolean {
+  return Boolean(r?.owner_line_user_id || (r?.owner_telegram_chat_id && telegramReady()));
+}
+
+/* ── the owner's own Telegram bot (owner, 2026-12-15) ─────────────────────────────────────── */
+
+/** A fresh code and the t.me link that sends it, good for ten minutes. */
+export async function startTelegramLink(): Promise<{ code: string; until: string; url: string }> {
+  const bot = await botUsername();
+  const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, "0");
+  const until = new Date(Date.now() + LINK_TTL_MS).toISOString();
+  await save({ owner_telegram_link_code: code, owner_telegram_link_expires: until });
+  return { code, until, url: `https://t.me/${bot}?start=${code}` };
+}
+
+/**
+ * Looks through the bot's recent messages for the code the owner just sent, and keeps that chat.
+ * "linked" once found, "waiting" while the code is good but not yet sent, "expired" otherwise.
+ */
+export async function confirmTelegramLink(): Promise<"linked" | "waiting" | "expired"> {
+  const r = await row();
+  const code = r?.owner_telegram_link_code;
+  if (!code || !r.owner_telegram_link_expires || Date.parse(r.owner_telegram_link_expires) <= Date.now()) return "expired";
+  const chatId = chatWithCode(await recentUpdates(), code);
+  if (!chatId) return "waiting";
+  await save({ owner_telegram_chat_id: chatId, owner_telegram_linked_at: new Date().toISOString(), owner_telegram_link_code: null, owner_telegram_link_expires: null });
+  await sendTelegram(chatId, "ผูก Telegram นี้กับหลังบ้าน advisortool.app แล้วครับ แจ้งเตือนหลังบ้านทั้งหมดจะมาที่นี่แทน LINE").catch((e) => {
+    console.error("[telegram] link confirmation not sent:", e);
+  });
+  return "linked";
+}
+
+export async function unlinkTelegram(): Promise<void> {
+  await save({ owner_telegram_chat_id: null, owner_telegram_linked_at: null, owner_telegram_link_code: null, owner_telegram_link_expires: null });
+}
+
+/**
+ * One alert to the owner: their Telegram when linked, else their LINE; LINE also takes it when
+ * Telegram refuses it, so an alert is not lost while the switch settles. False when there is
+ * nowhere to send it. Throws only when every way tried has failed.
+ */
+export async function deliver(r: Row, text: string): Promise<boolean> {
+  if (r.owner_telegram_chat_id && telegramReady()) {
+    try {
+      await sendTelegram(r.owner_telegram_chat_id, text);
+      return true;
+    } catch (e) {
+      if (!r.owner_line_user_id) throw e;
+      console.error("[telegram] owner alert refused, sent to LINE instead:", e);
+    }
+  }
+  if (!r.owner_line_user_id) return false;
+  await push(r.owner_line_user_id, [{ type: "text", text }]);
+  return true;
 }
 
 /** A fresh code for the owner to type, good for ten minutes; any earlier code stops working. */
@@ -149,9 +244,8 @@ export function newMemberText(m: { name: string; email: string; office?: string 
 
 async function pushToOwner(text: string): Promise<boolean> {
   const r = await row();
-  if (!r?.owner_line_user_id) return false;
-  await push(r.owner_line_user_id, [{ type: "text", text }]);
-  return true;
+  if (!r || !hasRoute(r)) return false;
+  return deliver(r, text);
 }
 
 /**
@@ -174,7 +268,7 @@ export async function alertDemo(text: string): Promise<void> {
 export async function alertNewMember(memberId: string): Promise<void> {
   try {
     const r = await row();
-    if (!r?.owner_line_user_id || r.notify_new_member === false) return;
+    if (!r || !hasRoute(r) || r.notify_new_member === false) return;
     const db = supabaseAdmin();
     const [m, count] = await Promise.all([
       db.from("ins_members").select("name, email, office, created_at").eq("id", memberId).maybeSingle(),
@@ -182,7 +276,7 @@ export async function alertNewMember(memberId: string): Promise<void> {
     ]);
     if (m.error || !m.data) throw new Error(m.error?.message ?? "member not found");
     const d = m.data as { name: string; email: string; office: string | null; created_at: string };
-    await push(r.owner_line_user_id, [{ type: "text", text: newMemberText({ name: d.name, email: d.email, office: d.office, createdAt: d.created_at }, count.count ?? null) }]);
+    await deliver(r, newMemberText({ name: d.name, email: d.email, office: d.office, createdAt: d.created_at }, count.count ?? null));
   } catch (e) {
     console.error(`[line] new-member alert for ${memberId} not sent:`, e);
   }
@@ -190,7 +284,7 @@ export async function alertNewMember(memberId: string): Promise<void> {
 
 /** The test button on /admin/line. */
 export async function sendTestAlert(): Promise<boolean> {
-  return pushToOwner("✅ ทดสอบแจ้งเตือนจากหลังบ้าน advisortool.app\nถ้าเห็นข้อความนี้ แจ้งเตือนสมาชิกใหม่ AI ใช้ไม่ได้ และคลิปไม่สำเร็จจะมาที่นี่");
+  return pushToOwner("✅ ทดสอบแจ้งเตือนจากหลังบ้าน advisortool.app\nถ้าเห็นข้อความนี้ แจ้งเตือนหลังบ้านทั้งหมดจะมาที่นี่");
 }
 
 /**
@@ -201,9 +295,8 @@ export async function sendTestAlert(): Promise<boolean> {
 export async function alertAiDown(text: string): Promise<boolean> {
   try {
     const r = await row();
-    if (!r?.owner_line_user_id || r.notify_ai_down === false) return false;
-    await push(r.owner_line_user_id, [{ type: "text", text }]);
-    return true;
+    if (!r || !hasRoute(r) || r.notify_ai_down === false) return false;
+    return await deliver(r, text);
   } catch (e) {
     console.error("[line] AI-down alert not sent:", e);
     return false;
@@ -217,9 +310,8 @@ export async function alertAiDown(text: string): Promise<boolean> {
 export async function alertSigninDown(text: string): Promise<boolean> {
   try {
     const r = await row();
-    if (!r?.owner_line_user_id || r.notify_signin_down === false) return false;
-    await push(r.owner_line_user_id, [{ type: "text", text }]);
-    return true;
+    if (!r || !hasRoute(r) || r.notify_signin_down === false) return false;
+    return await deliver(r, text);
   } catch (e) {
     console.error("[line] sign-in-down alert not sent:", e);
     return false;
@@ -248,9 +340,8 @@ export async function alertOwner(text: string): Promise<boolean> {
 export async function alertClipFailed(text: string): Promise<boolean> {
   try {
     const r = await row();
-    if (!r?.owner_line_user_id || r.notify_clip_failed === false) return false;
-    await push(r.owner_line_user_id, [{ type: "text", text }]);
-    return true;
+    if (!r || !hasRoute(r) || r.notify_clip_failed === false) return false;
+    return await deliver(r, text);
   } catch (e) {
     console.error("[line] clip-failed alert not sent:", e);
     return false;

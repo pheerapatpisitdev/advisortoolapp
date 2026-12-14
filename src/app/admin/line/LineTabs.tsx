@@ -7,8 +7,8 @@ import type { OwnerLine } from "@/lib/line/owner-alert";
 import { HEALTH_LABEL, healthLabel, type Health } from "@/lib/ai/health-rules";
 import { Card, Empty } from "../ui";
 import {
-  broadcastAction, cancelBroadcastAction, notifyAiDownAction, notifyClipFailedAction, notifyNewMemberAction, notifySigninDownAction, rebuildMenusAction, setBotAction, startLinkAction,
-  testAlertAction, unlinkAction, type Result,
+  broadcastAction, cancelBroadcastAction, confirmTelegramLinkAction, notifyAiDownAction, notifyClipFailedAction, notifyNewMemberAction, notifySigninDownAction, rebuildMenusAction, setBotAction, startLinkAction,
+  startTelegramLinkAction, testAlertAction, unlinkAction, unlinkTelegramAction, type Result,
 } from "./actions";
 
 export interface LineView {
@@ -172,10 +172,18 @@ function OwnerAlerts({ owner, health }: { owner: OwnerLine | null; health: Healt
   });
 
   return (
-    <Card title="แจ้งเตือนเข้า LINE ของฉัน" hint="แต่ละครั้งที่แจ้งใช้โควตา 1 จาก 300 ข้อความต่อเดือน (โควตาเดียวกับบรอดแคสต์)">
-      {owner === null ? <Empty>อ่านการตั้งค่าไม่สำเร็จ ลองเปิดหน้านี้ใหม่</Empty> : owner.linked ? (
+    <>
+    {owner !== null && <TelegramAlerts tg={owner.telegram} />}
+    <Card
+      title={owner?.telegram.linked ? "แจ้งเตือนหลังบ้าน" : "แจ้งเตือนเข้า LINE ของฉัน"}
+      hint={owner?.telegram.linked ? "ส่งเข้า Telegram ที่ผูกไว้ LINE รับแทนเฉพาะตอน Telegram ส่งไม่ได้" : "แต่ละครั้งที่แจ้งใช้โควตา 1 จาก 300 ข้อความต่อเดือน (โควตาเดียวกับบรอดแคสต์)"}
+    >
+      {owner === null ? <Empty>อ่านการตั้งค่าไม่สำเร็จ ลองเปิดหน้านี้ใหม่</Empty> : owner.linked || owner.telegram.linked ? (
         <div className="space-y-2 text-sm">
-          <p><Pill tone="ok">ผูกแล้ว</Pill>{owner.linkedAt && <span className="ml-2 text-[var(--bot-ink-mute)]">เมื่อ {when(owner.linkedAt)}</span>}</p>
+          <p>
+            LINE: {owner.linked ? <Pill tone="ok">ผูกแล้ว</Pill> : <Pill tone="warn">ไม่ได้ผูก</Pill>}
+            {owner.linked && owner.linkedAt && <span className="ml-2 text-[var(--bot-ink-mute)]">เมื่อ {when(owner.linkedAt)}</span>}
+          </p>
           <label className="inline-flex min-h-11 cursor-pointer items-center gap-3">
             <input
               type="checkbox" checked={owner.notifyNewMember} disabled={pending} className="h-5 w-5 accent-[var(--bot-ok)]"
@@ -207,8 +215,13 @@ function OwnerAlerts({ owner, health }: { owner: OwnerLine | null; health: Healt
           <AiStanding health={health} />
           <div className="flex flex-wrap gap-2">
             <button type="button" className={quiet} disabled={pending} onClick={() => run(testAlertAction)}>ส่งข้อความทดสอบ</button>
-            <button type="button" className={quiet} disabled={pending} onClick={() => run(unlinkAction)}>ยกเลิกการผูก</button>
+            {owner.linked
+              ? <button type="button" className={quiet} disabled={pending} onClick={() => run(unlinkAction)}>ยกเลิกการผูก LINE</button>
+              : <button type="button" className={quiet} disabled={pending} onClick={newCode}>ขอรหัสผูก LINE</button>}
           </div>
+          {!owner.linked && code && Date.parse(code.until) > Date.now() && (
+            <p>พิมพ์ <b className="tabular-nums">ผูก {code.code}</b> ในแชทกับบัญชี LINE OA ภายใน {when(code.until)} น.</p>
+          )}
         </div>
       ) : code && Date.parse(code.until) > Date.now() ? (
         <div className="space-y-2 text-sm">
@@ -224,6 +237,61 @@ function OwnerAlerts({ owner, health }: { owner: OwnerLine | null; health: Healt
         <div className="space-y-2 text-sm">
           <p>ผูก LINE ของคุณครั้งเดียว แล้วบัญชี LINE OA จะส่งข้อความหาคุณทันทีเมื่อมีคนสมัครสมาชิกใหม่ด้วย Google และเมื่อ AI เจ้าไหนใช้ไม่ได้</p>
           <button type="button" className={quiet} disabled={pending} onClick={newCode}>ขอรหัสผูก LINE</button>
+        </div>
+      )}
+      <Said result={result} />
+    </Card>
+    </>
+  );
+}
+
+/**
+ * The owner's own Telegram bot (owner, 2026-12-15): linked once by tapping the t.me link and
+ * pressing Start, then every back-office alert goes there instead of LINE.
+ */
+function TelegramAlerts({ tg }: { tg: OwnerLine["telegram"] }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [result, setResult] = useState<Result | null>(null);
+  const [link, setLink] = useState<{ code: string; until: string; url?: string } | null>(
+    tg.pendingCode && tg.pendingUntil ? { code: tg.pendingCode, until: tg.pendingUntil } : null,
+  );
+  const run = (fn: () => Promise<Result>) => start(async () => {
+    setResult(await fn());
+    router.refresh();
+  });
+  const newCode = () => start(async () => {
+    const r = await startTelegramLinkAction();
+    setResult(r.ok ? null : r);
+    if (r.ok && r.code && r.until) setLink({ code: r.code, until: r.until, url: r.url });
+  });
+  const live = link && Date.parse(link.until) > Date.now();
+
+  return (
+    <Card title="แจ้งเตือนหลังบ้านเข้า Telegram" hint="ส่งไม่จำกัด ไม่ใช้โควตา LINE · ลูกค้าและตัวแทนยังได้ข้อความทาง LINE OA เหมือนเดิม">
+      {!tg.ready ? (
+        <p className="text-sm">ยังไม่ได้ใส่ token ของบอต Telegram (TELEGRAM_BOT_TOKEN) ใส่แล้วกลับมาหน้านี้เพื่อผูก</p>
+      ) : tg.linked ? (
+        <div className="space-y-2 text-sm">
+          <p><Pill tone="ok">ผูกแล้ว</Pill>{tg.linkedAt && <span className="ml-2 text-[var(--bot-ink-mute)]">เมื่อ {when(tg.linkedAt)}</span>}</p>
+          <p>แจ้งเตือนหลังบ้านทั้งหมดไปที่ Telegram นี้ LINE รับแทนเฉพาะตอน Telegram ส่งไม่ได้</p>
+          <button type="button" className={quiet} disabled={pending} onClick={() => run(unlinkTelegramAction)}>ยกเลิกการผูก Telegram</button>
+        </div>
+      ) : live ? (
+        <div className="space-y-2 text-sm">
+          {link.url
+            ? <p>เปิด <a className="font-semibold underline" href={link.url} target="_blank" rel="noreferrer">แชทบอตใน Telegram</a> แล้วกด Start ภายใน {when(link.until)} น.</p>
+            : <p>ส่งข้อความนี้ในแชทกับบอต Telegram ภายใน {when(link.until)} น.</p>}
+          <p className="inline-block rounded-lg bg-[var(--bot-navy-soft)] px-3 py-1.5 text-2xl font-bold tracking-widest tabular-nums">ผูก {link.code}</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={quiet} disabled={pending} onClick={() => run(confirmTelegramLinkAction)}>กด Start แล้ว ตรวจการผูก</button>
+            <button type="button" className={quiet} disabled={pending} onClick={newCode}>ขอรหัสใหม่</button>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-2 text-sm">
+          <p>ผูก Telegram ของคุณครั้งเดียว แล้วแจ้งเตือนหลังบ้านทั้งหมดจะไปที่บอต Telegram แทน LINE</p>
+          <button type="button" className={quiet} disabled={pending} onClick={newCode}>ผูก Telegram</button>
         </div>
       )}
       <Said result={result} />
