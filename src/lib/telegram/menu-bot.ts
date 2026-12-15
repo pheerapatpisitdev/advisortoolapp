@@ -1,6 +1,6 @@
 import { siteUrl } from "@/lib/site-url";
 import { linkTelegramFrom, ownerTelegramChat } from "@/lib/line/owner-alert";
-import { answerButton, sendTelegram, setOwnerMenu, type Buttons, type TelegramUpdate } from "./client";
+import { answerButton, sendTelegram, setOwnerMenu, telegramReady, webhookUrl, type Buttons, type TelegramUpdate } from "./client";
 import { aiReport, membersReport, statusReport, todayReport, topUpReport, weekReport, whoReport } from "./dashboard";
 
 /**
@@ -96,8 +96,27 @@ export async function handleUpdate(update: TelegramUpdate, now = new Date()): Pr
 }
 
 /**
+ * The menu set up without anyone pressing anything (owner, 2026-12-15: "คุณติดตั้งให้เลยไม่ได้เหรอ"):
+ * run with the AI health check every 30 minutes. When the owner's chat is linked and Telegram is
+ * not yet sending the bot's messages here (a new deploy, or a new bot token), it sets the menu up
+ * and sends it once; otherwise it does nothing. Never throws.
+ */
+export async function ensureOwnerMenu(): Promise<"set-up" | "already" | "not-linked" | "no-bot" | "failed"> {
+  try {
+    if (!telegramReady()) return "no-bot";
+    if (!(await ownerTelegramChat())) return "not-linked";
+    if ((await webhookUrl()) === siteUrl("/api/telegram")) return "already";
+    return (await setUpOwnerMenu()) === "done" ? "set-up" : "not-linked";
+  } catch (e) {
+    console.error("[telegram-menu] menu not set up by itself:", e);
+    return "failed";
+  }
+}
+
+/**
  * Points the bot's messages at this site and puts the seven commands under the owner's ☰ เมนู
- * (ติดตั้งเมนู on /admin/telegram). Needs a linked chat: the commands are shown in that chat only.
+ * (ติดตั้งเมนูในแชต on /admin/telegram, or ensureOwnerMenu). Needs a linked chat: the commands are
+ * shown in that chat only.
  */
 export async function setUpOwnerMenu(): Promise<"done" | "not-linked"> {
   const owner = await ownerTelegramChat();

@@ -1,8 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const owner = vi.hoisted(() => ({ linkTelegramFrom: vi.fn(), ownerTelegramChat: vi.fn() }));
 vi.mock("@/lib/line/owner-alert", () => owner);
-const tg = vi.hoisted(() => ({ sendTelegram: vi.fn(), answerButton: vi.fn(), setOwnerMenu: vi.fn() }));
+const tg = vi.hoisted(() => ({ sendTelegram: vi.fn(), answerButton: vi.fn(), setOwnerMenu: vi.fn(), webhookUrl: vi.fn() }));
 vi.mock("@/lib/telegram/client", async (orig) => ({ ...(await orig<typeof import("@/lib/telegram/client")>()), ...tg }));
 const reports = vi.hoisted(() => ({
   todayReport: vi.fn(async () => "TODAY"), aiReport: vi.fn(async () => "AI"), topUpReport: vi.fn(async () => "TOPUP"),
@@ -11,7 +11,7 @@ const reports = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/telegram/dashboard", () => reports);
 
-const { askedFor, chatOf, COMMANDS, handleUpdate, menuButtons, MENU } = await import("@/lib/telegram/menu-bot");
+const { askedFor, chatOf, COMMANDS, ensureOwnerMenu, handleUpdate, menuButtons, MENU } = await import("@/lib/telegram/menu-bot");
 
 const msg = (text: string, id = 111, type = "private") => ({ update_id: 1, message: { text, chat: { id, type } } });
 const press = (data: string, id = 111) => ({ update_id: 2, callback_query: { id: "cb1", data, message: { chat: { id, type: "private" } } } });
@@ -88,6 +88,38 @@ describe("who the bot answers", () => {
     expect(tg.sendTelegram.mock.calls[0][1]).toContain("อ่านข้อมูลไม่สำเร็จ");
     tg.sendTelegram.mockRejectedValueOnce(new Error("telegram down"));
     expect(await handleUpdate(msg("/ai"))).toBe("ignored");
+  });
+});
+
+describe("the menu set up by itself", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.TELEGRAM_BOT_TOKEN = "123:abc";
+    owner.ownerTelegramChat.mockResolvedValue("111");
+  });
+  afterEach(() => { delete process.env.TELEGRAM_BOT_TOKEN; });
+
+  it("sets the menu up and sends it once, when Telegram is not yet sending here", async () => {
+    tg.webhookUrl.mockResolvedValue("");
+    expect(await ensureOwnerMenu()).toBe("set-up");
+    expect(tg.setOwnerMenu).toHaveBeenCalledTimes(1);
+    expect(tg.setOwnerMenu.mock.calls[0][0]).toMatch(/\/api\/telegram$/);
+    expect(tg.sendTelegram).toHaveBeenCalledTimes(1);
+  });
+
+  it("does nothing when it is set up already, or no chat is linked", async () => {
+    const { siteUrl } = await import("@/lib/site-url");
+    tg.webhookUrl.mockResolvedValue(siteUrl("/api/telegram"));
+    expect(await ensureOwnerMenu()).toBe("already");
+    owner.ownerTelegramChat.mockResolvedValue(null);
+    expect(await ensureOwnerMenu()).toBe("not-linked");
+    expect(tg.setOwnerMenu).not.toHaveBeenCalled();
+    expect(tg.sendTelegram).not.toHaveBeenCalled();
+  });
+
+  it("never throws", async () => {
+    tg.webhookUrl.mockRejectedValue(new Error("telegram down"));
+    expect(await ensureOwnerMenu()).toBe("failed");
   });
 });
 

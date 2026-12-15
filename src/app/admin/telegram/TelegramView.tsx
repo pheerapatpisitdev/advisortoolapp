@@ -49,7 +49,7 @@ function TelegramLink({ tg }: { tg: OwnerLine["telegram"] }) {
           <p>แจ้งเตือนหลังบ้านทั้งหมดไปที่ Telegram นี้</p>
           <p className="text-[var(--bot-ink-mute)]">
             เมนูแดชบอร์ดในแชต: ภาพรวมวันนี้ · ค่า AI · เติมเงิน · ใครใช้งานวันนี้ · สมาชิกใหม่ · สถานะ AI · สรุป 7 วัน
-            — กดติดตั้งครั้งเดียว (กดซ้ำได้ถ้าเปลี่ยนบอต) บอตตอบเฉพาะแชตที่ผูกไว้ และดูได้อย่างเดียว
+            — ระบบติดตั้งให้เองภายใน 30 นาที หรือกดปุ่มเพื่อติดตั้งทันที บอตตอบเฉพาะแชตที่ผูกไว้ และดูได้อย่างเดียว
           </p>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={quiet} disabled={pending} onClick={() => run(setUpMenuAction)}>ติดตั้งเมนูในแชต</button>

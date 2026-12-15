@@ -86,6 +86,11 @@ export async function setOwnerMenu(url: string, chatId: string, commands: { comm
   await call("setChatMenuButton", { chat_id: chatId, menu_button: { type: "commands" } });
 }
 
+/** Where Telegram sends the bot's messages now; "" when nowhere (getUpdates). */
+export async function webhookUrl(): Promise<string> {
+  return (await call<{ url?: string }>("getWebhookInfo")).url ?? "";
+}
+
 /** The bot's @name, for the t.me link that opens its chat. */
 export async function botUsername(): Promise<string> {
   const me = await call<{ username?: string }>("getMe");
