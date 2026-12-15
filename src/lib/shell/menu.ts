@@ -456,8 +456,9 @@ export function studioMenu(who?: Who | null): MenuGroup[] {
     // ตัดต่อคลิป (/studio/clip-edit) stood here 2026-10-19 to 2026-11-15; removed with filmed-clip uploads (owner chose ก + 1)
     // video covers (owner, 2026-10-09): every agent's and member's since 2026-10-14, paid as a picture
     { href: "/studio/thumbnail", label: "ภาพปกคลิป", icon: "image", hue: "#2e5a80", logo: "th" },
-    // a picture read into a drawing prompt (owner, 2026-10-08): every agent's, the cost is theirs
-    { href: "/studio/describe", label: "ถอดรูปเป็น prompt", icon: "image", hue: "#302f79", logo: "dp" },
+    // ถอดรูปเป็น prompt (/studio/describe) stood here 2026-10-08 to 2026-12-15 (owner chose ก): the brief field
+    // of every form that draws has the same button. The page stays, opened from the history on /home, and its
+    // switch stays on: switched off, it would close those buttons too (api/content-describe).
     // puts an ad piece on Facebook as a paused ad: spends the owner's ad account, so the owner's alone (2026-10-04)
     ...(who?.owner ? [{ href: "/studio/ads", label: "Ads Studio", icon: "megaphone" as const, hue: "#352f80", logo: "ad" as const }] : []),
   ];

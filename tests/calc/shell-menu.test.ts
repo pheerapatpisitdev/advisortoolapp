@@ -313,7 +313,7 @@ describe("Studio's own menu", () => {
     expect(groups.map((g) => g.title ?? null)).toEqual([null, "สร้างงาน", "วางแผนและคลัง"]);
     expect(groups.map((g) => g.links.map((l) => l.href))).toEqual([
       ["/home", "/studio"],
-      ["/studio/quote-video", "/studio/prompt-story", "/studio/write", "/studio/thumbnail", "/studio/describe"],
+      ["/studio/quote-video", "/studio/prompt-story", "/studio/write", "/studio/thumbnail"],
       ["/studio/calendar", "/studio/people"],
     ]);
     expect(groups[0].links[0]).toMatchObject({ label: "ระบบหลัก", icon: "back" });
@@ -348,7 +348,7 @@ describe("Studio's own menu", () => {
     expect(studioMenu(who).flatMap((g) => g.links.map((l) => l.href))).not.toContain("/studio/voice");
   });
 
-  it("lists ภาพปกคลิป right after Organic Studio for everyone who has Studio, and ตัดต่อคลิป for nobody (owner, 2026-10-09; opened to all 2026-10-14; ตัดต่อคลิป removed 2026-11-15)", () => {
+  it("lists ภาพปกคลิป right after Organic Studio for everyone who has Studio, and ตัดต่อคลิป and ถอดรูปเป็น prompt for nobody (owner, 2026-10-09; opened to all 2026-10-14; ตัดต่อคลิป removed 2026-11-15; ถอดรูปเป็น prompt out of the menu 2026-12-15)", () => {
     const who = { name: "a", room: "r", publish: false, connect: false, admin: false, owner: false };
     const owner = { ...who, owner: true, admin: true, publish: true, connect: true };
     for (const w of [undefined, who, { ...who, member: true }, { ...who, publish: true }, { ...who, admin: true, publish: true, connect: true }, owner]) {
@@ -356,10 +356,8 @@ describe("Studio's own menu", () => {
       const at = links.findIndex((l) => l.href === "/studio/write");
       expect(links[at + 1]).toMatchObject({ href: "/studio/thumbnail", label: "ภาพปกคลิป", icon: "image" });
       expect(links.map((l) => l.href)).not.toContain("/studio/clip-edit");
-      expect(links.map((l) => l.href)).toContain("/studio/describe");
+      expect(links.map((l) => l.href)).not.toContain("/studio/describe");
     }
-    const hrefs = studioMenu(owner).flatMap((g) => g.links).map((l) => l.href);
-    expect(hrefs.indexOf("/studio/describe")).toBeLessThan(hrefs.indexOf("/studio/ads"));
   });
 
   it("keeps the wallet, the prices, the pass and the account out of Studio's list: they are in the account box", () => {
