@@ -3,7 +3,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { tryAgentLink } from "@/lib/line/agent-line";
 import { push, reply } from "@/lib/line/client";
 import { siteUrl } from "@/lib/site-url";
-import { botUsername, chatWithCode, recentUpdates, sendTelegram, telegramReady } from "@/lib/telegram/client";
+import { botUsername, chatWithCode, recentUpdates, sendTelegram, telegramReady, type TelegramUpdate } from "@/lib/telegram/client";
 
 /**
  * Alerts to the owner's own LINE, sent by the official account (owner chose ก, 2026-10-15: one
@@ -245,14 +245,53 @@ export async function startTelegramLink(): Promise<{ code: string; until: string
 export async function confirmTelegramLink(): Promise<"linked" | "waiting" | "expired"> {
   const r = await row();
   const code = r?.owner_telegram_link_code;
-  if (!code || !r.owner_telegram_link_expires || Date.parse(r.owner_telegram_link_expires) <= Date.now()) return "expired";
-  const chatId = chatWithCode(await recentUpdates(), code);
+  if (!code || !r.owner_telegram_link_expires || Date.parse(r.owner_telegram_link_expires) <= Date.now()) {
+    // the webhook (once the menu is set up) links the chat the moment the code arrives and clears it
+    return r?.owner_telegram_chat_id && justLinked(r.owner_telegram_linked_at) ? "linked" : "expired";
+  }
+  let updates;
+  try {
+    updates = await recentUpdates();
+  } catch (e) {
+    // with the webhook on, Telegram refuses getUpdates: the webhook links the chat itself
+    if (e instanceof Error && /webhook/i.test(e.message)) return "waiting";
+    throw e;
+  }
+  const chatId = chatWithCode(updates, code);
   if (!chatId) return "waiting";
+  await keepTelegramChat(chatId);
+  return "linked";
+}
+
+/** linked in the last quarter hour, as the page's ตรวจ button counts a link it did not make itself */
+function justLinked(at: string | null, now = Date.now()): boolean {
+  return Boolean(at && now - Date.parse(at) < 15 * 60_000);
+}
+
+async function keepTelegramChat(chatId: string): Promise<void> {
   await save({ owner_telegram_chat_id: chatId, owner_telegram_linked_at: new Date().toISOString(), owner_telegram_link_code: null, owner_telegram_link_expires: null });
-  await sendTelegram(chatId, "ผูก Telegram นี้กับหลังบ้าน advisortool.app แล้วครับ แจ้งเตือนหลังบ้านทั้งหมดจะมาที่นี่แทน LINE").catch((e) => {
+  await sendTelegram(chatId, "ผูก Telegram นี้กับหลังบ้าน advisortool.app แล้วครับ แจ้งเตือนหลังบ้านทั้งหมดจะมาที่นี่แทน LINE\nพิมพ์ /menu เพื่อดูตัวเลขแดชบอร์ด").catch((e) => {
     console.error("[telegram] link confirmation not sent:", e);
   });
-  return "linked";
+}
+
+/**
+ * The webhook's side of linking: a private chat that sends the live code (/start CODE from the
+ * t.me link, or ผูก CODE) becomes the owner's chat. The chat id, or null when this update links nothing.
+ */
+export async function linkTelegramFrom(update: TelegramUpdate): Promise<string | null> {
+  const r = await row();
+  const code = r?.owner_telegram_link_code;
+  if (!code || !r.owner_telegram_link_expires || Date.parse(r.owner_telegram_link_expires) <= Date.now()) return null;
+  const chatId = chatWithCode([update], code);
+  if (!chatId) return null;
+  await keepTelegramChat(chatId);
+  return chatId;
+}
+
+/** The owner's linked Telegram chat, or null when none is linked. */
+export async function ownerTelegramChat(): Promise<string | null> {
+  return (await row())?.owner_telegram_chat_id ?? null;
 }
 
 export async function unlinkTelegram(): Promise<void> {

@@ -8,7 +8,7 @@ import { AiStanding, Pill, quiet, Said, when } from "../line/LineTabs";
 import {
   notifyAiDownAction, notifyClipFailedAction, notifyNewMemberAction, notifySigninDownAction, testAlertAction, type Result,
 } from "../line/actions";
-import { confirmTelegramLinkAction, notifyActivityAction, notifyMoneyAction, startTelegramLinkAction, unlinkTelegramAction } from "./actions";
+import { confirmTelegramLinkAction, notifyActivityAction, notifyMoneyAction, setUpMenuAction, startTelegramLinkAction, unlinkTelegramAction } from "./actions";
 
 export function TelegramView({ owner, health }: { owner: OwnerLine | null; health: Health[] | null }) {
   if (owner === null) return <Card title="Telegram"><Empty>อ่านการตั้งค่าไม่สำเร็จ ลองเปิดหน้านี้ใหม่</Empty></Card>;
@@ -47,7 +47,14 @@ function TelegramLink({ tg }: { tg: OwnerLine["telegram"] }) {
         <div className="space-y-2 text-sm">
           <p><Pill tone="ok">ผูกแล้ว</Pill>{tg.linkedAt && <span className="ml-2 text-[var(--bot-ink-mute)]">เมื่อ {when(tg.linkedAt)}</span>}</p>
           <p>แจ้งเตือนหลังบ้านทั้งหมดไปที่ Telegram นี้</p>
-          <button type="button" className={quiet} disabled={pending} onClick={() => run(unlinkTelegramAction)}>ยกเลิกการผูก Telegram</button>
+          <p className="text-[var(--bot-ink-mute)]">
+            เมนูแดชบอร์ดในแชต: ภาพรวมวันนี้ · ค่า AI · เติมเงิน · ใครใช้งานวันนี้ · สมาชิกใหม่ · สถานะ AI · สรุป 7 วัน
+            — กดติดตั้งครั้งเดียว (กดซ้ำได้ถ้าเปลี่ยนบอต) บอตตอบเฉพาะแชตที่ผูกไว้ และดูได้อย่างเดียว
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={quiet} disabled={pending} onClick={() => run(setUpMenuAction)}>ติดตั้งเมนูในแชต</button>
+            <button type="button" className={quiet} disabled={pending} onClick={() => run(unlinkTelegramAction)}>ยกเลิกการผูก Telegram</button>
+          </div>
         </div>
       ) : live ? (
         <div className="space-y-2 text-sm">

@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { audit, requireStaff } from "@/lib/auth/viewer";
 import { confirmTelegramLink, MONEY_SWITCHES, setActivitySwitch, setMoneySwitch, startTelegramLink, unlinkTelegram, type MoneySwitch } from "@/lib/line/owner-alert";
+import { setUpOwnerMenu } from "@/lib/telegram/menu-bot";
 import type { Result } from "../line/actions";
 
 /* ── the owner's own Telegram bot, for back-office alerts (owner, 2026-12-15) ─────────────── */
@@ -62,6 +63,20 @@ export async function notifyMoneyAction(kind: MoneySwitch, on: boolean): Promise
   await audit(`telegram-${kind}`, null, { on });
   revalidatePath("/admin/telegram");
   return { ok: true };
+}
+
+/** The dashboard menu in the owner's chat (owner, 2026-12-15): points the bot at this site and lists the seven commands. */
+export async function setUpMenuAction(): Promise<Result> {
+  await requireStaff("backoffice");
+  try {
+    const got = await setUpOwnerMenu();
+    if (got === "not-linked") return { ok: false, error: "ผูก Telegram ก่อน แล้วค่อยติดตั้งเมนู" };
+  } catch (e) {
+    console.error("[telegram] menu not set up:", e);
+    return { ok: false, error: `ติดตั้งเมนูไม่สำเร็จ: ${e instanceof Error ? e.message.slice(0, 200) : String(e)}` };
+  }
+  await audit("telegram-owner-menu", null);
+  return { ok: true, note: "ติดตั้งเมนูแล้ว เปิดแชตบอตแล้วกด ☰ เมนู หรือพิมพ์ /menu" };
 }
 
 /** Who used which AI tool, as it happens (owner, 2026-12-15). */

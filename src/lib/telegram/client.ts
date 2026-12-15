@@ -3,10 +3,13 @@
  * tells the owner through Telegram; customers and agents stay on LINE OA as before).
  *
  * The bot is the owner's, made in BotFather; its token is the Worker secret TELEGRAM_BOT_TOKEN.
- * Nothing listens for the bot's messages: linking reads the bot's recent messages once
- * (getUpdates) when the owner presses ตรวจ on /admin/line, so no webhook has to be set up.
+ * Until the owner's menu is set up, nothing listens for the bot's messages: linking reads the
+ * bot's recent messages once (getUpdates) when the owner presses ตรวจ. Once ติดตั้งเมนู has set the
+ * webhook (/api/telegram), Telegram refuses getUpdates and the webhook links the chat instead.
  * Telegram sends freely: no monthly quota like LINE's 300 pushes.
  */
+
+import { createHash, timingSafeEqual } from "node:crypto";
 
 const API = "https://api.telegram.org";
 /** Telegram takes at most this many characters in one message */
@@ -41,9 +44,46 @@ export function fitText(text: string): string {
   return chars.length <= MAX_TEXT ? text : `${chars.slice(0, MAX_TEXT - 1).join("")}…`;
 }
 
+/** A row of buttons under a message; each sends `data` back to the bot when pressed. */
+export type Buttons = { text: string; callback_data: string }[][];
+
 /** One plain-text message to a chat; links stay tappable, no previews. */
-export async function sendTelegram(chatId: string, text: string): Promise<void> {
-  await call("sendMessage", { chat_id: chatId, text: fitText(text), link_preview_options: { is_disabled: true } });
+export async function sendTelegram(chatId: string, text: string, buttons?: Buttons): Promise<void> {
+  await call("sendMessage", {
+    chat_id: chatId, text: fitText(text), link_preview_options: { is_disabled: true },
+    ...(buttons ? { reply_markup: { inline_keyboard: buttons } } : {}),
+  });
+}
+
+/** Stops the spinner on a pressed button. */
+export async function answerButton(callbackId: string): Promise<void> {
+  await call("answerCallbackQuery", { callback_query_id: callbackId });
+}
+
+/**
+ * The header Telegram sends with every update to the webhook, so a request that lacks it did not
+ * come from Telegram. Made from the bot's own token, so there is no second secret to set: a new
+ * bot makes a new one, and the menu is set up again with it (ติดตั้งเมนู on /admin/telegram).
+ */
+export function webhookSecret(): string {
+  return createHash("sha256").update(`advisortool-telegram-webhook:${token()}`).digest("hex");
+}
+
+/** Whether `got` is the webhook header, compared in constant time. */
+export function isWebhookSecret(got: string | null): boolean {
+  if (!got || !telegramReady()) return false;
+  const want = Buffer.from(webhookSecret());
+  const have = Buffer.from(got);
+  return have.length === want.length && timingSafeEqual(have, want);
+}
+
+/** The commands shown under the chat's ☰ เมนู button, for the owner's chat only. */
+export async function setOwnerMenu(url: string, chatId: string, commands: { command: string; description: string }[]): Promise<void> {
+  await call("setWebhook", {
+    url, secret_token: webhookSecret(), allowed_updates: ["message", "callback_query"], drop_pending_updates: true,
+  });
+  await call("setMyCommands", { commands, scope: { type: "chat", chat_id: chatId } });
+  await call("setChatMenuButton", { chat_id: chatId, menu_button: { type: "commands" } });
 }
 
 /** The bot's @name, for the t.me link that opens its chat. */
@@ -56,6 +96,8 @@ export async function botUsername(): Promise<string> {
 export interface TelegramUpdate {
   update_id: number;
   message?: { text?: string; chat?: { id: number; type?: string } };
+  /** a press of a button under one of the bot's messages */
+  callback_query?: { id: string; data?: string; message?: { chat?: { id: number; type?: string } } };
 }
 
 /** The bot's messages from the last day that nobody has read yet. */

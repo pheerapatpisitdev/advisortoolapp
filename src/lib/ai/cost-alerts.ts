@@ -109,7 +109,7 @@ export function budgetReachedText(spent: number, limit: number): string {
 /** rows per page when reading the ledger; under the library's own cap */
 const PAGE = 500;
 
-async function ledgerBetween(from: Date, to: Date): Promise<{ model: string | null; cost_thb: number | null }[]> {
+export async function ledgerBetween(from: Date, to: Date): Promise<{ model: string | null; cost_thb: number | null }[]> {
   const db = supabaseAdmin();
   const all: { model: string | null; cost_thb: number | null }[] = [];
   for (let at = 0; ; at += PAGE) {
@@ -124,7 +124,7 @@ async function ledgerBetween(from: Date, to: Date): Promise<{ model: string | nu
   return all;
 }
 
-async function knownModels(): Promise<Map<string, string>> {
+export async function knownModels(): Promise<Map<string, string>> {
   const { data, error } = await supabaseAdmin().from("model_configs").select("model_name, provider");
   if (error) {
     console.error("[ai-cost] model table not read; providers read from names:", error.message);
@@ -133,7 +133,7 @@ async function knownModels(): Promise<Map<string, string>> {
   return new Map(((data ?? []) as { model_name: string; provider: string }[]).map((m) => [m.model_name, m.provider]));
 }
 
-async function monthlyBudget(): Promise<number | null> {
+export async function monthlyBudget(): Promise<number | null> {
   const { data, error } = await supabaseAdmin().from("ins_ai_settings").select("monthly_budget_thb").maybeSingle();
   if (error) throw new Error(error.message);
   const v = (data as { monthly_budget_thb: number | string | null } | null)?.monthly_budget_thb;
@@ -142,7 +142,7 @@ async function monthlyBudget(): Promise<number | null> {
 }
 
 /** What counts against the owner's budget: the period's spend less agents' wallet rounds, as the guard reads it. */
-async function budgetSpent(since: Date): Promise<{ all: number; owner: number }> {
+export async function budgetSpent(since: Date): Promise<{ all: number; owner: number }> {
   const [spend, paidByAgents] = await Promise.all([monthSpend(since), walletChargedThb(since).catch(() => 0)]);
   return { all: spend.baht, owner: Math.max(0, spend.baht - paidByAgents) };
 }
