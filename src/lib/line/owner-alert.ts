@@ -42,6 +42,11 @@ export interface OwnerLine {
    * in the database yet (20261225_owner_money_alerts.sql): nothing of the three is sent until then.
    */
   money: MoneySwitches | null;
+  /**
+   * Who used which AI tool, as it happens (owner, 2026-12-15), on Telegram only. Null while its
+   * column is not in the database yet (20261226_owner_activity_alerts.sql): nothing is sent until then.
+   */
+  activity: boolean | null;
 }
 
 export type MoneySwitch = "notify_ai_cost_daily" | "notify_ai_budget" | "notify_wallet_topup";
@@ -148,9 +153,47 @@ export async function claimBudgetAlert(key: string): Promise<boolean> {
   return (data ?? []).length > 0;
 }
 
+/* ── who used which AI tool, as it happens (owner, 2026-12-15) ───────────────────────────── */
+
+/** The switch for the use alerts; null before 20261226_owner_activity_alerts.sql has run. */
+export async function activitySwitch(): Promise<boolean | null> {
+  const { data, error } = await supabaseAdmin().from("ins_ai_settings").select("notify_ai_use").maybeSingle();
+  if (error) {
+    if (/notify_ai_use|column/.test(error.message)) return null;
+    throw new Error(error.message);
+  }
+  return (data as { notify_ai_use?: boolean | null } | null)?.notify_ai_use !== false;
+}
+
+export async function setActivitySwitch(on: boolean): Promise<void> {
+  const { error } = await supabaseAdmin().from("ins_ai_settings")
+    .upsert({ id: true, notify_ai_use: on, updated_at: new Date().toISOString() }, { onConflict: "id" });
+  if (error) throw new Error(error.message);
+}
+
+/**
+ * One use alert, on Telegram only: a few dozen a day would fill the LINE OA's monthly messages,
+ * so with no Telegram linked nothing is sent. `text` is made only once it will go out (a name is
+ * one more read). Never throws; false when nothing was sent.
+ */
+export async function alertActivity(text: () => Promise<string>): Promise<boolean> {
+  if (!telegramReady()) return false;
+  try {
+    if ((await activitySwitch()) !== true) return false;
+    const r = await row();
+    if (!r?.owner_telegram_chat_id) return false;
+    await sendTelegram(r.owner_telegram_chat_id, await text());
+    return true;
+  } catch (e) {
+    console.error("[owner-alert] use alert not sent:", e);
+    return false;
+  }
+}
+
 export async function ownerLine(now = Date.now()): Promise<OwnerLine> {
   const r = await row();
   const money = await moneySwitches().catch((e) => { console.error("[owner-alert] money switches not read:", e); return null; });
+  const activity = await activitySwitch().catch((e) => { console.error("[owner-alert] use switch not read:", e); return null; });
   const live = r?.owner_line_link_code && r.owner_line_link_expires && Date.parse(r.owner_line_link_expires) > now;
   const tgLive = r?.owner_telegram_link_code && r.owner_telegram_link_expires && Date.parse(r.owner_telegram_link_expires) > now;
   return {
@@ -170,6 +213,7 @@ export async function ownerLine(now = Date.now()): Promise<OwnerLine> {
       pendingUntil: tgLive ? r!.owner_telegram_link_expires : null,
     },
     money,
+    activity,
   };
 }
 

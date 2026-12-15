@@ -8,7 +8,7 @@ import { AiStanding, Pill, quiet, Said, when } from "../line/LineTabs";
 import {
   notifyAiDownAction, notifyClipFailedAction, notifyNewMemberAction, notifySigninDownAction, testAlertAction, type Result,
 } from "../line/actions";
-import { confirmTelegramLinkAction, notifyMoneyAction, startTelegramLinkAction, unlinkTelegramAction } from "./actions";
+import { confirmTelegramLinkAction, notifyActivityAction, notifyMoneyAction, startTelegramLinkAction, unlinkTelegramAction } from "./actions";
 
 export function TelegramView({ owner, health }: { owner: OwnerLine | null; health: Health[] | null }) {
   if (owner === null) return <Card title="Telegram"><Empty>อ่านการตั้งค่าไม่สำเร็จ ลองเปิดหน้านี้ใหม่</Empty></Card>;
@@ -90,6 +90,10 @@ function Switches({ owner, health }: { owner: OwnerLine; health: Health[] | null
       { on: owner.money.notify_ai_cost_daily, label: "สรุปค่า AI แยกตามเจ้า ทุกเช้า 08:00", act: (on: boolean) => notifyMoneyAction("notify_ai_cost_daily", on) },
       { on: owner.money.notify_ai_budget, label: "แจ้งทันทีเมื่อค่า AI ถึงงบของเดือน", act: (on: boolean) => notifyMoneyAction("notify_ai_budget", on) },
       { on: owner.money.notify_wallet_topup, label: "แจ้งเมื่อมีคนเติมเงินเข้ากระเป๋า", act: (on: boolean) => notifyMoneyAction("notify_wallet_topup", on) },
+    ] : []),
+    // who used which AI tool, as it happens (owner, 2026-12-15); shown once its column is in the database
+    ...(typeof owner.activity === "boolean" ? [
+      { on: owner.activity, label: "แจ้งทันทีเมื่อมีคนใช้ AI (สร้างรูป สร้างวิดีโอ เขียนโพสต์ ถาม AI ฯลฯ) · Telegram เท่านั้น", act: notifyActivityAction },
     ] : []),
   ];
   return (

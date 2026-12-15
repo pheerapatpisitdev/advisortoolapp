@@ -80,6 +80,8 @@ export async function recordUsage(model: string, task: string, inTok: number, ou
   // still written, only without the name — the owner's budget reads it either way
   if (who && r?.error?.code === COLUMN_MISSING) r = await ledger().insert(line);
   if (r?.error) console.error(`usage of ${task} not recorded:`, r.error.message);
+  // the owner hears who used which tool, once a round (owner, 2026-12-15); never throws
+  if (who) await import("./activity-alert").then((m) => m.noteActivity(who, task)).catch(() => false);
 }
 
 /** PostgREST's code for a column it does not know */

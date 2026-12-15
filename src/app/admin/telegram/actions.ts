@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { audit, requireStaff } from "@/lib/auth/viewer";
-import { confirmTelegramLink, MONEY_SWITCHES, setMoneySwitch, startTelegramLink, unlinkTelegram, type MoneySwitch } from "@/lib/line/owner-alert";
+import { confirmTelegramLink, MONEY_SWITCHES, setActivitySwitch, setMoneySwitch, startTelegramLink, unlinkTelegram, type MoneySwitch } from "@/lib/line/owner-alert";
 import type { Result } from "../line/actions";
 
 /* ── the owner's own Telegram bot, for back-office alerts (owner, 2026-12-15) ─────────────── */
@@ -60,6 +60,20 @@ export async function notifyMoneyAction(kind: MoneySwitch, on: boolean): Promise
     return { ok: false, error: "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง" };
   }
   await audit(`telegram-${kind}`, null, { on });
+  revalidatePath("/admin/telegram");
+  return { ok: true };
+}
+
+/** Who used which AI tool, as it happens (owner, 2026-12-15). */
+export async function notifyActivityAction(on: boolean): Promise<Result> {
+  await requireStaff("backoffice");
+  try {
+    await setActivitySwitch(on === true);
+  } catch (e) {
+    console.error("[telegram] use switch not saved:", e);
+    return { ok: false, error: "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง" };
+  }
+  await audit("telegram-notify_ai_use", null, { on });
   revalidatePath("/admin/telegram");
   return { ok: true };
 }
