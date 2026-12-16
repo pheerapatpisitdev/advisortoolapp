@@ -6,7 +6,6 @@ import type { PayMode, Sex } from "@/calc/types";
 import type { IHealthyTable } from "@/lib/ihealthy-table";
 import type { BenefitTableData } from "@/components/ihealthy/BenefitTable";
 import { planLabel } from "@/lib/ihealthy-facts";
-import { BenefitTable } from "@/components/ihealthy/BenefitTable";
 import { RiderPanel } from "@/components/ihealthy/RiderPanel";
 import {
   MODES, deathBenefitOf, iHealthyPricing, shownAt,
@@ -18,14 +17,19 @@ export type { IHealthyShown };
 import {
   TYPED_SUM_MAX, baseFor, resolveArrangement, sumFor, sumNoteFor, sumsFor, type IHealthyInitial,
 } from "@/lib/ihealthy-choice";
-import { cardPath, queryFrom } from "@/lib/ihealthy-link";
+import { queryFrom } from "@/lib/ihealthy-link";
+import { shortCardPath } from "@/lib/ihealthy-short-link";
+import { riderRows, shortSheet } from "@/lib/ihealthy-short";
+import { SHORT_WORDS } from "@/lib/ihealthy-short-words";
+import { phoneColumns } from "@/lib/ihealthy-phone";
 import { fullCardPath } from "@/lib/ihealthy-full-link";
 import { PlanPicker } from "@/components/ihealthy/PlanPicker";
 import { BrochureSheet } from "@/components/ihealthy/BrochureSheet";
-import { brochureSheet } from "@/lib/ihealthy-brochure";
+import { ScreenTable } from "@/components/ihealthy/ScreenTable";
+import { brochureSheet, missingCategories } from "@/lib/ihealthy-brochure";
 import { billLines, calculatorNotes, fullSheetRows, riderParts, type SheetNames } from "@/lib/ihealthy-brochure-rows";
 import { ONLY_WORDS, onlyPart } from "@/lib/ihealthy-only";
-import { PdfButton } from "@/components/ihealthy/PdfButton";
+import { PdfButtons, useShortPrint } from "@/components/ihealthy/PdfButtons";
 import { RealRoomSwitch, useRealRoom } from "@/components/ihealthy/RealRoomSwitch";
 import { REAL_ROOM_WORDS, ROOM_KEY } from "@/lib/ihealthy-real-room";
 import { shows } from "@/lib/pay-prefs";
@@ -83,6 +87,8 @@ export interface IHealthyCalculatorProps {
   roomShown?: boolean;
   /** true where the address named its plan in `only=`: the PDF printer, for a plan sent alone */
   sendAlone?: boolean;
+  /** true where the address said `short=1`: the PDF printer, for the one-page quote */
+  short?: boolean;
 }
 
 /**
@@ -95,13 +101,14 @@ export interface IHealthyCalculatorProps {
 export function IHealthyCalculator(
   {
     table, data, sharedLimit, participationNote, initial, initialAttached, sticky = false,
-    lang = "th", dciDiseases, shareRows, sheetNames, shareTemplate, roomShown = true, sendAlone = false,
+    lang = "th", dciDiseases, shareRows, sheetNames, shareTemplate, roomShown = true, sendAlone = false, short: shortAsked = false,
   }: IHealthyCalculatorProps,
 ) {
   const w = WORDS[lang];
   /** the real-room line under หมวด 1, and the switch that hides it (src/lib/ihealthy-real-room.ts) */
   const [realRoom, setRealRoom] = useRealRoom(roomShown);
   const roomOff = realRoom ? "" : `&${ROOM_KEY}=0`;
+  const { short, printShort, printFull } = useShortPrint(shortAsked);
   /** a figure, and a premium held in satang, grouped as the reader's language groups digits */
   const fig = (x: number) => figure(x, lang);
   const bahtOf = (satang: number) => fig(Math.floor(satang / 100));
@@ -336,7 +343,8 @@ export function IHealthyCalculator(
         ...hideField,
       }
     : undefined;
-  const picture = drawn ? `${cardPath(table, drawn, lang)}${onlyPart(only)}` : undefined;
+  /** the short quote (owner, 2026-12-17), the first picture the agent sends */
+  const picture = drawn ? `${shortCardPath(table, drawn, lang)}${roomOff}${onlyPart(only)}` : undefined;
   /** the same arrangement as the whole table, every category (owner, 2026-10-25) */
   const fullPicture = drawn ? `${fullCardPath(table, drawn, lang)}${roomOff}${onlyPart(only)}` : undefined;
   const fullLabel = only ? ONLY_WORDS[lang].table(planLabel(only)) : SEND_WORDS[lang].fullTableKit(data.plans.length);
@@ -459,55 +467,72 @@ export function IHealthyCalculator(
   const dailyCash = standardPick === undefined ? undefined
     : answered === undefined ? standardPick.plan
     : answered.dailyCash;
-  /**
-   * The printed page: the brochure's table of the plans this age can buy, or of the one sent
-   * alone, with the year's bill at its foot (src/lib/ihealthy-brochure.ts).
-   */
-  const sheetPlans = only ? [only] : plans.map((p) => p.code);
-  const refusedMonthly = premiums?.some((m) => m.mode === "monthly" && sheetPlans.some((p) => m.byPlan[p] === null)) ?? false;
   const standardCost = priced?.standard?.premiums.find((m) => m.mode === "annual")?.total ?? 0;
   const parts = answered ? riderParts(w, answered.riders, answered.costs)
     : standardPlan !== null && standardCost > 0 ? [{ label: w.dailyCash(standardPlan), annual: standardCost }] : [];
-  const brochure = territory && coverage && sheetPlans.length > 0
-    ? brochureSheet({
-        lang, sex,
-        insuredLine: [
-          `${w.baseWithSum(bases(base).label, sumAssured)} ${w.baht}`, territoryName(territory),
-          ...(coverage === "Full Coverage" ? [] : [w.coverage[coverage] ?? coverage]),
-        ].join(" · "),
-        insuredWho: `${w.sex[sex]} ${w.years(age)}`,
-        columns: sheetPlans.map((code) => ({ name: planLabel(code) })),
-        rows: fullSheetRows(data, sheetNames, sheetPlans, age, { lang, w, room: realRoom, dailyCash }),
-        premiumRows: (premiums ?? []).map((m) => ({
-          label: m.label,
-          cells: sheetPlans.map((code) => {
-            const satang = m.byPlan[code];
-            return { text: satang === null ? "-" : bahtOf(satang) };
-          }),
-        })),
-      }, {
-        keep: sheetPlans.map((_, i) => i),
-        heading: `${w.premiumHeading} (${w.baht})`,
-        ...(premiums ? {
-          split: billLines(
-            table, { base: base.variant, sex, age, sumAssured, territory, coverage }, sheetPlans,
+  /**
+   * The brochure's table of these plans with the year's bill at its foot
+   * (src/lib/ihealthy-brochure.ts): the printed page's, and the one on screen.
+   */
+  const sheetOf = (codes: string[], brief = false) => {
+    if (!territory || !coverage || codes.length === 0) return undefined;
+    const source = {
+      lang, sex,
+      insuredLine: [
+        `${w.baseWithSum(bases(base).label, sumAssured)} ${w.baht}`, territoryName(territory),
+        ...(coverage === "Full Coverage" ? [] : [w.coverage[coverage] ?? coverage]),
+      ].join(" · "),
+      insuredWho: `${w.sex[sex]} ${w.years(age)}`,
+      columns: codes.map((code) => ({ name: planLabel(code) })),
+      rows: fullSheetRows(data, sheetNames, codes, age, { lang, w, room: realRoom, dailyCash }),
+      premiumRows: (premiums ?? []).map((m) => ({
+        label: m.label,
+        cells: codes.map((code) => {
+          const satang = m.byPlan[code];
+          return { text: satang === null ? "-" : bahtOf(satang) };
+        }),
+      })),
+    };
+    const about = {
+      base: base.variant, coverage, plans: data.plans.filter((p) => codes.includes(p.code)),
+      death: base.variant === "WLF99HX" ? [] : deathBenefitRows(death, w.death),
+      participationNote, copayPercent: data.copayPercent,
+    };
+    const drawing = {
+      keep: codes.map((_, i) => i),
+      heading: `${w.premiumHeading} (${w.baht})`,
+      split: premiums
+        ? billLines(
+            table, { base: base.variant, sex, age, sumAssured, territory, coverage }, codes,
             w.baseWithSum(bases(base).label, sumAssured), parts, lang,
-          ),
-        } : {}),
-        notes: [
-          ...calculatorNotes(table, {
-            w, lang, base: base.variant, coverage, plans: data.plans.filter((p) => sheetPlans.includes(p.code)),
-            death: base.variant === "WLF99HX" ? [] : deathBenefitRows(death, w.death),
-            participationNote, copayPercent: data.copayPercent, priced: premiums !== undefined, monthlyRefused: refusedMonthly,
-          }),
-          ...(w.translationNote ? [w.translationNote] : []),
-        ],
-      })
-    : undefined;
+          )
+        : [],
+    };
+    if (brief) {
+      return shortSheet(source, { ...drawing, w, table, about, riders: riderRows(w, lang, dailyCash, dciRider?.sumAssured) });
+    }
+    return brochureSheet(source, {
+      ...drawing,
+      notes: [
+        ...calculatorNotes(table, {
+          ...about, w, lang, priced: premiums !== undefined,
+          monthlyRefused: premiums?.some((m) => m.mode === "monthly" && codes.some((p) => m.byPlan[p] === null)) ?? false,
+        }),
+        ...(w.translationNote ? [w.translationNote] : []),
+      ],
+    });
+  };
+  const sold = plans.map((p) => p.code);
+  const brochure = sheetOf(only ? [only] : sold, short);
+  const onScreen = sheetOf(sold);
+  /** a phone holds the plans asked about most, and the one being priced */
+  const phonePlans = phoneColumns(data.plans.map((p) => p.code), sold, plan?.code);
+  const onPhone = sheetOf(phonePlans);
+  const unseen = onScreen && onPhone ? missingCategories(onScreen, onPhone) : undefined;
 
   return (
     <div className="space-y-6">
-      {brochure && <BrochureSheet sheet={brochure} printedAt={w.printedAt} more />}
+      {brochure && <BrochureSheet sheet={brochure} printedAt={w.printedAt} more={!short} />}
 
       <div className="space-y-5 rounded-sm border border-[var(--lg-hair)] bg-[var(--lg-panel)] p-5 print:hidden">
         <div className="grid grid-cols-2 gap-3">
@@ -835,6 +860,7 @@ export function IHealthyCalculator(
         <CashValueTable
           projection={projection}
           sheet={false}
+          watermark={false}
           riderHead="เบี้ยประกันสุขภาพ"
           caption={`ทุนประกัน ${fig(sumAssured)} บาท · ${w.sex[sex]} ${age} ปี · ${bases(base).label}`
             + ` · iHealthy Ultra ${planLabel(plan.code)} · เบี้ยประกันสุขภาพตามอัตราปัจจุบันของแต่ละอายุ บริษัทอาจปรับเมื่อต่ออายุ`}
@@ -849,13 +875,15 @@ export function IHealthyCalculator(
           so cannot be written as a utility here. */}
       <div className="ihu-bleed print:hidden">
         <RealRoomSwitch on={realRoom} onChange={setRealRoom} label={REAL_ROOM_WORDS[lang].toggle} />
-        <BenefitTable
-          realRoom={realRoom}
-          data={data} selected={plan?.code ?? ""} age={age} sharedLimit={sharedLimit}
-          participationNote={participationNote}
-          sellable={plans.map((p) => p.code)} premiums={premiums} w={w} lang={lang}
-          dailyCash={dailyCash}
-        />
+        {onScreen && onPhone && <ScreenTable sheet={onScreen} phone={onPhone} picked={plan && planLabel(plan.code)} />}
+        {unseen && (
+          <p className="mt-2 text-xs font-medium leading-relaxed text-[var(--lg-white)] sm:hidden">
+            {SHORT_WORDS[lang].onlyOn(unseen.categories, unseen.plans)}
+          </p>
+        )}
+        {[sharedLimit, participationNote].map((said) => (
+          <p key={said} className="mt-2 text-[0.7rem] leading-relaxed text-[var(--lg-mute)]">{said}</p>
+        ))}
       </div>
 
       {hasDci && <div className="ihu-print-dci hidden print:block">{dciList}</div>}
@@ -874,16 +902,14 @@ export function IHealthyCalculator(
           own button below. The copy-link button beside it went when the calculators became
           members-only (owner chose ก, 2026-10-20): a customer cannot open the page any more,
           so the picture in "ส่งให้ลูกค้า" is what goes to them. */}
-      <div className="print:hidden">
-        <PdfButton
-          path={pdfPath} filename={`iHealthy-Ultra-${only ? `${planLabel(only)}-` : ""}${w.sex[sex]}${age}.pdf`} className={`${tool} w-full`}
-          words={{ idle: w.printOrPdf, making: SEND_WORDS[lang].pdfMaking, ready: SEND_WORDS[lang].pdfReady, failed: SEND_WORDS[lang].pdfFailed }}
-        />
-      </div>
+      <PdfButtons
+        path={pdfPath} filename={`iHealthy-Ultra-${only ? `${planLabel(only)}-` : ""}${w.sex[sex]}${age}`}
+        lang={lang} printShort={printShort} printFull={printFull}
+      />
 
       <div className="print:hidden">
         <ContactButtons
-          copyText={quoteText} cardPath={picture} words={w.contact}
+          copyText={quoteText} cardPath={picture} cardLabel={SHORT_WORDS[lang].kit} words={w.contact}
           tableCardPath={fullPicture} tableLabel={fullLabel}
           videoHref={plan ? videoStartHref({ product: "IHEALTHY", sex, age, plan: plan.code, ...(videoSetup ? { setup: videoSetup } : {}), lang }) : undefined}
           videoLabel={VIDEO_LABEL[lang]}
@@ -892,7 +918,7 @@ export function IHealthyCalculator(
 
       {sticky && (quoteText || picture) && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-[var(--lg-hair)] bg-[var(--lg-ground)]/95 p-3 backdrop-blur sm:hidden print:hidden">
-          <ContactButtons copyText={quoteText} cardPath={picture} tableCardPath={fullPicture} tableLabel={fullLabel} words={w.contact} compact />
+          <ContactButtons copyText={quoteText} cardPath={picture} cardLabel={SHORT_WORDS[lang].kit} tableCardPath={fullPicture} tableLabel={fullLabel} words={w.contact} compact />
         </div>
       )}
     </div>

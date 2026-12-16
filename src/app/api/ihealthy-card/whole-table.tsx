@@ -7,14 +7,15 @@ import { ROOM_KEY } from "@/lib/ihealthy-real-room";
 import type { NextRequest } from "next/server";
 import { HEALTH_QUOTE_KEYS, HEALTH_REPEATABLE, toCanonical } from "../card/canonical";
 import { insuredWho, whoRowHeight, type WhoStyle } from "../card/insured-who";
-import { Watermark } from "../card/watermark";
-import { BrochureTable, EDGE, SheetNotes, sheetWidth, tableHeight } from "./brochure";
+import { BrochureTable, EDGE, Hero, SheetNotes, sheetWidth, tableHeight } from "./brochure";
 import { CARD_HEADERS, loadFonts, scriptFonts } from "./draw";
 
 /** the title's row, the line under it, and the space above the table */
 const TITLE = 70;
 const SUBTITLE = 25;
 const ABOVE_TABLE = 18;
+/** the space under the short quote's premium and ceiling */
+const UNDER_HERO = 24;
 
 /** What the cover rides on, across the picture; long in some languages, so it may take two lines. */
 function SheetSubtitle({ text, width }: { text: string; width: number }) {
@@ -25,6 +26,7 @@ function SheetSubtitle({ text, width }: { text: string; width: number }) {
 
 /**
  * A picture of a table of plans in the company brochure's look (src/lib/ihealthy-brochure.ts),
+ * the whole one or the short quote's,
  * the customer's name over it where the send panel added one. `make` describes the sheet from
  * the address, and is called again in Thai where the language asked for cannot be drawn.
  */
@@ -56,10 +58,13 @@ export async function wholeTablePicture(req: NextRequest, make: (query: URLSearc
   const inside = width - EDGE * 2;
   const fonts = [...await loadFonts(), ...extra];
   const whoRow = whoRowHeight(TITLE, named, whoStyle);
-  const [subtitle, notes] = await Promise.all([
+  const hero = sheet.short?.hero !== undefined;
+  const [subtitle, notes, over] = await Promise.all([
     laidOutHeight(<SheetSubtitle text={sheet.subtitle} width={inside} />, inside, fonts),
     laidOutHeight(<SheetNotes notes={sheet.notes} width={inside} />, inside, fonts),
+    hero ? laidOutHeight(<Hero sheet={sheet} width={inside} />, inside, fonts) : 0,
   ]);
+  const heroRow = hero ? Math.ceil(over) + UNDER_HERO : 0;
 
   return pngResponse(
     (
@@ -77,14 +82,18 @@ export async function wholeTablePicture(req: NextRequest, make: (query: URLSearc
           <SheetSubtitle text={sheet.subtitle} width={inside} />
         </div>
         <div style={{ display: "flex", height: ABOVE_TABLE, flexShrink: 0 }} />
+        {hero && (
+          <div style={{ display: "flex", height: heroRow, flexShrink: 0, alignItems: "flex-start" }}>
+            <Hero sheet={sheet} width={inside} />
+          </div>
+        )}
         <BrochureTable sheet={sheet} />
         <SheetNotes notes={sheet.notes} width={inside} />
-        <Watermark width={width} color={BROCHURE.ink} />
       </div>
     ),
     {
       width,
-      height: EDGE * 2 + whoRow + Math.ceil(subtitle) + ABOVE_TABLE + tableHeight(sheet) + Math.ceil(notes),
+      height: EDGE * 2 + whoRow + Math.ceil(subtitle) + ABOVE_TABLE + heroRow + tableHeight(sheet) + Math.ceil(notes),
       fonts,
       headers: named ? { "cache-control": NAMED_CACHE } : CARD_HEADERS,
     },

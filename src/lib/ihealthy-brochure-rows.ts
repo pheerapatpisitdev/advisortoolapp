@@ -143,28 +143,22 @@ export function billLines(
     .map((label, i) => ({ label, cells: columns.map((c) => c[i]) }));
 }
 
-/**
- * What stands under the calculator's sheet. The cards the old printed page carried said these
- * beside the plan they priced; the sheet has room for the table and these lines.
- */
-export function calculatorNotes(
-  table: IHealthyTable,
-  { w, lang, base, coverage, plans, death, participationNote, copayPercent, priced, monthlyRefused }: {
-    w: IHealthyWords;
-    lang: Lang;
-    base: string;
-    coverage: string | undefined;
-    plans: IHealthyFacts["plans"];
-    /** what the family receives; none for the fixed health package */
-    death: { label: string; amount: number }[];
-    participationNote: string;
-    copayPercent: number;
-    priced: boolean;
-    /** a plan whose monthly premium is under the company's floor, which the table shows as a dash */
-    monthlyRefused: boolean;
-  },
+/** The arrangement a sheet is about, as its notes describe it. */
+export interface Arrangement {
+  base: string;
+  coverage: string | undefined;
+  /** the plans on the sheet */
+  plans: IHealthyFacts["plans"];
+  /** what the family receives; none for the fixed health package */
+  death: { label: string; amount: number }[];
+  participationNote: string;
+  copayPercent: number;
+}
+
+/** What the customer pays towards a claim, and what the family receives. */
+export function arrangementNotes(
+  { coverage, plans, death, copayPercent }: Arrangement, w: IHealthyWords, lang: Lang,
 ): string[] {
-  const years = table.bases.find((b) => b.variant === base)?.payYears;
   const shares = [...new Set(plans.map((p) => p.deductible))].map((baht) => {
     const named = plans.filter((p) => p.deductible === baht).map((p) => planLabel(p.code));
     return named.length === plans.length ? w.deductible(baht) : `${named.join(", ")}: ${w.deductible(baht)}`;
@@ -173,11 +167,36 @@ export function calculatorNotes(
     ...(coverage === "Deductible" ? [shares.join(" · ")] : []),
     ...(coverage === "Co-Payment" ? [w.copay(copayPercent)] : []),
     ...(death.length > 0 ? [death.map((d) => `${d.label} ${figure(d.amount, lang)} ${w.baht}`).join(" · ")] : []),
-    participationNote,
+  ];
+}
+
+/** How the bill changes after the years this base is paid for; nothing for a base paid for life. */
+export function payingNotes(table: IHealthyTable, base: string, w: IHealthyWords): string[] {
+  const years = table.bases.find((b) => b.variant === base)?.payYears;
+  return years === undefined ? [] : [`${w.afterYears(years)} ${w.afterSplit}`];
+}
+
+/**
+ * What stands under the calculator's sheet. The cards the old printed page carried said these
+ * beside the plan they priced; the sheet has room for the table and these lines.
+ */
+export function calculatorNotes(
+  table: IHealthyTable,
+  { w, lang, priced, monthlyRefused, ...arrangement }: Arrangement & {
+    w: IHealthyWords;
+    lang: Lang;
+    priced: boolean;
+    /** a plan whose monthly premium is under the company's floor, which the table shows as a dash */
+    monthlyRefused: boolean;
+  },
+): string[] {
+  return [
+    ...arrangementNotes(arrangement, w, lang),
+    arrangement.participationNote,
     ...(priced
       ? [[
           w.firstYearOnly,
-          ...(years !== undefined ? [`${w.afterYears(years)} ${w.afterSplit}`] : []),
+          ...payingNotes(table, arrangement.base, w),
           ...(monthlyRefused ? [w.refused([w.mode.monthly], table.minMonthly)] : []),
         ].join(" · ")]
       : [w.expiredCard]),

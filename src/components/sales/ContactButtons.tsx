@@ -53,9 +53,11 @@ function namedText(text: string | undefined, name: string | undefined, w: Contac
 }
 
 export function ContactButtons(
-  { copyText, cardPath, tableCardPath, tableLabel, diseaseCardPath, videoHref, videoLabel, compact = false, words }:
+  { copyText, cardPath, cardLabel, tableCardPath, tableLabel, diseaseCardPath, videoHref, videoLabel, compact = false, words }:
     {
       copyText?: string; cardPath?: string; tableCardPath?: string;
+      /** what the card is called, where the page has another word for it */
+      cardLabel?: string;
       /** what the table is called, for a plan whose table is not a table of values */
       tableLabel?: string;
       /** the contract's illnesses as a picture — the same for every customer, so it needs no quote */
@@ -72,10 +74,10 @@ export function ContactButtons(
   const w = (words ?? THAI_CONTACT).kit;
   const name = cleanCustomerName(useTypedName());
   const pieces = useMemo(() => [
-    cardPath && { kind: "card", path: cardPath, filename: "quote.png", label: w.card },
+    cardPath && { kind: "card", path: cardPath, filename: "quote.png", label: cardLabel ?? w.card },
     tableCardPath && { kind: "table", path: tableCardPath, filename: "value-table.png", label: tableLabel ?? w.table },
     diseaseCardPath && { kind: "diseases", path: diseaseCardPath, filename: "diseases.png", label: w.diseases },
-  ].filter((p): p is Piece => Boolean(p)), [cardPath, tableCardPath, diseaseCardPath, tableLabel, w]);
+  ].filter((p): p is Piece => Boolean(p)), [cardPath, cardLabel, tableCardPath, diseaseCardPath, tableLabel, w]);
 
   const shape = compact
     ? "rounded-sm px-3 py-2.5 text-center text-sm font-medium"

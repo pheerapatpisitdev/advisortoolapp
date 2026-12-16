@@ -23,6 +23,7 @@ import { shareRows } from "@/lib/ihealthy-share-lines";
 import { dciDiseases, translateFacts } from "@/lib/ihealthy-translate";
 import { ONLY_KEY, onlyFrom } from "@/lib/ihealthy-only";
 import { ROOM_KEY, roomShown } from "@/lib/ihealthy-real-room";
+import { SHORT_KEY, shortAsked } from "@/lib/ihealthy-short";
 
 /** The language the reader picked with the switch; Thai for everyone who has not. */
 async function readerLang(): Promise<Lang> {
@@ -160,6 +161,7 @@ export default async function IHealthyPage(
           lang={lang} dciDiseases={dciDiseases(lang)}
           shareRows={shareRows(compareLines(lang))} sheetNames={sheetNames(lang)}
           roomShown={roomShown(query[ROOM_KEY])} sendAlone={onlyFrom(query[ONLY_KEY]) === initial.plan}
+          short={shortAsked(query[SHORT_KEY])}
         />
       </section>
       <TermsSection facts={facts} w={w} />

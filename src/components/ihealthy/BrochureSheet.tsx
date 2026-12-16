@@ -1,8 +1,7 @@
 "use client";
-import { useEffect, useRef, type CSSProperties } from "react";
-import {
-  bandColours, BROCHURE, BROCHURE_WORDS, NAMES_IN_CAPITALS, planColour, type BrochureSheet as Sheet, type SheetCell,
-} from "@/lib/ihealthy-brochure";
+import { useEffect, useRef } from "react";
+import { SheetTable } from "@/components/ihealthy/SheetTable";
+import { BROCHURE, planColour, type BrochureSheet as Sheet } from "@/lib/ihealthy-brochure";
 import { HTML_LANG } from "@/lib/ihealthy-lang";
 
 /**
@@ -32,8 +31,11 @@ function fitToPage(el: HTMLElement) {
 }
 
 function fitHeight(el: HTMLElement) {
-  let type = 1.5;
-  let pad = 0.8;
+  // the short quote is set at its own size and leaves the foot of the page empty; only words
+  // longer than Thai's, or a long list of riders, bring it down
+  const short = el.dataset.short;
+  let type = short ? (short === "one" ? 1 : 0.86) : 1.5;
+  let pad = short ? 0.62 : 0.8;
   const set = () => {
     el.style.setProperty("--ihb-type", `${type}em`);
     el.style.setProperty("--ihb-pad", `${pad}em`);
@@ -49,10 +51,12 @@ function fitHeight(el: HTMLElement) {
 
 /** How much of the sheet one plan's column takes, in percent, by how many plans stand on it. */
 const PLAN_WIDTH = [38, 38, 20, 16, 14, 12, 10.4];
+const SHORT_PLAN_WIDTH = [42, 42, 26, 19, 15.5, 13, 11.2];
 
 /**
  * The benefit table in the company brochure's look, for paper and the PDF
- * (src/lib/ihealthy-brochure.ts). One A4 page whatever is on it.
+ * (src/lib/ihealthy-brochure.ts), or the short quote (src/lib/ihealthy-short.ts). One A4 page
+ * whatever is on it.
  */
 export function BrochureSheet(
   { sheet, printedAt, more = false }: {
@@ -78,100 +82,40 @@ export function BrochureSheet(
     return () => window.removeEventListener("beforeprint", prepare);
   }, [lang, printedAt]);
 
-  const words = BROCHURE_WORDS[lang];
-  const bands = bandColours(plans);
-  const colours = plans.map(planColour);
-  const across = plans.length + 2;
-  const ground = (c: SheetCell) => (
-    c.tone === "none" ? BROCHURE.notCovered : c.tone === "plan" ? colours[c.col].wash : BROCHURE.covered
-  );
-  const planWidth = PLAN_WIDTH[plans.length];
+  const { short } = sheet;
+  const hero = short?.hero;
 
   return (
     <div
       ref={root} lang={HTML_LANG[lang]} className="ihb-sheet" data-more={more || undefined}
-      style={{ color: BROCHURE.ink, "--ihb-band": bands.band } as CSSProperties}
+      data-short={short ? (plans.length === 1 ? "one" : "all") : undefined}
+      style={{ color: BROCHURE.ink }}
     >
       <div className="ihb-top">
         <div><b>{sheet.title}</b><span>{sheet.subtitle}</span></div>
         <div className="ihb-who"><b>{sheet.who}</b><span ref={stamp} /></div>
       </div>
-      <table className="ihb-table">
-        <colgroup>
-          <col style={{ width: "5.5%" }} />
-          <col />
-          {plans.map((p) => <col key={p} style={{ width: `${planWidth}%` }} />)}
-        </colgroup>
-        <tbody>
-          <tr>
-            <th rowSpan={2} className="ihb-n" style={{ background: BROCHURE.numberHead, color: BROCHURE.paper }}>{words.number}</th>
-            <th className="ihb-flush" style={{ background: BROCHURE.ink, color: BROCHURE.paper }}>{words.cover}</th>
-            {plans.map((p, i) => (
-              <th key={p} className="ihb-flat ihb-value" style={{ background: colours[i].band, color: colours[i].ink }}>
-                {plans.length > NAMES_IN_CAPITALS ? p : p.toUpperCase()}
-              </th>
-            ))}
-          </tr>
-          <tr>
-            <th className="ihb-flush" style={{ background: BROCHURE.limit }}>{sheet.limit.label}</th>
-            {sheet.limit.cells.map((text, i) => (
-              <th key={plans[i]} className="ihb-flat ihb-value" style={{ background: colours[i].wash }}>{text}</th>
-            ))}
-          </tr>
-          {sheet.rows.map((row, y) => row.kind === "band" ? (
-            <tr key={y}><th colSpan={across} className="ihb-band" style={{ background: bands.band }}>{row.label}</th></tr>
-          ) : (
-            <tr key={y}>
-              {row.number !== undefined && (
-                <td
-                  rowSpan={row.number?.rows} className="ihb-n"
-                  style={{ background: BROCHURE.numbers[row.number?.shade ?? 1] }}
-                >
-                  {row.number?.text}
-                </td>
-              )}
-              <td
-                className={`ihb-label ${row.sub ? "ihb-sub" : ""} ${row.strong ? "ihb-strong" : ""}`}
-                style={{ background: row.tone === "head" ? bands.head : BROCHURE.labels[row.tone] }}
-              >
-                {row.label}
-              </td>
-              {row.cells.map((c) => (
-                <td
-                  key={c.col} colSpan={c.cols} rowSpan={c.rows} style={{ background: ground(c) }}
-                  className={`ihb-value ${c.tone === "plan" || c.tone === "none" ? "ihb-strong" : ""} ${c.col === 0 ? "ihb-first" : ""}`}
-                >
-                  {c.text.includes("–") && plans.length > 1 ? <span className="ihb-range">{c.text}</span> : c.text}
-                  {c.note && <small>{c.note}</small>}
-                </td>
-              ))}
-            </tr>
-          ))}
-          {sheet.premium && (
-            <>
-              <tr><th colSpan={across} className="ihb-band" style={{ background: BROCHURE.premium }}>{sheet.premium.heading}</th></tr>
-              {sheet.premium.lines.map((line) => (
-                <tr key={line.label}>
-                  <td
-                    colSpan={2} className={`ihb-label ihb-ruled ${line.total ? "ihb-strong" : ""}`}
-                    style={{ background: BROCHURE.premiumLabel }}
-                  >
-                    {line.label}
-                  </td>
-                  {line.cells.map((text, i) => (
-                    <td
-                      key={plans[i]} style={{ background: line.total ? colours[i].wash : BROCHURE.premiumCell }}
-                      className={`ihb-value ihb-strong ${line.total ? "ihb-total" : ""} ${i === 0 ? "ihb-first" : ""}`}
-                    >
-                      {text}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </>
-          )}
-        </tbody>
-      </table>
+      {hero && (
+        <div className="ihb-hero">
+          <div style={{ background: BROCHURE.premium, color: BROCHURE.paper }}>
+            {"ask" in hero.premium ? <b>{hero.premium.ask}</b> : (
+              <>
+                <span>{hero.premium.label}</span>
+                <strong>{hero.premium.amount} <small>{hero.baht}</small></strong>
+                <div>{hero.premium.others.map((o) => <span key={o.label}>{o.label} <b>{o.amount}</b></span>)}</div>
+              </>
+            )}
+          </div>
+          <div style={{ background: planColour(plans[0]).band, color: planColour(plans[0]).ink }}>
+            <span>{hero.limit.label}</span>
+            <strong>{hero.limit.amount} <small>{hero.limit.unit}</small></strong>
+          </div>
+        </div>
+      )}
+      <SheetTable
+        sheet={sheet} className="ihb-table" numberWidth="5.5%"
+        planWidth={`${(short ? SHORT_PLAN_WIDTH : PLAN_WIDTH)[plans.length]}%`}
+      />
       {sheet.notes.map((note) => <p key={note}>{note}</p>)}
     </div>
   );

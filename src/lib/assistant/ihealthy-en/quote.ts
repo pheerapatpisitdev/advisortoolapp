@@ -5,7 +5,8 @@ import { compareLines } from "@/lib/ihealthy-compare-card";
 import { shareBenefits, shareRows } from "@/lib/ihealthy-share-lines";
 import { iHealthyFacts, planLabel } from "@/lib/ihealthy-facts";
 import { IHEALTHY_OPENING, type IHealthyInitial } from "@/lib/ihealthy-choice";
-import { cardPath, cardQuery, queryFrom } from "@/lib/ihealthy-link";
+import { queryFrom } from "@/lib/ihealthy-link";
+import { chatCardPath, chatTableQuery } from "@/lib/ihealthy-short-link";
 import { phoneColumns } from "@/lib/ihealthy-phone";
 import { deathBenefitOf, iHealthyPricing, plansFor, shownAt, territoriesFor } from "@/lib/ihealthy-quote";
 import { iHealthyTable, type IHealthyTable } from "@/lib/ihealthy-table";
@@ -99,7 +100,7 @@ export function healthQuoteEn(
   return {
     messages: [{
       text,
-      card: `${cardPath(table, v, "en")}&fit=phone`,
+      card: `${chatCardPath(table, v, "en")}&fit=phone`,
       // the same proposal the page prints, printed in English (/api/quote-pdf?…&l=en)
       ...withPdf(quotePdfPath({ kind: "ihealthy", query: queryFrom(table, v), lang: "en" })),
     }],
@@ -152,7 +153,7 @@ export function healthMenuEn(age: number, sex: Sex, today: Date = new Date()): R
   return {
     messages: [{
       text: `${W.sex[sex]}, age ${age} — yearly premium 🏥\n${lines(priced)}\n${inIt}`,
-      card: `/api/ihealthy-card/table?${cardQuery(table, v)}&l=en&fit=phone`,
+      card: `/api/ihealthy-card/table?${chatTableQuery(table, v)}&l=en&fit=phone`,
     }],
     replies: priced.map((row) => planLabel(row.code)),
   };

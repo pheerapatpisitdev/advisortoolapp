@@ -6,8 +6,8 @@ import type { Lang } from "@/lib/ihealthy-lang";
  * https://claude.ai/artifact/FsQb8oDtM4Lue6j3o46SwS): its colours, a number column on the left,
  * and neighbours that say the same thing merged into one block. What a customer is sent wears
  * it — the PDF (src/components/ihealthy/BrochureSheet.tsx) and the table's picture
- * (src/app/api/ihealthy-card/brochure.tsx) of both iHealthy pages. The agent's table on screen
- * keeps the app's own look.
+ * (src/app/api/ihealthy-card/brochure.tsx) of both iHealthy pages — and so does the table the
+ * agent reads on screen (owner, 2026-12-17, mockup https://claude.ai/artifact/A9aH5s4nSBc9s5wTPs1ADv).
  *
  * Only the arrangement is here, so paper and picture cannot merge a row differently. A module of
  * its own, and nothing but types from the cards: the modules that make those are part of the
@@ -241,6 +241,55 @@ export interface BrochureSheet {
   /** absent where no price may be shown */
   premium?: { heading: string; lines: PremiumLine[] };
   notes: string[];
+  /** the short quote (src/lib/ihealthy-short.ts): a handful of rows, and no category numbers */
+  short?: ShortPart;
+}
+
+/** What the short quote has that the whole table does not. */
+export interface ShortPart {
+  /** over the benefits */
+  cover: string;
+  /** one plan alone: its premium and its ceiling, large, over the table */
+  hero?: {
+    premium: { label: string; amount: string; others: { label: string; amount: string }[] } | { ask: string };
+    limit: { label: string; amount: string; unit: string };
+    baht: string;
+  };
+}
+
+/** What each plan is told on a row, whichever row or plan its cell was merged into. */
+function tonesAt(sheet: BrochureSheet, y: number): (SheetCell["tone"] | undefined)[] {
+  const tones = Array<SheetCell["tone"] | undefined>(sheet.plans.length).fill(undefined);
+  sheet.rows.slice(0, y + 1).forEach((row, i) => row.cells.forEach((c) => {
+    if (i + c.rows > y) tones.fill(c.tone, c.col, c.col + c.cols);
+  }));
+  return tones;
+}
+
+/**
+ * The categories a narrower sheet leaves out because none of its plans has them, "20–28", and the
+ * plans that do. Nothing where it has them all.
+ */
+export function missingCategories(whole: BrochureSheet, part: BrochureSheet): { categories: string; plans: string[] } | undefined {
+  const numbers = (sheet: BrochureSheet) => sheet.rows.flatMap((r) => (r.number ? [Number(r.number.text)] : []));
+  const there = numbers(part);
+  const missing = numbers(whole).filter((n) => !there.includes(n));
+  if (missing.length === 0) return undefined;
+  const pays = new Set(whole.rows.flatMap((r, y) => (
+    r.number && missing.includes(Number(r.number.text))
+      ? tonesAt(whole, y).flatMap((tone, x) => (tone === "plan" || tone === "covered" ? [x] : []))
+      : []
+  )));
+  const runs = missing.reduce<number[][]>((all, n) => {
+    const last = all.at(-1);
+    if (last && n === last.at(-1)! + 1) last.push(n);
+    else all.push([n]);
+    return all;
+  }, []);
+  return {
+    categories: runs.map((r) => (r.length > 1 ? `${r[0]}–${r.at(-1)}` : `${r[0]}`)).join(", "),
+    plans: whole.plans.filter((_, x) => pays.has(x)),
+  };
 }
 
 /** The part of a card a sheet is made from, the yearly ceiling its first row (src/lib/ihealthy-full-card.ts). */

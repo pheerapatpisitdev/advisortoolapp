@@ -4,7 +4,8 @@ import { compareLines } from "@/lib/ihealthy-compare-card";
 import { shareBenefits, shareRows } from "@/lib/ihealthy-share-lines";
 import { iHealthyFacts, planLabel } from "@/lib/ihealthy-facts";
 import { IHEALTHY_OPENING, type IHealthyInitial } from "@/lib/ihealthy-choice";
-import { cardPath, queryFrom } from "@/lib/ihealthy-link";
+import { queryFrom } from "@/lib/ihealthy-link";
+import { chatCardPath } from "@/lib/ihealthy-short-link";
 import { quotePdfPath } from "@/lib/quote-pdf/link";
 import { deathBenefitOf, iHealthyPricing, plansFor, shownAt, territoriesFor } from "@/lib/ihealthy-quote";
 import { iHealthyTable } from "@/lib/ihealthy-table";
@@ -118,7 +119,7 @@ export function healthQuote(
   return {
     messages: [{
       text,
-      card: `${cardPath(table, v)}&fit=phone`,
+      card: `${chatCardPath(table, v)}&fit=phone`,
       // the same arrangement the card draws, so the file and the picture are one quotation
       pdfPath: quotePdfPath({ kind: "ihealthy", query: queryFrom(table, v) }),
     }],
