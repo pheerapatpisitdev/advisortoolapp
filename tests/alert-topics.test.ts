@@ -58,3 +58,42 @@ describe("naming the round", () => {
     expect(seen).toBe("โพสต์ iShield");
   });
 });
+
+describe("what the round cost", () => {
+  it("adds the AI cost as its own line, and leaves it out when nothing was spent", async () => {
+    const { activityText, bahtText } = await import("@/lib/ai/activity-alert");
+    const at = new Date("2026-12-15T04:41:00Z");
+    expect(bahtText(4.8249)).toBe("฿4.82");
+    expect(bahtText(1204.5)).toBe("฿1,204.50");
+    expect(activityText("สมชาย", { icon: "🎨", did: "สร้างรูปภาพด้วย AI" }, at, "รูปประกอบ iShield", 0.42))
+      .toBe("🎨 สมชาย สร้างรูปภาพด้วย AI · 11:41 น.\n📌 รูปประกอบ iShield\n💰 ค่า AI ฿0.42");
+    expect(activityText("สมชาย", { icon: "💬", did: "ถาม AI" }, at, null, 0)).toBe("💬 สมชาย ถาม AI · 11:41 น.");
+  });
+
+  it("counts a clip's earlier steps in, and sends the message once the round is over", async () => {
+    const { noteActivity } = await import("@/lib/ai/activity-alert");
+    const order: string[] = [];
+    let seen: { topic?: string; spentThb?: number } | undefined;
+    await asWho("agent-1", async () => {
+      nameRound("วิดีโอนำเสนอ iShield", { spentBefore: 3.5 });
+      const w = currentWho()!;
+      w.spentThb = (w.spentThb ?? 0) + 0.77; // the render's line, as recordUsage adds it
+      expect(await noteActivity(w, "quote-video-render")).toBe(true);
+      const sent = w.atEnd!;
+      w.atEnd = async () => { order.push("sent"); seen = { topic: w.topic, spentThb: w.spentThb }; return sent(); };
+      order.push("work");
+    });
+    expect(order).toEqual(["work", "sent"]);
+    expect(seen?.topic).toBe("วิดีโอนำเสนอ iShield");
+    expect(seen?.spentThb).toBeCloseTo(4.27);
+  });
+
+  it("still ends the round when it throws", async () => {
+    let ended = false;
+    await expect(asWho("agent-1", async () => {
+      currentWho()!.atEnd = async () => { ended = true; };
+      throw new Error("boom");
+    })).rejects.toThrow("boom");
+    expect(ended).toBe(true);
+  });
+});

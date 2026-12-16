@@ -279,9 +279,10 @@ export async function finishVideo(row: VideoRow, state: "done" | "failed", outPa
     // the run's own seconds at its machine's rate (owner, 2026-10-20, ก: the fixed ฿0.55 was under
     // the ฿0.77 a clip averaged, and ฿1.87 for two minutes); the fixed figure only without a time
     const renderThb = renderSec !== null ? renderThbFor(engine, renderSec) : engine === "remotion" ? REMOTION_COST_THB : RENDER_COST_THB;
-    // the render's line tells the owner the clip is done; it says which clip (never the customer's name)
+    // the render's line tells the owner the clip is done; it says which clip (never the customer's
+    // name) and what the whole clip cost: its script, voice and pictures on the row, and this render
     await asWho(row.agent_id, () => {
-      nameRound(clipTopic(row.input));
+      nameRound(clipTopic(row.input), { spentBefore: Number(row.cost_thb ?? 0) });
       return recordUsage("cloudrun", VIDEO_TASK_RENDER, 0, 0, renderThb);
     });
     const cost = Number(row.cost_thb ?? 0) + renderThb;

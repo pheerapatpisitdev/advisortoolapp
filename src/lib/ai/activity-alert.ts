@@ -75,9 +75,19 @@ export function quoted(text: string | null | undefined, max = TOPIC_MAX): string
  * The owner's message: who, what they did, what it was about and the Thai time. No link (owner,
  * 2026-12-16: "ไม่ต้องแนบลิงก์มา แค่บอกรายละเอียดก็พอ").
  */
-export function activityText(name: string, a: { icon: string; did: string }, at: Date, topic?: string | null): string {
+export function activityText(name: string, a: { icon: string; did: string }, at: Date, topic?: string | null, costThb?: number | null): string {
   const about = topicLine(topic, TOPIC_MAX * 2);
-  return `${a.icon} ${name} ${a.did} · ${bangkokTime(at)} น.${about ? `\n📌 ${about}` : ""}`;
+  const cost = Number(costThb);
+  const lines = [`${a.icon} ${name} ${a.did} · ${bangkokTime(at)} น.`];
+  if (about) lines.push(`📌 ${about}`);
+  // what the AI behind it cost, the round's ledger lines summed (owner, 2026-12-16: "บอกค่าใช้จ่ายด้วย")
+  if (Number.isFinite(cost) && cost > 0) lines.push(`💰 ค่า AI ${bahtText(cost)}`);
+  return lines.join("\n");
+}
+
+/** baht with satang, as the admin pages show it: ฿0.42, ฿12.30, ฿1,204.50 */
+export function bahtText(thb: number): string {
+  return `฿${thb.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 /** a round already told is marked on its own context, so its later calls stay quiet */
@@ -86,8 +96,8 @@ type Marked = Who & { told?: boolean };
 /**
  * Tells the owner about the round `who` is running, once, if `task` is a use worth telling.
  * The mark is set before anything is awaited, so two calls of one round made at the same moment
- * still send one message. The round's topic (nameRound, src/lib/ai/who.ts) is read when the
- * message is built. Never throws: the work it reports is done already.
+ * still send one message. The message itself goes when the round ends, with the round's topic
+ * (nameRound) and its whole AI cost (src/lib/ai/who.ts). Never throws: the work it reports is done already.
  */
 export async function noteActivity(who: Who | undefined, task: string, now = new Date()): Promise<boolean> {
   if (!who) return false;
@@ -96,12 +106,19 @@ export async function noteActivity(who: Who | undefined, task: string, now = new
   const a = activityOf(task);
   if (!a) return false;
   marked.told = true;
+  // sent when the round ends (asWho, src/lib/ai/who.ts), with what all its calls cost by then
+  marked.atEnd = () => tellActivity(who, task, a, now);
+  return true;
+}
+
+/** the owner's message for a round that is over; never throws */
+export async function tellActivity(who: Who, task: string, a: { icon: string; did: string }, at: Date): Promise<boolean> {
   try {
     const { alertActivity } = await import("@/lib/line/owner-alert");
     const { displayNames } = await import("@/lib/auth/viewer");
     return await alertActivity(async () => {
       const names = await displayNames([who.agentId]).catch(() => ({} as Record<string, string>));
-      return activityText(names[who.agentId] ?? "ผู้ใช้", a, now, who.topic);
+      return activityText(names[who.agentId] ?? "ผู้ใช้", a, at, who.topic, who.spentThb);
     });
   } catch (e) {
     console.error(`[activity] ${task} of ${who.agentId} not told:`, e);
