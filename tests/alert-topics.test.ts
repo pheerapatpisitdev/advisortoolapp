@@ -97,3 +97,33 @@ describe("what the round cost", () => {
     expect(ended).toBe(true);
   });
 });
+
+describe("what the person paid", () => {
+  it("adds the wallet's take under the AI's cost, or why nothing was taken", async () => {
+    const { activityText, chargeLine } = await import("@/lib/ai/activity-alert");
+    const at = new Date("2026-12-15T04:41:00Z");
+    expect(activityText("สมชาย", { icon: "🎬", did: "สร้างวิดีโอเสร็จ" }, at, "วิดีโอนำเสนอ iShield", 2.24, { satang: 1075 }))
+      .toBe("🎬 สมชาย สร้างวิดีโอเสร็จ · 11:41 น.\n📌 วิดีโอนำเสนอ iShield\n💰 ค่า AI ฿2.24\n💳 หักจากตัวแทน ฿10.75");
+    expect(chargeLine({ satang: 0, why: "free" })).toBe("💳 หักจากตัวแทน ฿0.00 (ใช้รอบฟรี)");
+    expect(chargeLine({ satang: 0, why: "staff" })).toBe("💳 ไม่หักเงิน (ทีมงาน)");
+    expect(chargeLine({ satang: 0, why: "free-tool" })).toBe("💳 ไม่หักเงิน (ใช้ฟรี)");
+    expect(chargeLine(undefined)).toBe("");
+  });
+
+  it("notes the charge on the running round only", async () => {
+    const { noteCharge } = await import("@/lib/ai/who");
+    noteCharge(500);
+    expect(currentWho()).toBeUndefined();
+    const got = await asWho("agent-1", async () => { noteCharge(1075.4); noteCharge(-1); return currentWho()?.charge; });
+    expect(got).toEqual({ satang: 1075 });
+  });
+
+  it("reads a finished clip's take", async () => {
+    const { clipCharge } = await import("@/lib/quote-video/rows");
+    expect(clipCharge({ paid_by: "wallet", charged_satang: null }, 1075)).toEqual([1075]);
+    expect(clipCharge({ paid_by: "free", charged_satang: null }, null)).toEqual([0, "free"]);
+    expect(clipCharge({ paid_by: "staff", charged_satang: null }, null)).toEqual([0, "staff"]);
+    // cut again: settled at its first finish, so this finish says nothing about money
+    expect(clipCharge({ paid_by: "wallet", charged_satang: 1075 }, null)).toEqual([null]);
+  });
+});

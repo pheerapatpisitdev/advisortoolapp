@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { recordUsage } from "@/lib/ai/ledger";
-import { asWho, nameRound } from "@/lib/ai/who";
+import { asWho, nameRound, noteCharge, type RoundCharge } from "@/lib/ai/who";
 import { TtsQuotaError } from "@/lib/ai/tts";
 import type { Viewer } from "@/lib/auth/access";
 import { memberAccess, type MemberAccess } from "@/lib/members/access";
@@ -281,27 +281,30 @@ export async function finishVideo(row: VideoRow, state: "done" | "failed", outPa
     const renderThb = renderSec !== null ? renderThbFor(engine, renderSec) : engine === "remotion" ? REMOTION_COST_THB : RENDER_COST_THB;
     // the render's line tells the owner the clip is done; it says which clip (never the customer's
     // name) and what the whole clip cost: its script, voice and pictures on the row, and this render
-    await asWho(row.agent_id, () => {
-      nameRound(clipTopic(row.input), { spentBefore: Number(row.cost_thb ?? 0) });
-      return recordUsage("cloudrun", VIDEO_TASK_RENDER, 0, 0, renderThb);
-    });
     const cost = Number(row.cost_thb ?? 0) + renderThb;
     let charged: number | null = null;
-    // a free คลิปตามโจทย์ holds its pictures too; a clip cut again was settled at its first finish
-    if (row.hold_id && row.charged_satang == null) {
-      // the price is fixed: the whole hold is the charge; a free คลิปตามโจทย์ whose every picture
-      // failed has nothing left to charge, and its hold goes back whole
-      if (Number(row.held_satang) > 0) {
-        charged = await settleWallet(row.hold_id, Number(row.held_satang), cost)
-          .then((c) => {
-            // the hold was gone before the clip finished: nothing was taken, and the clip's line
-            // says so (paid-line.ts) instead of "กันเงินไว้ระหว่างทำ" for good (owner, 2026-10-18)
-            if (c === null) console.error(`quote video ${row.id}: done, but hold ${row.hold_id} was gone — not charged`);
-            return c ?? 0;
-          })
-          .catch((e) => { console.error("quote video settle failed:", e); return null; });
-      } else await release(row);
-    }
+    // the render's line and the clip's settling are one round: the owner's message goes when it
+    // ends, with what the clip took from the wallet too (owner, 2026-12-16)
+    await asWho(row.agent_id, async () => {
+      nameRound(clipTopic(row.input), { spentBefore: Number(row.cost_thb ?? 0) });
+      await recordUsage("cloudrun", VIDEO_TASK_RENDER, 0, 0, renderThb);
+      // a free คลิปตามโจทย์ holds its pictures too; a clip cut again was settled at its first finish
+      if (row.hold_id && row.charged_satang == null) {
+        // the price is fixed: the whole hold is the charge; a free คลิปตามโจทย์ whose every picture
+        // failed has nothing left to charge, and its hold goes back whole
+        if (Number(row.held_satang) > 0) {
+          charged = await settleWallet(row.hold_id, Number(row.held_satang), cost)
+            .then((c) => {
+              // the hold was gone before the clip finished: nothing was taken, and the clip's line
+              // says so (paid-line.ts) instead of "กันเงินไว้ระหว่างทำ" for good (owner, 2026-10-18)
+              if (c === null) console.error(`quote video ${row.id}: done, but hold ${row.hold_id} was gone — not charged`);
+              return c ?? 0;
+            })
+            .catch((e) => { console.error("quote video settle failed:", e); return null; });
+        } else await release(row);
+      }
+      noteCharge(...clipCharge(row, charged));
+    });
     // a คลิปตามโจทย์ cut again: the redrawn picture is in the clip now, so its hold is taken
     let input: PromptStoryInput | undefined;
     if (isPromptStory(row.input) && row.input.redraw) {
@@ -426,4 +429,16 @@ export async function boardClipDays(agentId: string, board: Board): Promise<Pick
     .order("created_at", { ascending: false }).limit(5000);
   if (error) throw new Error(`clip days not read: ${error.message}`);
   return (data ?? []) as Pick<VideoRow, "id" | "status" | "created_at">[];
+}
+
+/**
+ * What a finished clip took from its maker, for the owner's Telegram: the wallet's take, a free
+ * clip, staff's own; nothing known (a clip cut again, a settle that failed) says nothing.
+ */
+export function clipCharge(row: Pick<VideoRow, "paid_by" | "charged_satang">, charged: number | null): [number | null, RoundCharge["why"]?] {
+  if (charged !== null) return [charged];
+  if (row.charged_satang != null) return [null];
+  if (row.paid_by === "free") return [0, "free"];
+  if (row.paid_by === "staff") return [0, "staff"];
+  return [null];
 }

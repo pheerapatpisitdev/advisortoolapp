@@ -18,9 +18,14 @@ export interface Who {
   topic?: string;
   /** baht the round's AI has cost so far: recordUsage adds each call (src/lib/ai/ledger.ts) */
   spentThb?: number;
+  /** what the person paid for the round, once it is settled (noteCharge); absent when not known */
+  charge?: RoundCharge;
   /** work left for when the round ends: the owner's message, sent with the round's whole cost */
   atEnd?: () => Promise<unknown>;
 }
+
+/** what a round took from the person: satang from the wallet, or nothing and why (a free round, staff) */
+export interface RoundCharge { satang: number; why?: "free" | "staff" | "free-tool" }
 
 const who = new AsyncLocalStorage<Who>();
 
@@ -57,4 +62,15 @@ export function nameRound(topic: string | null | undefined, opts: { spentBefore?
   // pictures, on its row): counted in, so the message gives the whole price of the piece
   const before = Number(opts.spentBefore);
   if (Number.isFinite(before) && before > 0) store.spentThb = (store.spentThb ?? 0) + before;
+}
+
+/**
+ * Says what the running round took from the person, once it is settled, for the owner's Telegram
+ * (owner, 2026-12-16: "หักจากตัวแทน" beside the AI's cost). Outside a round it does nothing.
+ */
+export function noteCharge(satang: number | null | undefined, why?: RoundCharge["why"]): void {
+  const store = who.getStore();
+  const n = Number(satang);
+  if (!store || !Number.isFinite(n) || n < 0) return;
+  store.charge = { satang: Math.round(n), ...(why ? { why } : {}) };
 }

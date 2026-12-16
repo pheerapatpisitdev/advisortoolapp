@@ -1,5 +1,5 @@
 import { taskTool, type ToolKey } from "@/lib/stats/usage";
-import type { Who } from "./who";
+import type { RoundCharge, Who } from "./who";
 
 /** VIDEO_TASK_RENDER in src/lib/quote-video/rows.ts, which reaches the ledger and so cannot be imported here */
 export const RENDER_TASK = "quote-video-render";
@@ -75,14 +75,28 @@ export function quoted(text: string | null | undefined, max = TOPIC_MAX): string
  * The owner's message: who, what they did, what it was about and the Thai time. No link (owner,
  * 2026-12-16: "ไม่ต้องแนบลิงก์มา แค่บอกรายละเอียดก็พอ").
  */
-export function activityText(name: string, a: { icon: string; did: string }, at: Date, topic?: string | null, costThb?: number | null): string {
+export function activityText(
+  name: string, a: { icon: string; did: string }, at: Date, topic?: string | null, costThb?: number | null, charge?: RoundCharge | null,
+): string {
   const about = topicLine(topic, TOPIC_MAX * 2);
   const cost = Number(costThb);
   const lines = [`${a.icon} ${name} ${a.did} · ${bangkokTime(at)} น.`];
   if (about) lines.push(`📌 ${about}`);
   // what the AI behind it cost, the round's ledger lines summed (owner, 2026-12-16: "บอกค่าใช้จ่ายด้วย")
   if (Number.isFinite(cost) && cost > 0) lines.push(`💰 ค่า AI ${bahtText(cost)}`);
+  // and what the person paid for it (owner, 2026-12-16: "เพิ่มด้วย")
+  const paid = chargeLine(charge);
+  if (paid) lines.push(paid);
   return lines.join("\n");
+}
+
+/** the "หักจากตัวแทน" line: the wallet's take, or why nothing was taken; nothing when not known */
+export function chargeLine(charge?: RoundCharge | null): string {
+  if (!charge) return "";
+  if (charge.why === "free") return "💳 หักจากตัวแทน ฿0.00 (ใช้รอบฟรี)";
+  if (charge.why === "staff") return "💳 ไม่หักเงิน (ทีมงาน)";
+  if (charge.why === "free-tool") return "💳 ไม่หักเงิน (ใช้ฟรี)";
+  return `💳 หักจากตัวแทน ${bahtText(charge.satang / 100)}`;
 }
 
 /** baht with satang, as the admin pages show it: ฿0.42, ฿12.30, ฿1,204.50 */
@@ -118,7 +132,7 @@ export async function tellActivity(who: Who, task: string, a: { icon: string; di
     const { displayNames } = await import("@/lib/auth/viewer");
     return await alertActivity(async () => {
       const names = await displayNames([who.agentId]).catch(() => ({} as Record<string, string>));
-      return activityText(names[who.agentId] ?? "ผู้ใช้", a, at, who.topic, who.spentThb);
+      return activityText(names[who.agentId] ?? "ผู้ใช้", a, at, who.topic, who.spentThb, who.charge);
     });
   } catch (e) {
     console.error(`[activity] ${task} of ${who.agentId} not told:`, e);

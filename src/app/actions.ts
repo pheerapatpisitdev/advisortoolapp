@@ -3,7 +3,7 @@ import { answerFromKnowledge, type CopilotAnswer } from "@/lib/copilot/answer";
 import { allow } from "@/lib/assistant/rate-limit";
 import { getViewer } from "@/lib/auth/viewer";
 import { BudgetExceeded } from "@/lib/ai/client";
-import { asWho, nameRound } from "@/lib/ai/who";
+import { asWho, nameRound, noteCharge } from "@/lib/ai/who";
 import { quoted } from "@/lib/ai/activity-alert";
 import { keepAsk } from "@/lib/ai/asks";
 import type { ChatMessage } from "@/lib/ai/types";
@@ -67,6 +67,7 @@ export async function askCopilot(
     return await asWho(viewer.agentId, async () => {
       // the owner sees these words in ประวัติผู้ใช้ already; Telegram gets the start of the question
       nameRound(quoted(asked));
+      noteCharge(0, "free-tool");
       const got = await answerFromKnowledge(asked, turns, known);
       await keepAsk(viewer.agentId, asked, got.text, got.model, Boolean(got.failed));
       return got;
