@@ -52,6 +52,7 @@ describe("nothing in the application names a colour Tailwind's way", () => {
 const MAY_HOLD_LITERALS = [
   "src/app/globals.css",
   "src/lib/card-theme.ts", // the palette a quote card is drawn in
+  "src/lib/ihealthy-brochure.ts", // the company brochure's own colours, for the iHealthy table on paper and in a picture (src/lib/card-theme.ts is bundled into the video image)
   "src/lib/shell/menu.ts", // the menu's arc of chip colours
   "src/app/admin/crm/Funnel.tsx", // the funnel's five-step ramp
   "src/app/group-insurance/theme.css", // the risk-level ramp

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { figure, type Lang } from "@/lib/ihealthy-lang";
 import type { PayMode } from "@/calc/types";
+import type { RiderCost } from "@/lib/ihealthy-brochure-rows";
 import { WORDS, type IHealthyWords } from "@/lib/ihealthy-words";
 import { MoneyInput } from "@/components/MoneyInput";
 import { RIDER_GROUPS } from "@/lib/ihealthy-rider-lines";
@@ -63,6 +64,8 @@ export interface Attached {
   at: string;
   premiums: { mode: PayMode; total: number }[];
   codes: string[];
+  /** each rider's own premium for a year, for the printed sheet's bill */
+  costs: RiderCost[];
   /** the plan of the standard rider as priced, or null when it is not attached at all */
   dailyCash: number | null;
   /** the ticks the engine actually priced, for the card link to name them again */
@@ -251,6 +254,7 @@ export function RiderPanel(
               at,
               premiums: result.extras,
               codes: result.extraCodes,
+              costs: result.costs,
               // What was priced, not what was ticked: a rider this age cannot buy is still
               // ticked in the fold and is not part of the arrangement anybody may be shown.
               riders: riders.filter((r) => result.extraCodes.includes(r.code)),
@@ -311,10 +315,9 @@ export function RiderPanel(
     "rounded-sm border border-[var(--lg-panel-line)] bg-[var(--lg-raise)] px-2 py-1.5 text-sm tabular-nums text-[var(--lg-white)]";
 
   return (
-    // On paper the pickers go and the priced rows stay: the itemised bill is the part of the
-    // fold a customer is owed, and the ticks are the agent's working.
-    <details open className="ihu-items group rounded-sm border border-[var(--lg-hair)] bg-[var(--lg-panel)]">
-      <summary className="print:hidden flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-sm font-medium text-[var(--lg-white)] marker:hidden">
+    // Off paper: the printed sheet carries the bill, contract by contract, under its own table.
+    <details open className="print:hidden group rounded-sm border border-[var(--lg-hair)] bg-[var(--lg-panel)]">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-sm font-medium text-[var(--lg-white)] marker:hidden">
         {w.foldTitle}
         <span
           aria-hidden
@@ -327,11 +330,10 @@ export function RiderPanel(
         aria-busy={pending}
         className={`space-y-3 border-t border-[var(--lg-panel-line)] px-5 py-4 ${pending ? "opacity-60" : ""}`}
       >
-        <h3 className="ihu-sheet-label hidden print:block">{w.sheetItems(w.mode[mode])}</h3>
         {lost ? (
           // A button, because the fold no longer stops and starts with the disclosure arrow:
           // it was told to close and reopen to retry, and closing it does nothing any more.
-          <p className="flex flex-wrap items-center gap-3 text-sm text-[var(--lg-gold)] print:hidden">
+          <p className="flex flex-wrap items-center gap-3 text-sm text-[var(--lg-gold)]">
             {w.pricingFailed}
             <button
               type="button" onClick={() => setAttempt((n) => n + 1)}
@@ -345,7 +347,7 @@ export function RiderPanel(
         ) : (
           <>
             {grouped(result.available).map((section) => (
-              <div key={section.heading ?? "rest"} className="space-y-3 print:hidden">
+              <div key={section.heading ?? "rest"} className="space-y-3">
                 {section.heading && (
                   <h4 className="pt-1 text-xs font-semibold tracking-wide text-[var(--lg-gold)]">
                     {w.riderGroups[section.heading]}
@@ -358,7 +360,7 @@ export function RiderPanel(
                   return (
                     <div
                       key={c.code}
-                      className={`flex flex-wrap items-center gap-2.5 print:hidden ${c.eligible ? "" : "opacity-55"}`}
+                      className={`flex flex-wrap items-center gap-2.5 ${c.eligible ? "" : "opacity-55"}`}
                     >
                       <label className="flex flex-1 items-center gap-2.5 text-sm text-[var(--lg-white)]">
                         <input

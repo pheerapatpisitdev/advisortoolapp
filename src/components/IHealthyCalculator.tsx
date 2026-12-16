@@ -1,7 +1,7 @@
 "use client";
 import { SHARE_PLANS, iHealthySlots } from "@/lib/share-text/plans";
 import { shareText } from "@/lib/share-text/template";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { PayMode, Sex } from "@/calc/types";
 import type { IHealthyTable } from "@/lib/ihealthy-table";
 import type { BenefitTableData } from "@/components/ihealthy/BenefitTable";
@@ -10,7 +10,7 @@ import { BenefitTable } from "@/components/ihealthy/BenefitTable";
 import { RiderPanel } from "@/components/ihealthy/RiderPanel";
 import {
   MODES, deathBenefitOf, iHealthyPricing, shownAt,
-  type IHealthyPricing, type IHealthyShown,
+  type IHealthyShown,
 } from "@/lib/ihealthy-quote";
 
 /** Re-exported where it has always been named from, so its readers need no edit. */
@@ -20,6 +20,11 @@ import {
 } from "@/lib/ihealthy-choice";
 import { cardPath, queryFrom } from "@/lib/ihealthy-link";
 import { fullCardPath } from "@/lib/ihealthy-full-link";
+import { PlanPicker } from "@/components/ihealthy/PlanPicker";
+import { BrochureSheet } from "@/components/ihealthy/BrochureSheet";
+import { brochureSheet } from "@/lib/ihealthy-brochure";
+import { billLines, calculatorNotes, fullSheetRows, riderParts, type SheetNames } from "@/lib/ihealthy-brochure-rows";
+import { ONLY_WORDS, onlyPart } from "@/lib/ihealthy-only";
 import { PdfButton } from "@/components/ihealthy/PdfButton";
 import { RealRoomSwitch, useRealRoom } from "@/components/ihealthy/RealRoomSwitch";
 import { REAL_ROOM_WORDS, ROOM_KEY } from "@/lib/ihealthy-real-room";
@@ -34,7 +39,7 @@ import { VIDEO_LABEL } from "@/components/sales/video-label";
 import { videoStartHref } from "@/lib/quote-video/link";
 import { iHealthyQuoteText, type IHealthyCtaFacts } from "@/lib/ihealthy-cta";
 import { shareBenefits, type ShareRows } from "@/lib/ihealthy-share-lines";
-import { HTML_LANG, figure, type Lang } from "@/lib/ihealthy-lang";
+import { figure, type Lang } from "@/lib/ihealthy-lang";
 import { WORDS, baseWords } from "@/lib/ihealthy-words";
 import { riderLines } from "@/lib/ihealthy-rider-lines";
 import { Highlighted } from "@/components/Highlighted";
@@ -68,12 +73,16 @@ export interface IHealthyCalculatorProps {
   lang?: Lang;
   /** the rows the copied quote reads the plan's room rate and OPD limit off */
   shareRows?: ShareRows;
+  /** the short row names the printed sheet is written in (src/lib/ihealthy-brochure-names.ts) */
+  sheetNames: SheetNames;
   /** ข้อความส่งให้ลูกค้า: this member's own template for the plan (src/lib/share-text) */
   shareTemplate?: string;
   /** the thirty-one illnesses DCI names, in the reader's language */
   dciDiseases: string[];
   /** false where the address said `room=0`: the PDF printer's way of leaving the real-room line out */
   roomShown?: boolean;
+  /** true where the address named its plan in `only=`: the PDF printer, for a plan sent alone */
+  sendAlone?: boolean;
 }
 
 /**
@@ -86,7 +95,7 @@ export interface IHealthyCalculatorProps {
 export function IHealthyCalculator(
   {
     table, data, sharedLimit, participationNote, initial, initialAttached, sticky = false,
-    lang = "th", dciDiseases, shareRows, shareTemplate, roomShown = true,
+    lang = "th", dciDiseases, shareRows, sheetNames, shareTemplate, roomShown = true, sendAlone = false,
   }: IHealthyCalculatorProps,
 ) {
   const w = WORDS[lang];
@@ -138,6 +147,13 @@ export function IHealthyCalculator(
   const { plan, plans, territory, coverage, coverages } = resolveArrangement(
     table, age, { plan: wantPlan, territory: wantTerritory, coverage: wantCoverage },
   );
+
+  /**
+   * Whether the plan being priced is sent alone. Not a plan of its own: what goes out is always
+   * the plan on the card, so a plan picked over the send buttons moves the page to it.
+   */
+  const [alone, setAlone] = useState(sendAlone);
+  const only = alone && plans.length > 1 ? plan?.code : undefined;
 
   /**
    * What the agent has attached in the fold, once the fold has said. Until then the card and
@@ -242,24 +258,6 @@ export function IHealthyCalculator(
     }
   }, [link]);
 
-  /**
-   * The sheet's date, written in as the print dialog opens — from the button or from the
-   * browser's own menu, which fire the same event. Not rendered: a `new Date()` in something
-   * that hydrates is the server's clock disagreeing with the browser's, and the only moment
-   * this date means anything is this one.
-   */
-  const printedAt = useRef<HTMLParagraphElement>(null);
-  useEffect(() => {
-    const stamp = () => {
-      if (!printedAt.current) return;
-      printedAt.current.textContent = w.printedAt(
-        new Date().toLocaleString(HTML_LANG[lang], { dateStyle: "long", timeStyle: "short" }),
-      );
-    };
-    window.addEventListener("beforeprint", stamp);
-    return () => window.removeEventListener("beforeprint", stamp);
-  }, [w, lang]);
-
   // The server's headless Chrome prints once the fold has priced the arrangement, and asks
   // for the date the same way the browser's own print does.
   const isAnswered = !!answered;
@@ -338,15 +336,16 @@ export function IHealthyCalculator(
         ...hideField,
       }
     : undefined;
-  const picture = drawn ? cardPath(table, drawn, lang) : undefined;
+  const picture = drawn ? `${cardPath(table, drawn, lang)}${onlyPart(only)}` : undefined;
   /** the same arrangement as the whole table, every category (owner, 2026-10-25) */
-  const fullPicture = drawn ? `${fullCardPath(table, drawn, lang)}${roomOff}` : undefined;
+  const fullPicture = drawn ? `${fullCardPath(table, drawn, lang)}${roomOff}${onlyPart(only)}` : undefined;
+  const fullLabel = only ? ONLY_WORDS[lang].table(planLabel(only)) : SEND_WORDS[lang].fullTableKit(data.plans.length);
   /**
    * The phone's PDF, made by our server from this arrangement (src/components/ihealthy/PdfButton.tsx).
    * No `v`: the route sends any other to the current one, which is the address it caches.
    */
   const pdfPath = drawn
-    ? `/api/quote-pdf?page=ihealthy-ultra&${queryFrom(table, drawn)}${lang === "th" ? "" : `&l=${lang}`}${roomOff}`
+    ? `/api/quote-pdf?page=ihealthy-ultra&${queryFrom(table, drawn)}${lang === "th" ? "" : `&l=${lang}`}${roomOff}${onlyPart(only)}`
     : undefined;
 
   /**
@@ -427,7 +426,7 @@ export function IHealthyCalculator(
   // step with the choice the agent can already see.
   const dciRider = (answered?.riders ?? picked ?? []).find((r) => r.code === "DCI");
   const hasDci = Boolean(dciRider);
-  /** The DCI illnesses, on the card on screen and under the benefit table on paper. */
+  /** The DCI illnesses, on the card on screen and after the benefit table on paper. */
   const dciList = (
     <section className="mt-4 border-t border-[var(--lg-panel-line)] pt-4">
       <h3 className="font-medium text-[var(--lg-white)]">
@@ -453,25 +452,62 @@ export function IHealthyCalculator(
       on ? "lg-metal-face border-[var(--lg-gold)] font-medium" : "border-[var(--lg-panel-line)] text-[var(--lg-mute)]"
     }`;
 
+  // `??` would be wrong here: null is the fold saying the agent took it off, not the fold saying
+  // nothing yet, and falling through to the standard would put a figure back in a row the agent
+  // has just emptied. An answer about another arrangement is silence, which is why this reads
+  // `answered` and not `attached`.
+  const dailyCash = standardPick === undefined ? undefined
+    : answered === undefined ? standardPick.plan
+    : answered.dailyCash;
+  /**
+   * The printed page: the brochure's table of the plans this age can buy, or of the one sent
+   * alone, with the year's bill at its foot (src/lib/ihealthy-brochure.ts).
+   */
+  const sheetPlans = only ? [only] : plans.map((p) => p.code);
+  const refusedMonthly = premiums?.some((m) => m.mode === "monthly" && sheetPlans.some((p) => m.byPlan[p] === null)) ?? false;
+  const standardCost = priced?.standard?.premiums.find((m) => m.mode === "annual")?.total ?? 0;
+  const parts = answered ? riderParts(w, answered.riders, answered.costs)
+    : standardPlan !== null && standardCost > 0 ? [{ label: w.dailyCash(standardPlan), annual: standardCost }] : [];
+  const brochure = territory && coverage && sheetPlans.length > 0
+    ? brochureSheet({
+        lang, sex,
+        insuredLine: [
+          `${w.baseWithSum(bases(base).label, sumAssured)} ${w.baht}`, territoryName(territory),
+          ...(coverage === "Full Coverage" ? [] : [w.coverage[coverage] ?? coverage]),
+        ].join(" · "),
+        insuredWho: `${w.sex[sex]} ${w.years(age)}`,
+        columns: sheetPlans.map((code) => ({ name: planLabel(code) })),
+        rows: fullSheetRows(data, sheetNames, sheetPlans, age, { lang, w, room: realRoom, dailyCash }),
+        premiumRows: (premiums ?? []).map((m) => ({
+          label: m.label,
+          cells: sheetPlans.map((code) => {
+            const satang = m.byPlan[code];
+            return { text: satang === null ? "-" : bahtOf(satang) };
+          }),
+        })),
+      }, {
+        keep: sheetPlans.map((_, i) => i),
+        heading: `${w.premiumHeading} (${w.baht})`,
+        ...(premiums ? {
+          split: billLines(
+            table, { base: base.variant, sex, age, sumAssured, territory, coverage }, sheetPlans,
+            w.baseWithSum(bases(base).label, sumAssured), parts, lang,
+          ),
+        } : {}),
+        notes: [
+          ...calculatorNotes(table, {
+            w, lang, base: base.variant, coverage, plans: data.plans.filter((p) => sheetPlans.includes(p.code)),
+            death: base.variant === "WLF99HX" ? [] : deathBenefitRows(death, w.death),
+            participationNote, copayPercent: data.copayPercent, priced: premiums !== undefined, monthlyRefused: refusedMonthly,
+          }),
+          ...(w.translationNote ? [w.translationNote] : []),
+        ],
+      })
+    : undefined;
+
   return (
     <div className="space-y-6">
-      {/* On paper the form is gone, so what it held has to be said in words: a premium and
-          a benefit table with nothing naming who they are for is not a quote.
-
-          The owner's full sheet: who it is for, then the plan on the card with its bill
-          itemised contract by contract, then all six plans side by side for comparison, then
-          the conditions written out in full. The heading names the six because the table is
-          still the bulk of the document; the card below it names the one chosen. */}
-      <div className="ihu-print-head hidden print:block">
-        <h2 className="text-lg font-medium">
-          {w.tableCaption(data.plans.length)} · {territory ? territoryName(territory) : "—"}
-          {coverage && coverage !== "Full Coverage" ? ` · ${w.coverage[coverage]}` : ""}
-        </h2>
-        <p className="mt-1 text-sm">
-          {w.sex[sex]} {w.years(age)} · {w.baseWithSum(bases(base).label, sumAssured)} {w.baht}
-        </p>
-        <p ref={printedAt} className="ihu-printed-at" />
-      </div>
+      {brochure && <BrochureSheet sheet={brochure} printedAt={w.printedAt} more />}
 
       <div className="space-y-5 rounded-sm border border-[var(--lg-hair)] bg-[var(--lg-panel)] p-5 print:hidden">
         <div className="grid grid-cols-2 gap-3">
@@ -655,10 +691,7 @@ export function IHealthyCalculator(
         </div>
       </div>
 
-      <div className="ihu-quote space-y-4 rounded-sm border border-[var(--lg-hair)] bg-[var(--lg-raise)] p-5">
-        <h3 className="ihu-sheet-label hidden print:block">
-          {w.sheetChosen}{plan ? ` · iHealthy Ultra ${planLabel(plan.code)}` : ""}
-        </h3>
+      <div className="space-y-4 rounded-sm border border-[var(--lg-hair)] bg-[var(--lg-raise)] p-5 print:hidden">
         {plan === undefined || priced === undefined ? (
           // Nothing the pickers can reach lands here; a rate revision that took a rate away
           // from either half would, and the half it came from is not worth guessing at — so
@@ -771,8 +804,7 @@ export function IHealthyCalculator(
               {shown && (
                 <p className="mt-1 opacity-80">{w.firstYearOnly}</p>
               )}
-              {/* on paper the list prints under the table instead, three to a row */}
-              {hasDci && <div className="print:hidden">{dciList}</div>}
+              {hasDci && dciList}
             </div>
           </>
         )}
@@ -815,26 +847,25 @@ export function IHealthyCalculator(
           which is what makes prose readable. On a phone the table stays in the column and
           scrolls. The arithmetic is `.ihu-bleed`, which has the menu's width to subtract and
           so cannot be written as a utility here. */}
-      <div className="ihu-bleed">
+      <div className="ihu-bleed print:hidden">
         <RealRoomSwitch on={realRoom} onChange={setRealRoom} label={REAL_ROOM_WORDS[lang].toggle} />
         <BenefitTable
           realRoom={realRoom}
           data={data} selected={plan?.code ?? ""} age={age} sharedLimit={sharedLimit}
           participationNote={participationNote}
           sellable={plans.map((p) => p.code)} premiums={premiums} w={w} lang={lang}
-          dailyCash={
-            // `??` would be wrong here: null is the fold saying the agent took it off, not
-            // the fold saying nothing yet, and falling through to the standard would put a
-            // figure back in a row the agent has just emptied. An answer about another
-            // arrangement is silence, which is why this reads `answered` and not `attached`.
-            standardPick === undefined ? undefined
-              : answered === undefined ? standardPick.plan
-              : answered.dailyCash
-          }
+          dailyCash={dailyCash}
         />
       </div>
 
       {hasDci && <div className="ihu-print-dci hidden print:block">{dciList}</div>}
+
+      {drawn && (
+        <PlanPicker
+          codes={plans.map((p) => p.code)} only={only} perRow={3} lit={plan?.code} lang={lang}
+          onPick={(code) => { setAlone(code !== undefined); if (code) setWantPlan(code); }}
+        />
+      )}
 
       {/* The way out of the page, and last of the three things on it: a health rider is
           bought on the twenty-eight rows above, so the buttons sit where a reader arrives
@@ -845,7 +876,7 @@ export function IHealthyCalculator(
           so the picture in "ส่งให้ลูกค้า" is what goes to them. */}
       <div className="print:hidden">
         <PdfButton
-          path={pdfPath} filename={`iHealthy-Ultra-${w.sex[sex]}${age}.pdf`} className={`${tool} w-full`}
+          path={pdfPath} filename={`iHealthy-Ultra-${only ? `${planLabel(only)}-` : ""}${w.sex[sex]}${age}.pdf`} className={`${tool} w-full`}
           words={{ idle: w.printOrPdf, making: SEND_WORDS[lang].pdfMaking, ready: SEND_WORDS[lang].pdfReady, failed: SEND_WORDS[lang].pdfFailed }}
         />
       </div>
@@ -853,7 +884,7 @@ export function IHealthyCalculator(
       <div className="print:hidden">
         <ContactButtons
           copyText={quoteText} cardPath={picture} words={w.contact}
-          tableCardPath={fullPicture} tableLabel={SEND_WORDS[lang].fullTableKit(data.plans.length)}
+          tableCardPath={fullPicture} tableLabel={fullLabel}
           videoHref={plan ? videoStartHref({ product: "IHEALTHY", sex, age, plan: plan.code, ...(videoSetup ? { setup: videoSetup } : {}), lang }) : undefined}
           videoLabel={VIDEO_LABEL[lang]}
         />
@@ -861,7 +892,7 @@ export function IHealthyCalculator(
 
       {sticky && (quoteText || picture) && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-[var(--lg-hair)] bg-[var(--lg-ground)]/95 p-3 backdrop-blur sm:hidden print:hidden">
-          <ContactButtons copyText={quoteText} cardPath={picture} tableCardPath={fullPicture} words={w.contact} compact />
+          <ContactButtons copyText={quoteText} cardPath={picture} tableCardPath={fullPicture} tableLabel={fullLabel} words={w.contact} compact />
         </div>
       )}
     </div>

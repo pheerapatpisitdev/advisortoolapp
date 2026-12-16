@@ -79,15 +79,24 @@ export function planInitialFrom(page: PlanPage, query: Query, today: Date = new 
   return { age, sex, sumAssured, variant };
 }
 
+/** The iHealthy pages' own print layout; 1: the brochure's look (owner, 2026-12-16). */
+const IHEALTHY_PDF_REVISION = 1;
+
+/**
+ * The `v` a PDF is cached under. The iHealthy pages carry a revision of their own beside the
+ * cards' version, which the clips' Remotion image is built from and so is not bumped for them.
+ */
+export const pdfVersionFor = (page: string): string =>
+  page.startsWith("ihealthy-") ? `${cardVersionFor()}-p${IHEALTHY_PDF_REVISION}` : cardVersionFor();
+
 /** The PDF route's address for a quote, or undefined when no sales page could show it. */
 export function quotePdfPath(
   input:
     | { kind: "plan"; planCode: string; variant: string; age: number; sex: Sex; sumAssured: number }
     | { kind: "ihealthy"; query: string; lang?: "en" },
 ): string | undefined {
-  const v = cardVersionFor();
   if (input.kind === "ihealthy") {
-    return `/api/quote-pdf?page=ihealthy-ultra&${input.query}${input.lang === "en" ? "&l=en" : ""}&v=${v}`;
+    return `/api/quote-pdf?page=ihealthy-ultra&${input.query}${input.lang === "en" ? "&l=en" : ""}&v=${pdfVersionFor("ihealthy-ultra")}`;
   }
   const page = pageForPlan(input.planCode);
   if (!page) return undefined;
@@ -96,7 +105,7 @@ export function quotePdfPath(
   });
   const checked = planInitialFrom(page, Object.fromEntries(new URLSearchParams(query)));
   if (!checked) return undefined;
-  return `/api/quote-pdf?page=${page}&${query}&v=${v}`;
+  return `/api/quote-pdf?page=${page}&${query}&v=${pdfVersionFor(page)}`;
 }
 
 /**

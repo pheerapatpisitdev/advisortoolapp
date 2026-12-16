@@ -3,11 +3,12 @@ import { insuredWho, whoRowHeight, type WhoStyle } from "../card/insured-who";
 import { addressedAs, cleanCustomerName, NAME_KEY, NAMED_CACHE } from "@/lib/customer-name";
 import type { NextRequest } from "next/server";
 import { iHealthyCard, type IHealthyCard } from "@/lib/ihealthy-card";
+import { cutToColumn, ONLY_KEY, onlyFrom, pricedAlone } from "@/lib/ihealthy-only";
 import { figure } from "@/lib/ihealthy-lang";
 import { WORDS } from "@/lib/ihealthy-words";
 import {
   band, CARD_HEADERS, GOLD, GOLD_LIT, GROUND, GROUND_DEEP, H, Line, loadFonts, MUTE, PAD, PlanTable, RULE,
-  geometryOf, scriptFonts, spacer, Subtitle, subtitleHeight, WHITE, widthOf,
+  geometryOf, scriptFonts, soloGeometry, spacer, Subtitle, subtitleHeight, WHITE, widthOf,
 } from "./draw";
 import { HEALTH_QUOTE_KEYS, HEALTH_REPEATABLE, toCanonical } from "../card/canonical";
 import { Watermark } from "../card/watermark";
@@ -29,6 +30,14 @@ function heightOf(card: IHealthyCard, top: number): number {
     + H.gap + H.hairline + H.afterHairline + table;
 }
 
+/** The quote the address asks for; with one plan's column where the agent sends that plan alone. */
+function cardFor(query: URLSearchParams): IHealthyCard {
+  const card = iHealthyCard(pricedAlone(query));
+  return onlyFrom(query.get(ONLY_KEY))
+    ? cutToColumn(card, card.columns.findIndex((c) => c.selected), WORDS[card.lang].samePlans)
+    : card;
+}
+
 /**
  * The health quote drawn as one picture: the card, and the benefit table under it.
  *
@@ -42,9 +51,9 @@ function heightOf(card: IHealthyCard, top: number): number {
  */
 export async function GET(req: NextRequest) {
   // one address per picture, so the CDN's copy is the one served (src/app/api/card/canonical.ts)
-  const moved = toCanonical(req, HEALTH_QUOTE_KEYS, HEALTH_REPEATABLE);
+  const moved = toCanonical(req, [...HEALTH_QUOTE_KEYS, ONLY_KEY], HEALTH_REPEATABLE);
   if (moved) return moved;
-  let card = iHealthyCard(req.nextUrl.searchParams);
+  let card = cardFor(req.nextUrl.searchParams);
   /** the customer's name the send panel added, over the insured — see the quote card */
   const name = cleanCustomerName(req.nextUrl.searchParams.get(NAME_KEY));
   // Chinese, Russian and Burmese need letters the Thai face does not have. Where they cannot
@@ -56,11 +65,11 @@ export async function GET(req: NextRequest) {
   if (extra === undefined) {
     const thai = new URLSearchParams(req.nextUrl.searchParams);
     thai.delete("l");
-    card = iHealthyCard(thai);
+    card = cardFor(thai);
     extra = [];
   }
   const w = WORDS[card.lang];
-  const geo = geometryOf(card.lang);
+  const geo = card.columns.length === 1 ? soloGeometry(geometryOf(card.lang)) : geometryOf(card.lang);
   const selected = card.columns.findIndex((c) => c.selected);
   // "คุณ" is Thai's; on a card in another language the name stands alone
   const named = name ? addressedAs(name, card.lang === "th") : undefined;

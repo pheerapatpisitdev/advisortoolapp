@@ -14,6 +14,7 @@ import { initialFrom, type IHealthyQuery } from "@/lib/ihealthy-link";
 import { iHealthyTable } from "@/lib/ihealthy-table";
 import { translateFacts } from "@/lib/ihealthy-translate";
 import { WORDS } from "@/lib/ihealthy-words";
+import { ONLY_KEY, onlyFrom } from "@/lib/ihealthy-only";
 import { ROOM_KEY, roomShown } from "@/lib/ihealthy-real-room";
 
 /** The language the reader picked on either iHealthy page; the cookie covers both addresses. */
@@ -55,9 +56,9 @@ export default async function IHealthyComparePage(
           {w.translationNote}
         </p>
       )}
-      <CalcTitle name="iHealthy Ultra" tight kind={COMPARE_WORDS[lang].title} facts={[]} />
+      <div className="print:hidden"><CalcTitle name="iHealthy Ultra" tight kind={COMPARE_WORDS[lang].title} facts={[]} /></div>
       {table.expired && (
-        <p className="mb-4 rounded-sm border border-[var(--lg-gold)] px-4 py-3 text-sm text-[var(--lg-gold)]">
+        <p className="mb-4 rounded-sm border border-[var(--lg-gold)] px-4 py-3 text-sm text-[var(--lg-gold)] print:hidden">
           {w.expiredTable(table.expiresOn)}
         </p>
       )}
@@ -65,7 +66,7 @@ export default async function IHealthyComparePage(
         table={table} lines={compareLines(lang)} plans={facts.plans}
         participationNote={facts.terms.participationNote}
         initial={initialFrom(table, { ...query, [HIDE_KEY]: hideParam(hide) })} lang={lang}
-        roomShown={roomShown(query[ROOM_KEY])}
+        roomShown={roomShown(query[ROOM_KEY])} sendOnly={onlyFrom(query[ONLY_KEY])}
       />
       <div className="print:hidden">
         <TermsSection facts={facts} w={w} />

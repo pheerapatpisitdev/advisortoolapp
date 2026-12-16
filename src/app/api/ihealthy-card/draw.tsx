@@ -194,8 +194,10 @@ export function Cell(
 
 /** One line of the table: a title, then a figure under each plan. */
 export function Row(
-  { label, cells, selected, mark, indent, height = H.row, weight = 400, color = MUTE, geo = geometryOf("th") }: {
+  { label, cells, selected, solo = false, mark, indent, height = H.row, weight = 400, color = MUTE, geo = geometryOf("th") }: {
     label: string; cells: CardCell[]; selected: number; height?: number; geo?: Geometry;
+    /** the only plan on the picture: its figures are marked as a chosen plan's, with no column to light */
+    solo?: boolean;
     weight?: number; color?: string; indent?: boolean;
     /** highlight the selected plan's figure on this row */
     mark?: boolean;
@@ -209,7 +211,7 @@ export function Row(
       {cells.map((c, i) => (
         <Cell
           key={i} width={geo.col} height={height} tint={i === selected} dim={c.dim}
-          weight={weight} color={i === selected ? GOLD_LIT : color} mark={mark && i === selected}
+          weight={weight} color={i === selected ? GOLD_LIT : color} mark={mark && (solo || i === selected)}
         >
           {c.text}
         </Cell>
@@ -282,6 +284,12 @@ export function widthOf(columns: number, geo: Geometry = geometryOf("th")): numb
   return PAD * 2 + geo.title + geo.col * columns;
 }
 
+/**
+ * One plan sent alone (src/lib/ihealthy-only.ts): a single column of the six's width would leave
+ * a picture too narrow for the plan's name and "ชาย 35 ปี" on one line.
+ */
+export const soloGeometry = (geo: Geometry): Geometry => ({ ...geo, col: Math.max(geo.col, 440) });
+
 /** The two Plex weights, loaded once per request — every figure is Plex since 2026-10-09 (owner: one face). */
 export async function loadFonts() {
   const [regular, semibold] = await Promise.all([
@@ -332,7 +340,7 @@ export const CARD_HEADERS = {
  * the whole of the difference between them, so it is the whole of what is passed in.
  */
 export function PlanTable(
-  { card, selected, markLabel, w = WORDS.th, geo = geometryOf("th") }: {
+  { card, selected: chosen, markLabel, w = WORDS.th, geo = geometryOf("th") }: {
     /** a row's `kind` is the whole table's (src/lib/ihealthy-full-card.ts); the card's rows have none */
     card: { columns: CardColumn[]; rows: (CardTableRow & Pick<FullTableRow, "kind" | "pair" | "tall">)[]; premiumRows: { label: string; cells: CardCell[] }[] };
     selected: number;
@@ -343,6 +351,9 @@ export function PlanTable(
     geo?: Geometry;
   },
 ) {
+  // a plan on its own has nothing beside it to be lit against
+  const solo = card.columns.length === 1;
+  const selected = solo ? -1 : chosen;
   return (
     <div style={{ display: "flex", flexDirection: "column", flexShrink: 0 }}>
       <div style={{ display: "flex", height: H.head, flexShrink: 0 }}>
@@ -388,7 +399,7 @@ export function PlanTable(
         ) : r.pair ? (
           <PairRow key={r.label} label={r.label} pair={r.pair} cells={r.cells} selected={selected} geo={geo} />
         ) : r.span === undefined ? (
-          <Row key={r.label} label={r.label} cells={r.cells} selected={selected} mark={r.label === markLabel} indent={r.kind === "sub"} height={rowHeight(r)} geo={geo} />
+          <Row key={r.label} label={r.label} cells={r.cells} selected={selected} solo={solo} mark={r.label === markLabel} indent={r.kind === "sub"} height={rowHeight(r)} geo={geo} />
         ) : (
           // One answer across every plan, because it is the same cover whichever is bought — an
           // attached rider's payout, in the premium's navy as the mockup the owner chose drew it
@@ -414,7 +425,7 @@ export function PlanTable(
       )}
       {card.premiumRows.map((r) => (
         // the chosen plan's price in each instalment, marked as every quote card marks its price lines
-        <Row key={r.label} label={r.label} cells={r.cells} selected={selected} weight={600} color={WHITE} mark={markLabel !== undefined} geo={geo} />
+        <Row key={r.label} label={r.label} cells={r.cells} selected={selected} solo={solo} weight={600} color={WHITE} mark={markLabel !== undefined} geo={geo} />
       ))}
       {/* the table's own bottom edge; every row above draws only its top */}
       <div style={spacer(H.hairline, GRID)} />

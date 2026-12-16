@@ -178,7 +178,7 @@ describe("the addresses", () => {
   it("gives the picture its own revision, so the whole table's cache is not its", () => {
     const path = compareCardPath(table, IHEALTHY_OPENING, "en");
     expect(path.startsWith("/api/ihealthy-card/compare?")).toBe(true);
-    expect(path).toMatch(/&cv=[^&]*-c2/);
+    expect(path).toMatch(/&cv=[^&]*-c3/);
     expect(path).toContain("&l=en");
   });
   it("asks the PDF route for the compare page", () => {

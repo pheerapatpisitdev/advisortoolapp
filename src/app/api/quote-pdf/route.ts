@@ -1,13 +1,15 @@
-import { cardVersionFor } from "@/lib/card-theme";
 import { bearerMatches } from "@/lib/cron-auth";
 import { clientIp, limiter } from "@/lib/assistant/rate-limit";
 import { initialFrom, queryFrom } from "@/lib/ihealthy-link";
 import { iHealthyTable } from "@/lib/ihealthy-table";
 import { ROOM_KEY, roomShown } from "@/lib/ihealthy-real-room";
+import { comparePlans } from "@/lib/ihealthy-compare";
+import { ONLY_KEY, onlyFrom, onlyPart } from "@/lib/ihealthy-only";
+import { plansFor } from "@/lib/ihealthy-quote";
 import { HIDE_KEY } from "@/lib/pay-prefs";
 import { PLAN_PAGES, type PlanPage } from "@/lib/quote-pdf/pages";
 import { PRINTED_LANGS, type PrintedLang } from "@/lib/quote-pdf/langs";
-import { EXTERNAL_BROWSER, planInitialFrom, planQueryFor } from "@/lib/quote-pdf/link";
+import { pdfVersionFor, EXTERNAL_BROWSER, planInitialFrom, planQueryFor } from "@/lib/quote-pdf/link";
 import { renderQuotePdf } from "@/lib/quote-pdf/render";
 import { siteOrigin } from "@/lib/site-url";
 
@@ -29,7 +31,7 @@ const allow = limiter(6, 60_000);
 
 const PLAN_KEYS = new Set(["page", "v", EXTERNAL_BROWSER, "age", "sex", "sum", "variant"]);
 /** every key `queryFrom` writes; `r` is the one a link repeats, once per rider */
-const IHEALTHY_KEYS = new Set(["page", "v", EXTERNAL_BROWSER, "l", "age", "sex", "base", "sa", "plan", "area", "cover", "mode", "r", HIDE_KEY, ROOM_KEY]);
+const IHEALTHY_KEYS = new Set(["page", "v", EXTERNAL_BROWSER, "l", "age", "sex", "base", "sa", "plan", "area", "cover", "mode", "r", HIDE_KEY, ROOM_KEY, ONLY_KEY]);
 
 function html(status: number, body: string): Response {
   return new Response(
@@ -81,12 +83,19 @@ export async function GET(req: Request): Promise<Response> {
     const written = queryFrom(table, initial);
     // the page snaps what it is given to something it sells; a link that was not already that
     // would print a page other than the one it asked for
-    const skip = ["page", "v", EXTERNAL_BROWSER, "l", ROOM_KEY];
+    const skip = ["page", "v", EXTERNAL_BROWSER, "l", ROOM_KEY, ONLY_KEY];
     if (pairs(new URLSearchParams(written), skip).join("&") !== pairs(params, skip).join("&")) return invalid();
     // the real-room line left out where the agent switched it off (src/lib/ihealthy-real-room.ts)
     const room = roomShown(params.get(ROOM_KEY)) ? "" : `&${ROOM_KEY}=0`;
-    target = `${siteOrigin()}/ihealthy-ultra${isCompare ? "/compare" : ""}?${written}${room}`;
-    name = `${page}-${lang ? `${lang}-` : ""}${initial.sex}${initial.age}${room ? "-noroom" : ""}`;
+    // one plan alone (src/lib/ihealthy-only.ts): the one the calculator prices, or one the
+    // compare table has at this age; anything else would print another page than was asked for
+    const only = onlyFrom(params.get(ONLY_KEY));
+    if (params.has(ONLY_KEY)) {
+      const offered = isCompare ? comparePlans(plansFor(table, initial.age).map((p) => p.code)) : [initial.plan];
+      if (!only || !offered.includes(only)) return invalid();
+    }
+    target = `${siteOrigin()}/ihealthy-ultra${isCompare ? "/compare" : ""}?${written}${room}${onlyPart(only)}`;
+    name = `${page}-${lang ? `${lang}-` : ""}${initial.sex}${initial.age}${room ? "-noroom" : ""}${only ? `-${only.toLowerCase()}` : ""}`;
   } else {
     const plan = page as PlanPage;
     const initial = planInitialFrom(plan, Object.fromEntries(params));
@@ -102,7 +111,7 @@ export async function GET(req: Request): Promise<Response> {
    * before the tables changed, or none at all — is sent to the current one, which is the same
    * file the bot links to now.
    */
-  const v = cardVersionFor();
+  const v = pdfVersionFor(page);
   if (params.get("v") !== v) {
     // relative, so it lands on whichever host was asked, behind whatever proxy asked it
     const current = new URL(req.url);

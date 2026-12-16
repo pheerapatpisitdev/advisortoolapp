@@ -4,8 +4,8 @@ import type { Lang } from "@/lib/ihealthy-lang";
 import { queryFrom } from "@/lib/ihealthy-link";
 import type { IHealthyTable } from "@/lib/ihealthy-table";
 
-/** 2: the page's own premiums (owner, 2026-11-06). */
-const COMPARE_REVISION = 2;
+/** 2: the page's own premiums (owner, 2026-11-06). 3: the brochure's look (2026-12-16). */
+const COMPARE_REVISION = 3;
 
 /**
  * The compare picture's address (src/app/api/ihealthy-card/compare): the whole table's, on its

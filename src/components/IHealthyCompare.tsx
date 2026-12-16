@@ -1,8 +1,13 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { PayMode, Sex } from "@/calc/types";
 import { cellRuns } from "@/components/ihealthy/BenefitTable";
+import { BrochureSheet } from "@/components/ihealthy/BrochureSheet";
+import { PlanPicker } from "@/components/ihealthy/PlanPicker";
+import { brochureSheet } from "@/lib/ihealthy-brochure";
+import { compareSheetRows } from "@/lib/ihealthy-brochure-rows";
+import { ONLY_WORDS, onlyPart } from "@/lib/ihealthy-only";
 import { PdfButton } from "@/components/ihealthy/PdfButton";
 import { RealRoomSwitch, useRealRoom } from "@/components/ihealthy/RealRoomSwitch";
 import { REAL_ROOM_WORDS, realRoomText, ROOM_KEY } from "@/lib/ihealthy-real-room";
@@ -16,7 +21,7 @@ import { compareCardPath, comparePdfPath } from "@/lib/ihealthy-compare-link";
 import { compareDailyCash, comparePremium } from "@/lib/ihealthy-compare-premiums";
 import { COMPARE_WORDS } from "@/lib/ihealthy-compare-words";
 import { planLabel, type IHealthyFacts } from "@/lib/ihealthy-facts";
-import { HTML_LANG, figure, type Lang } from "@/lib/ihealthy-lang";
+import { figure, type Lang } from "@/lib/ihealthy-lang";
 import { queryFrom } from "@/lib/ihealthy-link";
 import { MODES, plansFor } from "@/lib/ihealthy-quote";
 import { SEND_WORDS } from "@/lib/ihealthy-send-words";
@@ -42,7 +47,7 @@ const planWash = (code: string) => `var(--ihu-${code.toLowerCase()}-wash)`;
  * Thailand on full cover, which is what the page's own premiums are for.
  */
 export function IHealthyCompare(
-  { table, lines, plans: sheetPlans, participationNote, initial, lang, roomShown = true }: {
+  { table, lines, plans: sheetFacts, participationNote, initial, lang, roomShown = true, sendOnly }: {
     table: IHealthyTable;
     lines: CompareLine[];
     plans: IHealthyFacts["plans"];
@@ -51,6 +56,8 @@ export function IHealthyCompare(
     lang: Lang;
     /** false where the address said `room=0`: the PDF printer leaving the real-room line out */
     roomShown?: boolean;
+    /** the plan the address asked for alone (`only=`): the PDF printer, for the plan picked to send */
+    sendOnly?: string;
   },
 ) {
   const w = WORDS[lang];
@@ -72,6 +79,9 @@ export function IHealthyCompare(
   const { base: baseVariant, sumAssured, territory, coverage } = IHEALTHY_OPENING;
   const codes = comparePlans(plansFor(table, age).map((p) => p.code));
   const shownLines = visibleLines(lines, codes, age);
+  /** the one plan the agent sends, or every plan; an age that cannot buy it goes back to every plan */
+  const [picked, setPicked] = useState(sendOnly);
+  const only = picked && codes.includes(picked) ? picked : undefined;
   const priced = !table.expired;
   const amount = (code: string, m: PayMode) => {
     const premium = comparePremium(code, sex, age, m);
@@ -86,14 +96,14 @@ export function IHealthyCompare(
   const facts: ComparePlanFacts[] = codes.map((code) => ({
     code,
     name: planLabel(code),
-    ceiling: big(sheetPlans.find((p) => p.code === code)?.annualMax ?? 0),
+    ceiling: big(sheetFacts.find((p) => p.code === code)?.annualMax ?? 0),
     premiums: modes.map((m) => ({ label: w.mode[m], amount: amount(code, m) })),
   }));
   const quoteText = priced
     ? compareText({
-        age, sex, plans: facts, lines: shownLines, lifeSum: sumAssured,
+        age, sex, plans: only ? facts.filter((p) => p.code === only) : facts, lines: shownLines, lifeSum: sumAssured,
         ...(standardPlan !== null ? { dailyCash: w.dailyCash(standardPlan) } : {}),
-      }, w, cw)
+      }, w, only ? { ...cw, lifeAll: ONLY_WORDS[lang].life } : cw)
     : undefined;
 
   // what the picture, the PDF and the address name; the plan is only somewhere for the link to
@@ -110,18 +120,6 @@ export function IHealthyCompare(
     }
   }, [link]);
 
-  const printedAt = useRef<HTMLParagraphElement>(null);
-  useEffect(() => {
-    const stamp = () => {
-      if (printedAt.current) {
-        printedAt.current.textContent = w.printedAt(
-          new Date().toLocaleString(HTML_LANG[lang], { dateStyle: "long", timeStyle: "short" }),
-        );
-      }
-    };
-    window.addEventListener("beforeprint", stamp);
-    return () => window.removeEventListener("beforeprint", stamp);
-  }, [w, lang]);
   // the figures are worked out here in the browser, so the server's Chrome may print at once
   useEffect(() => {
     registerPrepare(() => window.dispatchEvent(new Event("beforeprint")));
@@ -133,9 +131,27 @@ export function IHealthyCompare(
   const firstRow = shownLines.findIndex((l) => l.kind === "row");
   const childMarks = shownLines.some((l) => l.kind === "row" && compareCells(l.entry, codes, age).some((c) => c.text.includes("*")));
 
+  /** the printed page: the brochure's table of these plans, or of the one sent alone */
+  const sheetPlans = only ? [only] : codes;
+  const note = cw.note(baseName, figure(sumAssured, lang), standardPlan !== null);
+  const brochure = brochureSheet({
+    lang, sex,
+    insuredLine: `${w.baseWithSum(baseName, sumAssured)} ${w.baht} · ${w.territory[territory] ?? territory}`,
+    insuredWho: `${w.sex[sex]} ${w.years(age)}`,
+    columns: sheetPlans.map((code) => ({ name: planLabel(code) })),
+    rows: compareSheetRows(sheetFacts, lines, sheetPlans, age, { lang, w, room: realRoom, dailyCash: standardPlan }),
+    premiumRows: priced
+      ? modes.map((m) => ({ label: w.mode[m], cells: sheetPlans.map((code) => ({ text: amount(code, m) })) }))
+      : [],
+  }, {
+    keep: sheetPlans.map((_, i) => i),
+    heading: `${w.premiumHeading} (${w.baht})`,
+    notes: [note, ...(childMarks ? [participationNote] : [])],
+  });
+
   return (
     <div className="space-y-5">
-      <p ref={printedAt} className="ihc-printed-at hidden print:block" />
+      <BrochureSheet sheet={brochure} printedAt={w.printedAt} />
 
       <div className="grid grid-cols-2 gap-3 print:hidden sm:grid-cols-[1fr_1fr_1.6fr]">
         <div>
@@ -169,7 +185,7 @@ export function IHealthyCompare(
         </div>
       </div>
 
-      <div>
+      <div className="print:hidden">
         <p className="ihc-who">
           {`${w.sex[sex]} ${w.years(age)} · ${w.mode[mode]}`}
           {codes.length < 4 && <small>{cw.agePlans(codes.length)}</small>}
@@ -253,7 +269,7 @@ export function IHealthyCompare(
           </tbody>
         </table>
         <p className="mt-2 text-xs leading-relaxed text-[var(--lg-mute)]">
-          {cw.note(baseName, figure(sumAssured, lang), standardPlan !== null)}
+          {note}
         </p>
         {childMarks && <p className="mt-1 text-xs leading-relaxed text-[var(--lg-mute)]">{participationNote}</p>}
       </div>
@@ -264,14 +280,17 @@ export function IHealthyCompare(
 
       {priced && (
         <div className="space-y-5 print:hidden">
+          <PlanPicker codes={codes} only={only} onPick={setPicked} perRow={4} lang={lang} />
           <PdfButton
-            path={`${comparePdfPath(table, drawn, lang)}${roomOff}`} filename={`iHealthy-Ultra-compare-${sex}${age}.pdf`}
+            path={`${comparePdfPath(table, drawn, lang)}${roomOff}${onlyPart(only)}`}
+            filename={`iHealthy-Ultra-${only ? planLabel(only) : "compare"}-${sex}${age}.pdf`}
             className="w-full rounded-sm border border-[var(--lg-panel-line)] px-3 py-3 text-center text-sm text-[var(--lg-mute)]"
             words={{ idle: w.printOrPdf, making: SEND_WORDS[lang].pdfMaking, ready: SEND_WORDS[lang].pdfReady, failed: SEND_WORDS[lang].pdfFailed }}
           />
           {/* วิดีโอเทียบ 4 แผน (owner chose ข, 2026-11-11): the Studio form open on this table, for a signed-in agent only */}
           <ContactButtons
-            copyText={quoteText} tableCardPath={`${compareCardPath(table, drawn, lang)}${roomOff}`} tableLabel={cw.picture} words={w.contact}
+            copyText={quoteText} tableCardPath={`${compareCardPath(table, drawn, lang)}${roomOff}${onlyPart(only)}`}
+            tableLabel={only ? ONLY_WORDS[lang].table(planLabel(only)) : cw.picture} words={w.contact}
             videoHref={videoStartHref({ product: "IHEALTHY", sex, age, plan: drawn.plan, allPlans: mode, lang })} videoLabel={VIDEO_LABEL[lang]}
           />
         </div>
