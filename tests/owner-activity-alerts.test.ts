@@ -24,11 +24,17 @@ describe("which AI use is told", () => {
 });
 
 describe("the message", () => {
-  it("gives the name, what was done and the Thai time, and nothing else of theirs", () => {
+  it("gives the name, what was done and the Thai time, with no link", () => {
     const at = new Date("2026-12-15T04:41:00Z");
     expect(bangkokTime(at)).toBe("11:41");
-    expect(activityText("สมชาย", { icon: "🎬", did: "สร้างวิดีโอเสร็จ" }, at, "https://x/admin/history/a"))
-      .toBe("🎬 สมชาย สร้างวิดีโอเสร็จ · 11:41 น.\nดูประวัติ: https://x/admin/history/a");
+    expect(activityText("สมชาย", { icon: "🎬", did: "สร้างวิดีโอเสร็จ" }, at)).toBe("🎬 สมชาย สร้างวิดีโอเสร็จ · 11:41 น.");
+  });
+
+  it("adds what the round was about on its own line", () => {
+    const at = new Date("2026-12-15T04:41:00Z");
+    expect(activityText("สมชาย", { icon: "🎬", did: "สร้างวิดีโอเสร็จ" }, at, "วิดีโอนำเสนอ iShield · “93 บาทต่อวัน”"))
+      .toBe("🎬 สมชาย สร้างวิดีโอเสร็จ · 11:41 น.\n📌 วิดีโอนำเสนอ iShield · “93 บาทต่อวัน”");
+    expect(activityText("สมชาย", { icon: "💬", did: "ถาม AI" }, at, "  ")).not.toContain("📌");
   });
 });
 

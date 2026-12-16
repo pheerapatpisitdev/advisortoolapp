@@ -3,7 +3,8 @@ import { answerFromKnowledge, type CopilotAnswer } from "@/lib/copilot/answer";
 import { allow } from "@/lib/assistant/rate-limit";
 import { getViewer } from "@/lib/auth/viewer";
 import { BudgetExceeded } from "@/lib/ai/client";
-import { asWho } from "@/lib/ai/who";
+import { asWho, nameRound } from "@/lib/ai/who";
+import { quoted } from "@/lib/ai/activity-alert";
 import { keepAsk } from "@/lib/ai/asks";
 import type { ChatMessage } from "@/lib/ai/types";
 import type { AnySlots } from "@/lib/assistant/slots";
@@ -64,6 +65,8 @@ export async function askCopilot(
     // free, but written down under who asked, so the owner sees who uses it (owner, 2026-10-10);
     // the words too, for the Super Admin's ประวัติผู้ใช้ (owner chose ก, 2026-10-15)
     return await asWho(viewer.agentId, async () => {
+      // the owner sees these words in ประวัติผู้ใช้ already; Telegram gets the start of the question
+      nameRound(quoted(asked));
       const got = await answerFromKnowledge(asked, turns, known);
       await keepAsk(viewer.agentId, asked, got.text, got.model, Boolean(got.failed));
       return got;

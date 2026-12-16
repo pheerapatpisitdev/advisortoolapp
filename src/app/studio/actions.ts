@@ -62,11 +62,22 @@ import { contactBlock, getPageContact } from "@/lib/ads/page-contact";
 import { campaignLang } from "@/lib/ads/campaign-lang";
 import { allowanceOf, takeRound } from "@/lib/auth/quota";
 import { chargeFixed, payRound } from "@/lib/wallet/round";
+import { quoted } from "@/lib/ai/activity-alert";
 import type { Rounds } from "@/lib/wallet/note";
 import { pictureSatang } from "@/lib/wallet/prices";
 import { walletPrices, walletView } from "@/lib/wallet/store";
 import { closedFor } from "@/lib/switches/store";
 import { writeHoldThb } from "@/lib/wallet/money";
+
+/** the kind of piece a ✍️ round wrote, for the owner's Telegram */
+const TOPIC_FORMAT: Record<string, string> = { post: "โพสต์", script: "สคริปต์คลิป", ad: "แอด" };
+
+/** the words a คำคม round is written from, whichever way they were given */
+function sayingWords(source: unknown): string {
+  const o = (typeof source === "object" && source !== null ? source : {}) as Record<string, unknown>;
+  for (const k of ["text", "label", "topic"]) if (typeof o[k] === "string" && o[k]) return o[k] as string;
+  return "";
+}
 
 /**
  * The content workbench's doors: every one asks who is calling (requireMember / requireStaff),
@@ -334,6 +345,8 @@ export async function generateContent(given: GenerateInput): Promise<GenerateRes
   // and were charged short (owner, 2026-10-18)
   const pass = await takeRound(viewer, "ai-write", null, writeHoldThb(count, writerOf(input.writer).thb, angle === "numbers"));
   if (!pass.ok) return { ok: false, error: pass.refusal };
+  // for the owner's Telegram: which kind of piece, which plan, and the agent's own ask if they typed one
+  const topic = [`${TOPIC_FORMAT[input.format] ?? "ชิ้นงาน"} ${brief.product.name}`, quoted(custom)].filter(Boolean).join(" · ");
   return payRound(pass, async (): Promise<GenerateResult> => {
     let hold: string | null = null;
     try {
@@ -488,7 +501,7 @@ export async function generateContent(given: GenerateInput): Promise<GenerateRes
       // the real costs are in the ledger by now, call by call
       if (hold) await releaseContentBudget(hold);
     }
-  });
+  }, topic);
 }
 
 /**
@@ -514,7 +527,7 @@ export async function generateRecruit(input: RecruitWriteInput): Promise<Generat
   if (ceiling !== null) return { ok: false, error: await capReached(ceiling) };
   const pass = await takeRound(viewer, "ai-recruit");
   if (!pass.ok) return { ok: false, error: pass.refusal };
-  return payRound(pass, () => writeRecruit(input, project.pageId));
+  return payRound(pass, () => writeRecruit(input, project.pageId), "โพสต์ชวนร่วมทีม");
 }
 
 /** ความรู้: a round from a picked subject (src/lib/content/knowledge.ts), under the plan form's hourly limit. */
@@ -534,7 +547,8 @@ export async function generateKnowledge(input: KnowledgeWriteInput): Promise<Gen
   if (ceiling !== null) return { ok: false, error: await capReached(ceiling) };
   const pass = await takeRound(viewer, "ai-knowledge");
   if (!pass.ok) return { ok: false, error: pass.refusal };
-  return payRound(pass, () => writeKnowledge(input, project.pageId));
+  return payRound(pass, () => writeKnowledge(input, project.pageId),
+    ["โพสต์ความรู้", quoted(subjectOf(String(input.kind ?? ""), String(input.subject ?? ""), typeof input.custom === "string" ? input.custom : "")?.label)].filter(Boolean).join(" · "));
 }
 
 /** เขียนเอง: the agent's draft polished into versions (src/lib/content/draft.ts), under the hourly limit. */
@@ -553,7 +567,7 @@ export async function generateDraft(input: DraftWriteInput): Promise<GenerateRes
   if (ceiling !== null) return { ok: false, error: await capReached(ceiling) };
   const pass = await takeRound(viewer, "ai-draft");
   if (!pass.ok) return { ok: false, error: pass.refusal };
-  return payRound(pass, () => writeDraft(input, project.pageId));
+  return payRound(pass, () => writeDraft(input, project.pageId), ["เกลาร่างที่เขียนเอง", quoted(cleanDraft(input.draft))].filter(Boolean).join(" · "));
 }
 
 /** ขอบคุณลูกค้า: a thank-you from a picked occasion (src/lib/content/thanks.ts), under the hourly limit. */
@@ -574,7 +588,8 @@ export async function generateThanks(input: ThanksWriteInput): Promise<GenerateR
   if (ceiling !== null) return { ok: false, error: await capReached(ceiling) };
   const pass = await takeRound(viewer, "ai-thanks");
   if (!pass.ok) return { ok: false, error: pass.refusal };
-  return payRound(pass, () => writeThanks(input, project.pageId));
+  return payRound(pass, () => writeThanks(input, project.pageId),
+    ["โพสต์ขอบคุณลูกค้า", quoted(occasionOf(String(input.occasion ?? ""), typeof input.custom === "string" ? input.custom : "")?.label)].filter(Boolean).join(" · "));
 }
 
 /** คำคม: a saying from a picked topic or the agent's own words (src/lib/content/saying.ts), under the hourly limit. */
@@ -594,7 +609,7 @@ export async function generateSaying(input: SayingWriteInput): Promise<GenerateR
   if (ceiling !== null) return { ok: false, error: await capReached(ceiling) };
   const pass = await takeRound(viewer, "ai-saying");
   if (!pass.ok) return { ok: false, error: pass.refusal };
-  return payRound(pass, () => writeSaying(input, project.pageId));
+  return payRound(pass, () => writeSaying(input, project.pageId), ["โพสต์คำคม", quoted(sayingWords(read.source))].filter(Boolean).join(" · "));
 }
 
 export interface ProofreadResult {
@@ -1080,6 +1095,8 @@ export async function drawBackground(id: string, request = "", painter?: string,
   const priced = pictureSatang(prices, painterFor(painter, Infinity, Boolean(person)).id);
   const pass = await takeRound(viewer, "ai-draw", id, priced ? { satang: priced } : undefined);
   if (!pass.ok) return { ok: false, error: pass.refusal };
+  // for the owner's Telegram: the picture of which piece
+  const drawTopic = [`รูปประกอบ ${contentProduct(seen.planHref)?.name ?? ""}`.trim(), quoted(seen.output.hooks[0])].filter(Boolean).join(" · ");
   return payRound(pass, async (): Promise<DrawBackgroundResult> => {
     let hold: string | null = null;
     try {
@@ -1187,5 +1204,5 @@ export async function drawBackground(id: string, request = "", painter?: string,
     } finally {
       if (hold) await releaseContentBudget(hold);
     }
-  });
+  }, drawTopic);
 }

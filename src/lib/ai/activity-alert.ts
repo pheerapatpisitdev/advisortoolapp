@@ -41,8 +41,43 @@ export function bangkokTime(at: Date): string {
   return `${String(t.getUTCHours()).padStart(2, "0")}:${String(t.getUTCMinutes()).padStart(2, "0")}`;
 }
 
-export function activityText(name: string, a: { icon: string; did: string }, at: Date, historyUrl: string): string {
-  return `${a.icon} ${name} ${a.did} · ${bangkokTime(at)} น.\nดูประวัติ: ${historyUrl}`;
+/** how much of a topic goes in the message: enough to know the piece, short enough for a phone */
+export const TOPIC_MAX = 40;
+
+/** letters as a reader counts them: a Thai vowel or tone mark goes with the letter it sits on */
+function letters(text: string): string[] {
+  const Seg = (Intl as { Segmenter?: new (l: string, o: { granularity: "grapheme" }) => { segment(t: string): Iterable<{ segment: string }> } }).Segmenter;
+  return Seg ? Array.from(new Seg("th", { granularity: "grapheme" }).segment(text), (x) => x.segment) : Array.from(text);
+}
+
+/**
+ * A topic as the message shows it: its first line, cut at `max` letters with "…". The cut goes
+ * back to the last space within a few letters, so a number or a word is not broken in two.
+ */
+export function topicLine(topic: string | null | undefined, max = TOPIC_MAX): string {
+  const line = (topic ?? "").split("\n").map((l) => l.trim()).find(Boolean) ?? "";
+  const flat = line.replace(/\s+/g, " ");
+  const all = letters(flat);
+  if (all.length <= max) return flat;
+  let cut = all.slice(0, max);
+  const space = cut.lastIndexOf(" ");
+  if (space >= max - 12 && space > 0) cut = cut.slice(0, space);
+  return `${cut.join("").trimEnd()}…`;
+}
+
+/** text quoted for the topic line: bare of its own quote marks, cut, then put in one pair */
+export function quoted(text: string | null | undefined, max = TOPIC_MAX): string {
+  const bare = topicLine(text, Infinity).replace(/^["“”']+/, "").replace(/["“”']+$/, "").trim();
+  return bare ? `“${topicLine(bare, max)}”` : "";
+}
+
+/**
+ * The owner's message: who, what they did, what it was about and the Thai time. No link (owner,
+ * 2026-12-16: "ไม่ต้องแนบลิงก์มา แค่บอกรายละเอียดก็พอ").
+ */
+export function activityText(name: string, a: { icon: string; did: string }, at: Date, topic?: string | null): string {
+  const about = topicLine(topic, TOPIC_MAX * 2);
+  return `${a.icon} ${name} ${a.did} · ${bangkokTime(at)} น.${about ? `\n📌 ${about}` : ""}`;
 }
 
 /** a round already told is marked on its own context, so its later calls stay quiet */
@@ -51,7 +86,8 @@ type Marked = Who & { told?: boolean };
 /**
  * Tells the owner about the round `who` is running, once, if `task` is a use worth telling.
  * The mark is set before anything is awaited, so two calls of one round made at the same moment
- * still send one message. Never throws: the work it reports is done already.
+ * still send one message. The round's topic (nameRound, src/lib/ai/who.ts) is read when the
+ * message is built. Never throws: the work it reports is done already.
  */
 export async function noteActivity(who: Who | undefined, task: string, now = new Date()): Promise<boolean> {
   if (!who) return false;
@@ -63,10 +99,9 @@ export async function noteActivity(who: Who | undefined, task: string, now = new
   try {
     const { alertActivity } = await import("@/lib/line/owner-alert");
     const { displayNames } = await import("@/lib/auth/viewer");
-    const { siteUrl } = await import("@/lib/site-url");
     return await alertActivity(async () => {
       const names = await displayNames([who.agentId]).catch(() => ({} as Record<string, string>));
-      return activityText(names[who.agentId] ?? "ผู้ใช้", a, now, siteUrl(`/admin/history/${who.agentId}`));
+      return activityText(names[who.agentId] ?? "ผู้ใช้", a, now, who.topic);
     });
   } catch (e) {
     console.error(`[activity] ${task} of ${who.agentId} not told:`, e);

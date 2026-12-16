@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { recordUsage } from "@/lib/ai/ledger";
-import { asWho } from "@/lib/ai/who";
+import { asWho, nameRound } from "@/lib/ai/who";
 import { TtsQuotaError } from "@/lib/ai/tts";
 import type { Viewer } from "@/lib/auth/access";
 import { memberAccess, type MemberAccess } from "@/lib/members/access";
@@ -14,6 +14,7 @@ import { tellMakerClipDone, tellMakerClipFailed, tellOwnerClipFailed } from "./f
 import type { Board } from "./board";
 import type { FhcVideoInput } from "./fhc";
 import { failReason, renderThbFor, secondsBetween, type ClipEngine, type CostParts } from "./run-record";
+import { clipTopic } from "./topic";
 import type { VideoInput } from "./script";
 import type { StoryVideoInput } from "./story";
 import { voiceDay, voiceFullText } from "./voice-quota";
@@ -278,7 +279,11 @@ export async function finishVideo(row: VideoRow, state: "done" | "failed", outPa
     // the run's own seconds at its machine's rate (owner, 2026-10-20, ก: the fixed ฿0.55 was under
     // the ฿0.77 a clip averaged, and ฿1.87 for two minutes); the fixed figure only without a time
     const renderThb = renderSec !== null ? renderThbFor(engine, renderSec) : engine === "remotion" ? REMOTION_COST_THB : RENDER_COST_THB;
-    await asWho(row.agent_id, () => recordUsage("cloudrun", VIDEO_TASK_RENDER, 0, 0, renderThb));
+    // the render's line tells the owner the clip is done; it says which clip (never the customer's name)
+    await asWho(row.agent_id, () => {
+      nameRound(clipTopic(row.input));
+      return recordUsage("cloudrun", VIDEO_TASK_RENDER, 0, 0, renderThb);
+    });
     const cost = Number(row.cost_thb ?? 0) + renderThb;
     let charged: number | null = null;
     // a free คลิปตามโจทย์ holds its pictures too; a clip cut again was settled at its first finish

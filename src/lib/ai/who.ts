@@ -11,7 +11,12 @@ import { randomUUID } from "node:crypto";
  * (src/lib/ai/ledger.ts) writes it on every ledger line. `askId` ties one question's calls
  * together. Outside a context (the customer bots) both are null.
  */
-export interface Who { agentId: string; askId: string }
+export interface Who {
+  agentId: string;
+  askId: string;
+  /** what the round is about, in a few words, for the owner's Telegram (nameRound); never written to the ledger */
+  topic?: string;
+}
 
 const who = new AsyncLocalStorage<Who>();
 
@@ -22,3 +27,16 @@ export function asWho<T>(agentId: string | null | undefined, fn: () => Promise<T
 }
 
 export const currentWho = (): Who | undefined => who.getStore();
+
+/**
+ * Says what the running round is about — the clip's plan and hook, the post's plan, the question —
+ * so the owner's Telegram can tell which piece of work it was (owner, 2026-12-16: "ระบุได้ไหมว่า
+ * วิดีโอนั้นคือวิดีโออะไร"). Call it before the round's first AI call: that call's ledger line sends
+ * the message (src/lib/ai/activity-alert.ts). Outside a round, or with nothing to say, it does nothing.
+ * Never put a customer's name in it.
+ */
+export function nameRound(topic: string | null | undefined): void {
+  const store = who.getStore();
+  const t = typeof topic === "string" ? topic.trim() : "";
+  if (store && t) store.topic = t;
+}
