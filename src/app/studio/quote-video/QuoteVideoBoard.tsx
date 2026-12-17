@@ -92,6 +92,8 @@ const PRODUCTS: { code: Product; name: string; page: string }[] = [
   { code: "PA", name: "PA อุบัติเหตุ", page: "/pa" },
   { code: "GROUP", name: "ประกันกลุ่ม", page: "/group-insurance" },
 ];
+/** the plan dropdown's value for สรุป FHC, which is its own kind, not a product */
+const PICK_FHC = "__fhc";
 /** ประกันกลุ่ม's group as the form opens on it: the mockup's, 20 people, business type 1, plan 3 with its rider 3 */
 const GROUP_START: GroupPick = { biz: "biz1", plan: 3, rider: 3, count: 20 };
 /** PA's plan as the form opens on it, the /pa page's own: Platinum 02, class 1 */
@@ -868,9 +870,27 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
         <div className="xl:grid xl:grid-cols-2">
         <div className="min-w-0 xl:pr-5">
         <Step n={1} title="ทำวิดีโอเรื่อง" summary={summary.what} first>
-          <div className="flex flex-wrap gap-2">
-            {PRODUCTS.map((p) => <button key={p.code} type="button" className={chip(kind === "quote" && product === p.code)} onClick={() => { setKind("quote"); pickProduct(p.code); }}>{p.name}</button>)}
-            <button type="button" className={chip(kind === "fhc")} onClick={() => setKind("fhc")}>สรุป FHC</button>
+          {/* one dropdown instead of 15 buttons (owner, 2026-12-17: "อยากได้เป็น drop down") */}
+          <div>
+            <label htmlFor="qv-plan" className={label}>แผน</label>
+            <select
+              id="qv-plan"
+              className={`${field} min-h-11`}
+              value={kind === "fhc" ? PICK_FHC : product}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v === PICK_FHC) { setKind("fhc"); return; }
+                setKind("quote");
+                pickProduct(v as Product);
+              }}
+            >
+              <optgroup label="แผนประกัน">
+                {PRODUCTS.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
+              </optgroup>
+              <optgroup label="อื่นๆ">
+                <option value={PICK_FHC}>สรุป FHC</option>
+              </optgroup>
+            </select>
           </div>
           {kind === "quote" && product === "IHEALTHY" && (
             <div>
