@@ -292,6 +292,9 @@ export const QUOTE_VIDEO_COLORS = {
   motionBluePen: "#8cc4ff",
   coinSide: "#e8b923",
   coinTop: "#ffe680",
+  /* แบบปกติ's life road (owner, 2026-12-17): the empty track, and the years the plan pays out in gold */
+  roadTrack: "#e3e6ee",
+  roadGive: "#e0a800",
 } as const;
 
 /** iHealthy Ultra's plan colours (the company's sheet, as /ihealthy-ultra's theme.css has them), for วิดีโอเทียบ 4 แผน */

@@ -172,11 +172,11 @@ export function LifeRoad({ road, t, at }: { road: Road; t: number; at: number })
     <div style={box({ position: "relative", width: inner, height: ROAD_H, flexDirection: "column" })}>
       <div style={box({ fontSize: 44, fontWeight: 700, color: P.figure, justifyContent: "center", width: inner, opacity: clamp01((t - at) / 0.3) })}>{road.title}</div>
       <svg width={inner} height={160} style={{ position: "absolute", left: 0, top: 66, overflow: "visible" }}>
-        <line x1={xOf(road.from)} y1={y} x2={xOf(road.to)} y2={y} stroke="#e3e6ee" strokeWidth={24} strokeLinecap="round" />
+        <line x1={xOf(road.from)} y1={y} x2={xOf(road.to)} y2={y} stroke={C.roadTrack} strokeWidth={24} strokeLinecap="round" />
         {road.legs.map((l, i) => {
           const end = Math.min(l.to, head);
           if (end <= l.from) return null;
-          return <line key={i} x1={xOf(l.from)} y1={y} x2={xOf(end)} y2={y} stroke={l.tone === "pay" ? P.figure : "#e0a800"} strokeWidth={24} strokeLinecap="round" />;
+          return <line key={i} x1={xOf(l.from)} y1={y} x2={xOf(end)} y2={y} stroke={l.tone === "pay" ? P.figure : C.roadGive} strokeWidth={24} strokeLinecap="round" />;
         })}
         {marks.map((m, i) => {
           const shown = clamp01((head - m.age) / (span * 0.06) + 1);
