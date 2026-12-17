@@ -39,8 +39,11 @@ export interface ClipDraft {
 
 /** an order left this long is forgotten: the next message is a new conversation */
 export const DRAFT_MINUTES = 30;
-/** the look a LINE order starts on, as the mockup's card (Motion ฿10) */
-export const ORDER_STYLE: OrderStyle = "motion";
+/**
+ * the look a LINE order is made in: แบบปกติ. Motion Graphic came off วิดีโอนำเสนอ (owner, 2026-12-17: "ลบออกให้หน่อย"),
+ * so the card no longer offers เปลี่ยนแบบคลิป and an order kept from before is made แบบปกติ too.
+ */
+export const ORDER_STYLE: OrderStyle = "classic";
 /** each plan's paying term when the order names none: the form's own (QuoteVideoBoard DEFAULT_TERM) */
 const DEFAULT_TERM = { LIFEPROTECT: "WLF19H", ISHIELD: "WLCI10" } as const;
 const TERM_YEARS: Record<string, number> = { WLF09H: 9, WLF19H: 19, WLF99H: 99, WLCI05: 5, WLCI10: 10, WLCI15: 15, WLCI20: 20 };
@@ -54,7 +57,7 @@ export function freshDraft(raw: unknown, now = Date.now()): ClipDraft | null {
   const d = raw as Partial<ClipDraft>;
   const at = Date.parse(String(d.at ?? ""));
   if (!Number.isFinite(at) || now - at > DRAFT_MINUTES * 60_000) return null;
-  return { ...d, style: d.style === "classic" ? "classic" : "motion", at: String(d.at) } as ClipDraft;
+  return { ...d, style: ORDER_STYLE, at: String(d.at) } as ClipDraft;
 }
 
 /* ── the words an agent types ───────────────────────────────────────────────────────────── */
@@ -66,7 +69,7 @@ const ASKING = /ทำ|สร้าง|สั่ง|ขอ|อยากได้
 export const FETCH = "ขอคลิป";
 export const asksForClip = (text: string) => /^\s*ขอ\s*คลิป\s*(?:หน่อย|ครับ|ค่ะ|คะ|ด้วย)?\s*$/.test(text);
 
-/** the card's buttons send these words back */
+/** the card's buttons send these words back; เปลี่ยนแบบคลิป only from a card sent before 2026-12-17 */
 export const START = "สร้างคลิป";
 export const SWAP_STYLE = "เปลี่ยนแบบคลิป";
 export const OTHER_PLAN = "แบบอื่น";
@@ -293,7 +296,7 @@ export function cardRows(d: ClipDraft, facts: QuoteVideoFacts, cost: Extract<Ord
 const NAVY = C.ground;
 const GREEN = "#06C755";
 
-/** สรุปก่อนสร้างคลิป: the order, its price, and สร้างคลิป / เปลี่ยนแบบคลิป / แก้ละเอียดบนเว็บ */
+/** สรุปก่อนสร้างคลิป: the order, its price, and สร้างคลิป / แก้ละเอียดบนเว็บ */
 export function summaryCard(d: ClipDraft, facts: QuoteVideoFacts, cost: Extract<OrderCost, { ok: true }>): LineMessage {
   const rows = cardRows(d, facts, cost);
   const startWords = cost.price ? `${START} ${cost.price}` : START;
@@ -321,7 +324,6 @@ export function summaryCard(d: ClipDraft, facts: QuoteVideoFacts, cost: Extract<
         type: "box", layout: "vertical", spacing: "sm", paddingAll: "12px", paddingTop: "0px",
         contents: [
           { type: "button", style: "primary", color: GREEN, height: "sm", action: { type: "message", label: startWords, text: startWords } },
-          { type: "button", style: "secondary", height: "sm", action: { type: "message", label: SWAP_STYLE, text: SWAP_STYLE } },
           { type: "button", style: "link", height: "sm", action: { type: "uri", label: "แก้ละเอียดบนเว็บ", uri: formOf(d) } },
         ],
       },

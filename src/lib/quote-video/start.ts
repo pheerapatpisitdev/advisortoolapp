@@ -7,7 +7,7 @@
 import type { Viewer } from "@/lib/auth/access";
 import { runLater, runLaterNow } from "@/lib/later";
 import { closedFor } from "@/lib/switches/store";
-import { checked, payAndPen } from "./check-input";
+import { checked, payAndPen, presentationLook } from "./check-input";
 import { getContact } from "./contact";
 import { clipProduce } from "./jobs";
 import { createVideo, langOfInput, pressId } from "./make";
@@ -29,7 +29,8 @@ export type Started = { ok: true; id: string } | { ok: false; error: string; nee
 export async function startQuoteClip(viewer: Viewer, v: VideoInput, customer: string, opts: { lineOrder?: boolean; press?: unknown; ask?: { dupOk?: boolean } } = {}): Promise<Started> {
   const closed = await closedFor(viewer, "quote-video");
   if (closed) return { ok: false, error: closed };
-  const c = checked(v, ...(await payAndPen(viewer.agentId)));
+  // Motion Graphic is off วิดีโอนำเสนอ (owner, 2026-12-17): asked for, it is made แบบปกติ (presentationLook)
+  const c = checked(presentationLook(v), ...(await payAndPen(viewer.agentId)));
   if (typeof c === "string") return { ok: false, error: c };
   if (!quoteVideoFacts(c)) return { ok: false, error: NOT_PRICED };
   const contact = await getContact(viewer.agentId);

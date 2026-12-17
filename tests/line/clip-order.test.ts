@@ -7,7 +7,7 @@ import {
 import { quoteVideoFacts } from "@/lib/quote-video/script";
 
 const NOW = new Date("2026-11-27T09:00:00Z");
-const blank = (): ClipDraft => ({ style: "motion", at: NOW.toISOString() });
+const blank = (): ClipDraft => ({ style: "classic", at: NOW.toISOString() });
 const order = (text: string, d = blank()) => withMessage(d, text, need(d), NOW);
 
 describe("what starts an order", () => {
@@ -33,7 +33,7 @@ describe("reading an order", () => {
     const d = order("คลิป LP ชาย 35 ทุน 1 ล้าน คุณสมชาย");
     expect(d).toMatchObject({ product: "LIFEPROTECT", sex: "M", age: 35, sum: 1_000_000, customer: "สมชาย" });
     expect(need(d)).toBeNull();
-    expect(inputOf(d)).toEqual({ product: "LIFEPROTECT", variant: "WLF19H", age: 35, sex: "M", sumAssured: 1_000_000, style: "motion", length: "full" });
+    expect(inputOf(d)).toEqual({ product: "LIFEPROTECT", variant: "WLF19H", age: 35, sex: "M", sumAssured: 1_000_000, style: "classic", length: "full" });
   });
   it("a piece at a time, the bot asking for what is missing (mockup, middle screen)", () => {
     let d = order("ทำคลิปให้ลูกค้าหน่อย");
@@ -81,7 +81,7 @@ describe("the quote this chat holds", () => {
       intent: "quote", product: "lifeprotect", age: 35, sex: "M",
       pdf: { paths: ["/api/quote-pdf?page=lifeprotect&age=35&sex=M&sum=1000000&variant=WLF19H"], asked: [] },
     } as unknown as WithPdf<AnySlots>;
-    expect(draftFromChat(lp, NOW)).toMatchObject({ product: "LIFEPROTECT", sex: "M", age: 35, sum: 1_000_000, variant: "WLF19H", style: "motion" });
+    expect(draftFromChat(lp, NOW)).toMatchObject({ product: "LIFEPROTECT", sex: "M", age: 35, sum: 1_000_000, variant: "WLF19H", style: "classic" });
     expect(draftFromChat({ product: "plb", age: 35, sex: "M" } as unknown as AnySlots, NOW)).toBeNull();
   });
   it("an order is forgotten after half an hour", () => {
@@ -101,7 +101,7 @@ describe("what the bot says", () => {
     expect(plans.quickReply?.items[2].action.text).toBe("แผน 3 ซิลเวอร์");
     expect(plans.quickReply?.items.every((i) => Array.from(i.action.label).length <= 20)).toBe(true);
   });
-  it("the card: the order, the yearly premium, the look and the price, then the three buttons", () => {
+  it("the card: the order, the yearly premium, the look and the price, then the two buttons", () => {
     const d = order("คลิป LP ชาย 35 ทุน 1 ล้าน คุณสมชาย");
     const facts = quoteVideoFacts(inputOf(d)!)!;
     const cost = { ok: true as const, line: "฿10 จากกระเป๋า · เหลือ ฿140", price: "฿10" };
@@ -110,12 +110,13 @@ describe("what the bot says", () => {
       ["ผู้เอาประกัน", "คุณสมชาย · ชาย 35"],
       ["ทุนประกัน", "1,000,000"],
       ["เบี้ย/ปี", facts.prices.find((p) => p.label === "รายปี")!.amount],
-      ["แบบคลิป", "Motion · ~60 วิ"],
+      ["แบบคลิป", "แบบปกติ · ~60 วิ"],
       ["ราคา", "฿10 จากกระเป๋า · เหลือ ฿140"],
     ]);
     const card = JSON.stringify(summaryCard(d, facts, cost));
     expect(card).toContain("\"text\":\"สร้างคลิป ฿10\"");
-    expect(card).toContain("\"text\":\"เปลี่ยนแบบคลิป\"");
+    // Motion Graphic came off วิดีโอนำเสนอ (owner, 2026-12-17): no เปลี่ยนแบบคลิป
+    expect(card).not.toContain("เปลี่ยนแบบคลิป");
     expect(card).toContain("/studio/quote-video?product=LIFEPROTECT");
     expect(card).toContain("openExternalBrowser=1");
     expect(startsClip("สร้างคลิป ฿10")).toBe(true);

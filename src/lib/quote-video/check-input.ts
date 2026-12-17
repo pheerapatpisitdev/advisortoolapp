@@ -56,6 +56,22 @@ export async function payAndPen(agentId: string): Promise<[PayMode[], boolean]> 
   return [hiddenModes(p), p.pen];
 }
 
+/**
+ * วิดีโอนำเสนอ's look as an agent can still ask for it. Motion Graphic came off วิดีโอนำเสนอ (owner, 2026-12-17:
+ * "ลบออกให้หน่อย", "ผมว่ามันไม่สวย"): a request for it — a tab left open from before, a choice kept in the browser,
+ * a LINE order card — is made แบบปกติ, its theme, น้องโล่, carried figures and recipe dropped with it. Only
+ * เทียบ 4 แผน, drawn as Motion alone, keeps it. Called where an agent asks (the form's previews, startQuoteClip and
+ * the LINE order), not in checked(): ad-video and FHC still draw Motion through it, and the drawing (motion.tsx)
+ * stays, so a Motion clip already queued still finishes and every clip already made still plays.
+ */
+export function presentationLook(v: VideoInput): VideoInput {
+  if (!v || typeof v !== "object" || v.style !== "motion") return v;
+  if (v.product === "IHEALTHY" && isAllPlansMode(v.allPlans)) return v;
+  const { theme: _t, mascot: _m, carry: _c, recipe: _r, ...rest } = v;
+  void _t; void _m; void _c; void _r;
+  return { ...rest, style: "classic" };
+}
+
 /** What was sent, made into an input the engine is asked about — or the words for what is wrong. */
 /**
  * `hide`: the instalments the signed-in agent switched off (ตั้งค่าส่วนตัว, owner 2026-11-14), read on the

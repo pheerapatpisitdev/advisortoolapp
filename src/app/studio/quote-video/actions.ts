@@ -54,7 +54,7 @@ import { linesBasis, quoteBasis, readPostText, writePost, type PostBasis, type P
 import { POST_TRIES, readTone, readVoice } from "@/lib/quote-video/post-tones";
 import { closedFor } from "@/lib/switches/store";
 import { hiddenFor } from "@/lib/pay-prefs-store";
-import { checked, lookOf, payAndPen, TERMS } from "@/lib/quote-video/check-input";
+import { checked, lookOf, payAndPen, presentationLook, TERMS } from "@/lib/quote-video/check-input";
 import { TWELVEPL_PLAN } from "@/lib/twelvepl-table";
 import { CANCER_TIERS } from "@/lib/cancer-cta";
 
@@ -172,7 +172,7 @@ export async function previewScript(v: VideoInput, customer: string, seed = 0, r
   const closed = await closedFor(viewer, "quote-video");
   if (closed) return { error: closed };
   // lines sent back without a rewrite are the agent's own edits: checked, then spoken as they are
-  const c = checked(rewrite ? { ...v, lines: undefined } : v, ...(await payAndPen(viewer.agentId)));
+  const c = checked(presentationLook(rewrite ? { ...v, lines: undefined } : v), ...(await payAndPen(viewer.agentId)));
   if (typeof c === "string") return { error: c };
   // an AI rewrite is a model call the owner pays for: sixty an hour each, once the form is right (owner, 2026-10-18)
   if (rewrite && !previewsPerHour(`script:${viewer.agentId}`)) return { error: "ดูตัวอย่างบทครบ 60 ครั้งในชั่วโมงนี้แล้ว รอสักพักแล้วลองใหม่นะครับ" };
@@ -357,7 +357,7 @@ const SIZE_WORD: Record<VideoSize, string> = { portrait: "", square: " · จั
 
 export async function previewQuote(v: VideoInput): Promise<Preview | { error: string }> {
   const viewer = await requireMember();
-  const c = checked(v, ...(await payAndPen(viewer.agentId)));
+  const c = checked(presentationLook(v), ...(await payAndPen(viewer.agentId)));
   if (typeof c === "string") return { error: c };
   const f = quoteVideoFacts(c);
   if (!f) return { error: NOT_PRICED };

@@ -76,7 +76,7 @@ describe("a linked agent orders in the chat", () => {
     expect(card![0].type).toBe("flex");
     expect(words(card)).toContain("฿10 จากกระเป๋า · เหลือ ฿140");
     const done = await say("สร้างคลิป ฿10");
-    expect(startQuoteClip).toHaveBeenCalledWith(VIEWER, expect.objectContaining({ product: "LIFEPROTECT", sumAssured: 1_000_000, style: "motion" }), "สมชาย", { lineOrder: true });
+    expect(startQuoteClip).toHaveBeenCalledWith(VIEWER, expect.objectContaining({ product: "LIFEPROTECT", sumAssured: 1_000_000, style: "classic" }), "สมชาย", { lineOrder: true });
     expect(done![0]).toMatchObject({ text: expect.stringContaining("เสร็จแล้วจะส่งวิดีโอมาในแชทนี้") });
     expect(db.ins_agent_line[0].clip_draft).toBeNull();
   });
@@ -93,9 +93,11 @@ describe("a linked agent orders in the chat", () => {
     expect(words(card)).toContain("iShield · จ่าย 10 ปี");
     expect(words(card)).toContain("หญิง 40");
   });
-  it("เปลี่ยนแบบคลิป swaps the look; ยกเลิก forgets the order", async () => {
-    await say("คลิป LP ชาย 35 ทุน 1 ล้าน");
-    expect(words(await say("เปลี่ยนแบบคลิป"))).toContain("แบบปกติ · ~60 วิ");
+  it("เปลี่ยนแบบคลิป from an older card shows the card again, แบบปกติ; ยกเลิก forgets the order", async () => {
+    expect(words(await say("คลิป LP ชาย 35 ทุน 1 ล้าน"))).toContain("แบบปกติ · ~60 วิ");
+    const again = words(await say("เปลี่ยนแบบคลิป"));
+    expect(again).toContain("แบบปกติ · ~60 วิ");
+    expect(again).not.toContain("Motion");
     expect(words(await say("ยกเลิก"))).toContain("ยกเลิกคำสั่งคลิปแล้ว");
     expect(words(await say("สร้างคลิป ฿10"))).toContain("หมดเวลาหรือยกเลิกไปแล้ว");
     expect(startQuoteClip).not.toHaveBeenCalled();

@@ -8,7 +8,7 @@ import {
   personIn, productIn, question, startedReply, startsClip, startsOrder, stillMaking, summaryCard, swapsStyle, fetchAgain,
   formOf, withMessage, ORDER_STYLE, type ClipDraft, type OrderCost,
 } from "@/lib/line/clip-order";
-import { checked, payAndPen } from "@/lib/quote-video/check-input";
+import { checked, payAndPen, presentationLook } from "@/lib/quote-video/check-input";
 import { clipWhat, lineVideo, pushesNearFull } from "@/lib/quote-video/fail-alert";
 import { clipEstimates, costView, videoPrice } from "@/lib/quote-video/make";
 import { clipKind, leftWords, progressView, readNote } from "@/lib/quote-video/progress";
@@ -72,7 +72,8 @@ export async function answerClipChat(asked: string, lineUserId: string, slots: W
       return [text(CANCELLED)];
     }
     if (startsClip(asked) && !need(draft)) return start(agentId, draft);
-    if (swapsStyle(asked)) return answerDraft(agentId, { ...draft, style: draft.style === "motion" ? "classic" : "motion", at: new Date().toISOString() });
+    // เปลี่ยนแบบคลิป pressed on a card from before Motion came off (owner, 2026-12-17): the card again, แบบปกติ
+    if (swapsStyle(asked)) return answerDraft(agentId, { ...draft, style: ORDER_STYLE, at: new Date().toISOString() });
     if (productIn(asked) === "other") {
       await keepDraft(agentId, null);
       return [text(otherPlanText(formOf(draft)))];
@@ -109,7 +110,7 @@ async function answerDraft(agentId: string, d: ClipDraft): Promise<LineMessage[]
   const viewer = await viewerOfAgent(agentId);
   if (!viewer || viewer.kind === "demo" || viewer.kind === "super") return [text(NO_ACCESS)];
   const input = inputOf(d)!;
-  const c = checked(input, ...(await payAndPen(agentId)));
+  const c = checked(presentationLook(input), ...(await payAndPen(agentId)));
   if (typeof c === "string") return [text(`${c}\nพิมพ์แก้ได้เลยครับ`)];
   const facts = quoteVideoFacts(c);
   if (!facts) return [text(`${NOT_PRICED}\nพิมพ์แก้ได้เลยครับ`)];

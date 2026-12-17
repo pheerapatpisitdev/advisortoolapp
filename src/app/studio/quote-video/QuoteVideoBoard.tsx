@@ -130,7 +130,6 @@ const SIZE_KEY = "quote-video-size";
 const LENGTH_KEY = "quote-video-length";
 /** the language an iHealthy clip was told in last time (owner, 2026-10-15) */
 const LANG_KEY = "quote-video-lang";
-const STYLE_KEY = "quote-video-style";
 const THEME_KEY = "quote-video-theme";
 /** สีของฉัน's colour, kept in this browser (owner, 2026-10-20) */
 /** น้องโล่ and the carried figures, kept in this browser (owner, 2026-10-20); on unless turned off here */
@@ -397,9 +396,10 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
   const refreshQuota = () => voiceQuota().then(setQuota).catch(() => undefined);
   /** an ElevenLabs voice instead, of the narrator's sex where there is one */
   const elevenInstead = eleven.find((v) => v.sex === narrator) ?? eleven[0];
-  const [pickedStyle, setStyle] = useState<VideoStyle>("classic");
-  // แชทถาม-ตอบ is off the form (owner, 2026-11-21, ก): a choice of it kept from before is แบบปกติ
-  const style: VideoStyle = allOn ? "motion" : pickedStyle === "chat" ? "classic" : pickedStyle;
+  // แชทถาม-ตอบ (owner, 2026-11-21, ก) and Motion Graphic (owner, 2026-12-17: "ลบออกให้หน่อย", "ผมว่ามันไม่สวย") are off
+  // the form: every clip is แบบปกติ, a Motion choice kept in this browser from before is not read. Only เทียบ 4 แผน,
+  // drawn as Motion alone, stays Motion; the server holds to the same (check-input.ts presentationLook).
+  const style: VideoStyle = allOn ? "motion" : "classic";
   // ธีม (owner, 2026-10-17): the Motion Graphic look, remembered in this browser
   const [theme, setTheme] = useState<ThemeKey>(DEFAULT_THEME);
   // สีของฉัน (owner, 2026-10-20): the agent's colour, chosen once and kept
@@ -443,8 +443,6 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
   // step 4 as it was left last time, in this browser only (owner, 2026-10-12)
   useEffect(() => {
     try {
-      const keptStyle = localStorage.getItem(STYLE_KEY);
-      if (keptStyle === "motion") setStyle(keptStyle);
       if (localStorage.getItem(MASCOT_KEY) === "off") setMascot(false);
       if (localStorage.getItem(CARRY_KEY) === "off") setCarry(false);
       if (localStorage.getItem(MUSIC_KEY) === "off") setMusic(false);
@@ -458,10 +456,6 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
       if (t) setTell(t);
     } catch { /* storage closed: the defaults stand */ }
   }, []);
-  function pickStyle(v: VideoStyle) {
-    setStyle(v);
-    try { localStorage.setItem(STYLE_KEY, v); } catch { /* not remembered, still used */ }
-  }
   function pickMascot(on: boolean) {
     setMascot(on);
     try { localStorage.setItem(MASCOT_KEY, on ? "on" : "off"); } catch { /* not remembered, still used */ }
@@ -835,14 +829,6 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
               </div>
               <p className="mt-1 text-xs text-[var(--ct-mute)]">{LENGTH_CHOICES.find((c) => c.length === length)?.hint}</p>
             </div>}
-            <div>
-              <span className={label}>สไตล์</span>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" className={chip(style === "classic")} onClick={() => pickStyle("classic")}>แบบปกติ · {priceBaht(prices[videoPriceKey("classic", baseLength)])} บาท</button>
-                <button type="button" className={chip(style === "motion")} onClick={() => pickStyle("motion")}>Motion Graphic · {priceBaht(prices[videoPriceKey("motion", length)])} บาท</button>
-              </div>
-              <p className="mt-1 text-xs text-[var(--ct-mute)]">{style === "motion" ? "ไอคอนและกราฟเคลื่อนไหวอธิบายทีละเรื่อง ใช้เวลาสร้างนานกว่าเล็กน้อย" : "การ์ด รูปครอบครัว และตารางมูลค่า แบบเดียวกับใบเสนอ"}</p>
-            </div>
             {/* one cell, so on a wide screen the fold line stays under the tiles, beside สไตล์ */}
             {tellRow && (
               <div className="space-y-3">
