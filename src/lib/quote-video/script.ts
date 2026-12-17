@@ -25,7 +25,7 @@ import type { SceneMotion, VideoSize } from "./timeline";
 import type { VideoBrief, WrittenLines } from "./brief";
 import type { RecipeKey } from "./recipes";
 import type { AdPlan } from "@/lib/ad-video/keys";
-import { extraVoice, linesOf, loops, sceneOrder, type Told } from "./told";
+import { extraVoice, linesOf, loops, sceneOrder, storyOrder, type Told } from "./told";
 import { VIDEO_WORDS, type VideoLang } from "./video-words";
 import { figure } from "@/lib/ihealthy-lang";
 import { WORDS } from "@/lib/ihealthy-words";
@@ -216,6 +216,11 @@ export type VideoInput = (
   ad?: AdPlan;
   /** an ad's photos as filed, one a scene (lead, bodies…, contact): null for a scene drawn without one, or whose photo failed */
   pictures?: (string | null)[];
+  /**
+   * แบบปกติ told in its plan's own scene order (owner, 2026-12-17; told.ts storyOrder), set when the clip is asked for.
+   * Absent on every clip before it, so one drawn again from its kept voice keeps the order it was spoken in
+   */
+  tell?: 2;
 };
 
 /** what a job's input hides; anything unreadable, and every clip made before the setting, hides nothing */
@@ -989,7 +994,9 @@ export function quoteVideoScript(f: QuoteVideoFacts, customer?: string, narrator
   // another language (owner, 2026-10-15): its own fixed lines, the 15-second clip or the whole one, no brief
   if (f.lang && f.lang !== "th") return foreignScript(f, f.lang, name, short);
   const base = short ? shortScript(f) : femaleScript(f, name);
-  const middle = base.filter((s) => s.key !== "lead" && s.key !== "contact");
+  const standing = base.filter((s) => s.key !== "lead" && s.key !== "contact");
+  // แบบปกติ in its plan's own order (owner, 2026-12-17); the short clip keeps its three
+  const middle = told.arc && !short ? storyOrder(f.product, standing.map((s) => s.key)).map((k) => standing.find((s) => s.key === k)!) : standing;
   const w = linesOf(f, told);
   const loop = loops(told);
   let lead = base[0].voice;

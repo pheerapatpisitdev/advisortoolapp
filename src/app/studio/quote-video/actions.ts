@@ -43,7 +43,7 @@ import { GAP_WORD } from "@/lib/fhc/gaps";
 import { storiesFor, writes, type WrittenLines } from "@/lib/quote-video/brief";
 import { readVideoLang } from "@/lib/quote-video/video-words";
 import { LANG_NAME } from "@/lib/ihealthy-lang";
-import { readLength } from "@/lib/quote-video/told";
+import { arcOf, readLength } from "@/lib/quote-video/told";
 import { DEFAULT_THEME, readTheme, THEME_LABELS } from "@/lib/quote-video/theme-keys";
 import { FESTIVALS, readFestival } from "@/lib/quote-video/festival";
 import { writeLines } from "@/lib/quote-video/writer";
@@ -183,11 +183,11 @@ export async function previewScript(v: VideoInput, customer: string, seed = 0, r
   if (recipe) return { script: recipeScript(recipe, f, c.narrator === "M" ? "M" : "F"), written: false };
   const length = readLength(c.length);
   const name = length === "short" ? "" : cleanCustomerName(customer);
-  if (!writes(c.brief)) return { script: quoteVideoScript(f, name, c.narrator, length, {}), written: false };
+  if (!writes(c.brief)) return { script: quoteVideoScript(f, name, c.narrator, length, arcOf(c)), written: false };
   const brief = c.brief;
-  if (!rewrite && c.lines) return { lines: c.lines, script: quoteVideoScript(f, name, c.narrator, length, { brief, lines: c.lines }), written: true };
+  if (!rewrite && c.lines) return { lines: c.lines, script: quoteVideoScript(f, name, c.narrator, length, { brief, lines: c.lines, ...arcOf(c) }), written: true };
   const got = await asWho(viewer.agentId, () => writeLines(f, brief, length, Number.isInteger(seed) ? seed : 0));
-  return { lines: got.lines, script: quoteVideoScript(f, name, c.narrator, length, { brief, lines: got.lines }), written: got.written };
+  return { lines: got.lines, script: quoteVideoScript(f, name, c.narrator, length, { brief, lines: got.lines, ...arcOf(c) }), written: got.written };
 }
 
 

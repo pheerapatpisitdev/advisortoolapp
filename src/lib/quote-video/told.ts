@@ -14,6 +14,28 @@ import type { QuoteVideoFacts, SceneKey, VideoLength } from "./script";
 export interface Told {
   brief?: VideoBrief;
   lines?: WrittenLines;
+  /** แบบปกติ told as its plan's own story (owner, 2026-12-17: "สลับลำดับฉากตามแผน"; storyOrder); absent = the standing order */
+  arc?: boolean;
+}
+
+/** a clip asked for since its plan's own order came in (VideoInput.tell): told in it; a Motion clip never is */
+export const arcOf = (v: { tell?: unknown; style?: unknown }): Pick<Told, "arc"> => (v.tell === 2 && v.style !== "motion" ? { arc: true } : {});
+
+/** the plans told as a timeline (owner, 2026-12-17): what the money becomes first, what it costs last */
+const TIMELINE = new Set(["PENSION", "GSAVING", "TWELVEPL"]);
+
+/**
+ * A แบบปกติ clip's middle scenes in its plan's own story (owner, 2026-12-17: "ไม่ให้ทุกคลิปหน้าตาเหมือนกัน"), in place
+ * of price first for every plan: what the plan gives comes first — the family's money, the lump sum, the cover —
+ * and the price follows as the answer to "how much". A saving or pension plan is told as a timeline, the price
+ * last. Every other scene keeps its place among the rest.
+ */
+export function storyOrder(product: string, middle: SceneKey[]): SceneKey[] {
+  if (!middle.includes("price") || middle.length < 2) return middle;
+  const rest = middle.filter((k) => k !== "price");
+  if (TIMELINE.has(product)) return [...rest, "price"];
+  const at = rest.findIndex((k) => k === "value" || k === "compare");
+  return at < 0 ? [...rest, "price"] : [...rest.slice(0, at), "price", ...rest.slice(at)];
 }
 
 /** which scenes a clip of each length has, after its opening; `body` is the plan's own middle */

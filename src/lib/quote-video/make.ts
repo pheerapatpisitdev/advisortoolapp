@@ -3,6 +3,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { providerKey } from "@/lib/ai/client";
 import { TTS_RATE } from "@/lib/ai/tts";
 import { speakClip } from "./speak";
+import { spokenWordTimes } from "./voice-timing";
 import { sayNumbers } from "./say-numbers";
 import { valueTableChart } from "@/lib/quote-card";
 import { can } from "@/lib/auth/access";
@@ -52,11 +53,11 @@ import { clipProps, REMOTION_DRAWING, REMOTION_JOB, storyClipProps, type Classic
 import { secondsBetween, type CostParts } from "./run-record";
 import { WIDE_CHART_W } from "./classic-wide";
 import { CLASSIC_BOXES } from "./table-geo";
-import { extraOf, linesOf, loops, readLength, type Extra, type Told } from "./told";
+import { arcOf, extraOf, linesOf, loops, readLength, type Extra, type Told } from "./told";
 import { recipeOf, recipeScript, type RecipeKey } from "./recipes";
 import { writes } from "./brief";
 import { writeLines } from "./writer";
-import { planInput, productOf, quoteVideoFacts, quoteVideoScript, sceneMotion, spokenBy, type QuoteVideoFacts, type SceneKey, type VideoInput } from "./script";
+import { cleanCustomerName, planInput, productOf, quoteVideoFacts, quoteVideoScript, sceneMotion, spokenBy, type QuoteVideoFacts, type SceneKey, type VideoInput } from "./script";
 import { clipLength, LOOP_TAIL, planScenes, sizeOf, type ScenePlan, type VideoSize } from "./timeline";
 import { VOICE_FULL, voiceDay } from "./voice-quota";
 import { geminiVoice } from "@/lib/voice/gemini";
@@ -366,7 +367,7 @@ export function clipSize(input: ClipInput): VideoSize {
 }
 
 /** how a quote clip is told: its brief and the lines written to it (told.ts) */
-const toldOf = (input: VideoInput): Told => ({ ...(input.brief ? { brief: input.brief } : {}), ...(input.lines ? { lines: input.lines } : {}) });
+const toldOf = (input: VideoInput): Told => ({ ...(input.brief ? { brief: input.brief } : {}), ...(input.lines ? { lines: input.lines } : {}), ...arcOf(input) });
 
 export interface ClipParts {
   size: VideoSize;
@@ -484,15 +485,15 @@ export function storyParts(row: Pick<VideoRow, "customer_name"> & { input: Story
   return { size, script, motion: true, plans };
 }
 
-async function clipParts(row: VideoRow, agentName: string, secs: number[]): Promise<ClipParts> {
+async function clipParts(row: VideoRow, agentName: string, secs: number[], pcms?: Buffer[]): Promise<ClipParts> {
   if (isFhcInput(row.input)) return fhcPartsFor(row as VideoRow & { input: FhcVideoInput }, secs);
   if (isStoryInput(row.input)) return storyParts(row as VideoRow & { input: StoryVideoInput }, secs);
   if (isPromptStory(row.input)) return freeParts(row as VideoRow & { input: PromptStoryInput }, secs);
-  return quoteParts(row as VideoRow & { input: VideoInput }, agentName, secs);
+  return quoteParts(row as VideoRow & { input: VideoInput }, agentName, secs, pcms);
 }
 
-async function quoteParts(row: VideoRow & { input: VideoInput }, agentName: string, secs: number[]): Promise<ClipParts> {
-  return quotePartsFor(row, await contactOf(row.agent_id, agentName), secs);
+async function quoteParts(row: VideoRow & { input: VideoInput }, agentName: string, secs: number[], pcms?: Buffer[]): Promise<ClipParts> {
+  return quotePartsFor(row, await contactOf(row.agent_id, agentName), secs, pcms);
 }
 
 /** a recipe clip has no brief, so no extra scenes: what the standing clip's `shown.extra` holds, empty */
@@ -515,8 +516,26 @@ function recipeParts(recipe: RecipeKey, facts: QuoteVideoFacts, sex: "M" | "F", 
   };
 }
 
-/** A quote clip's parts, the agent's contact in hand: no database, so a local render draws the same clip. */
-export function quotePartsFor(row: Pick<VideoRow, "customer_name"> & { input: VideoInput }, agentContact: Contact, secs: number[]): ClipParts {
+/**
+ * How many of the lead's first words are the brief's opening question: the customer's name, then the hook, as
+ * quoteVideoScript says them. None for a looping clip (it opens after the closing's hanging line) or a lead that
+ * does not start with them.
+ */
+export function hookWordsOf(w: { hook: string } | undefined, loop: boolean, customer: string, lead: string | undefined): number | undefined {
+  if (!w?.hook || loop || !lead) return undefined;
+  const name = cleanCustomerName(customer);
+  const said = `${name ? `คุณ${name} ` : ""}${w.hook}`.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+  const words = lead.split(" ").filter(Boolean);
+  if (said.length >= words.length) return undefined;
+  // spokenBy may change an ending (คะ → ครับ): the first word and the count must agree, not every letter
+  return words[0] === said[0] ? said.length : undefined;
+}
+
+/**
+ * A quote clip's parts, the agent's contact in hand: no database, so a local render draws the same clip. With the
+ * voices themselves (`pcms`), a แบบปกติ clip lights each word as it is really said (voice-timing.ts).
+ */
+export function quotePartsFor(row: Pick<VideoRow, "customer_name"> & { input: VideoInput }, agentContact: Contact, secs: number[], pcms?: Buffer[]): ClipParts {
   const facts = quoteVideoFacts(row.input);
   if (!facts) throw new Error("quote not priced");
   // the agent's รายละเอียดเพิ่มเติม is written in Thai: a clip in another language leaves it out
@@ -539,6 +558,8 @@ export function quotePartsFor(row: Pick<VideoRow, "customer_name"> & { input: Vi
   const shown = { ...(linesOf(facts, told) ? { headline: linesOf(facts, told)!.headline } : {}), loop, extra: extraOf(facts, told) };
   const boxes = CLASSIC_BOXES[size];
   if (secs.length !== script.length) throw new Error("voice lengths do not match the script");
+  // แบบปกติ opens on the brief's question, drawn large while it is said (owner, 2026-12-17): its words, counted
+  const hookWords = hookWordsOf(linesOf(facts, told), loop, customer, script[0]?.voice);
   // แชทถาม-ตอบ (owner, 2026-10-20) is drawn the Motion way, with the chat for its drawing
   const motion = row.input.style === "motion" || row.input.style === "chat";
   // the Motion Graphic look (owner, 2026-10-17)
@@ -557,6 +578,7 @@ export function quotePartsFor(row: Pick<VideoRow, "customer_name"> & { input: Vi
     : undefined;
   const plans = planScenes(script.map((s, i) => ({
     key: s.key, voice: s.voice, voiceSec: secs[i],
+    ...(!motion && pcms?.[i] ? { said: spokenWordTimes(s.voice, pcms[i], TTS_RATE) ?? undefined } : {}),
     ...(motion ? { windows: motionWindows(s.key, facts, secs[i], s.voice), fps: MOTION_FPS } : sceneMotion(facts, s.key)),
     ...(pen && i === valueAt ? { table: pen.plan } : {}),
     ...(loop && i === script.length - 1 ? { tail: LOOP_TAIL } : {}),
@@ -577,7 +599,7 @@ export function quotePartsFor(row: Pick<VideoRow, "customer_name"> & { input: Vi
   return {
     script, motion, plans, size,
     ...(motion ? { motion$: { theme: theme!, ...festivalOf(theme, row.input.festival), ...myColorOf(theme, row.input.myColor), ...extrasOf(row.input), ...(size !== "portrait" ? { size } : {}), sex: asker, facts, customer, narrator, contact, shown: { loop, extra: shown.extra, ...(shown.headline ? { headline: shown.headline } : {}), ...(priceJar ? { priceJar } : {}), ...(coverRoad ? { coverRoad } : {}) } } } : {}),
-    ...(!motion ? { classic$: { size, facts, narrator, customer, contact, ...(chart ? { chart } : {}), ...(pen?.notes.length ? { notes: pen.notes } : {}), shown: { loop, extra: shown.extra, ...(shown.headline ? { headline: shown.headline } : {}) }, layers } } : {}),
+    ...(!motion ? { classic$: { size, facts, narrator, customer, contact, ...(chart ? { chart } : {}), ...(pen?.notes.length ? { notes: pen.notes } : {}), shown: { loop, extra: shown.extra, ...(shown.headline ? { headline: shown.headline } : {}), ...(hookWords ? { hookWords } : {}) }, layers } } : {}),
     ...(script$.script ? { scriptFace: script$.script } : {}),
   };
 }
@@ -832,7 +854,7 @@ async function cutClip(row: VideoRow, agentName: string, pcms: Buffer[], gcpKey:
   // the cut starts here: what comes before it is the voice (run-record.ts prepSec)
   const since = Date.now();
   const secs = pcms.map((pcm) => pcmSeconds(pcm, TTS_RATE));
-  const { plans, motion$, classic$, script, scriptFace } = await clipParts(row, agentName, secs);
+  const { plans, motion$, classic$, script, scriptFace } = await clipParts(row, agentName, secs, pcms);
   const total = clipLength(plans);
   // every clip is drawn by Remotion (owner, 2026-10-20: "ให้ใช้ Remotion ตลอดไปเลย ไม่ต้องมีสวิตช์"):
   // สรุป FHC, คลิปเล่าเรื่อง and คลิปตามโจทย์, then วิดีโอนำเสนอ in its look

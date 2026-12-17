@@ -30,7 +30,7 @@ import type { RecipeKey } from "./recipes";
  * The version of the drawing code a clip's props are made for: the image refuses props of another
  * (remotion/src/Root.tsx). tests/quote-video/remotion-drawing.test.ts says when it must change.
  */
-export const REMOTION_DRAWING = "03c00cd54fc8";
+export const REMOTION_DRAWING = "f05411ca7049";
 
 /**
  * the Cloud Run job that renders them (remotion/cloudrun), started with the same key as clip-ffmpeg: one
@@ -162,7 +162,8 @@ export type ClassicClipProps = FxProps & {
   chart?: CardChart;
   /** the value scene's pen notes (table-pen.tsx tablePlan); none for บำนาญ 95, whose table carries its own */
   notes?: (TableNote & { at: number })[];
-  shown: { headline?: string[]; loop: boolean; extra: Extra };
+  /** hookWords: how many of the lead's first words are its opening question (owner, 2026-12-17); none = no question */
+  shown: { headline?: string[]; loop: boolean; extra: Extra; hookWords?: number };
   total: number;
   scenes: {
     key: SceneKey; voice: string; voiceSec: number; start: number; dur: number;
