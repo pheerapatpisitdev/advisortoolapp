@@ -221,6 +221,12 @@ export type VideoInput = (
    * Absent on every clip before it, so one drawn again from its kept voice keeps the order it was spoken in
    */
   tell?: 2;
+  /**
+   * แอนิเมชันแบบใหม่ (owner, 2026-12-17: "สร้างวิดีโออาจจะมีให้เลือก ว่าเป็นอนิเมชั่น แบบใหม่ กับแบบธรรมดา"): a แบบปกติ
+   * clip, its scenes and voice as they are, drawn as the stick-figure stage (stick.tsx). Kept by checked() only on a
+   * portrait clip in Thai; absent = the card, as every clip before it
+   */
+  art?: "stick";
 };
 
 /** what a job's input hides; anything unreadable, and every clip made before the setting, hides nothing */

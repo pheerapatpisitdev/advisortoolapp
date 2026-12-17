@@ -130,6 +130,8 @@ const NARRATOR_KEY = "quote-video-narrator";
 const SIZE_KEY = "quote-video-size";
 /** the rest of step 4, remembered too (owner, 2026-10-12) */
 const LENGTH_KEY = "quote-video-length";
+/** แอนิเมชันแบบใหม่ or แบบธรรมดา, picked last time in this browser (owner, 2026-12-17) */
+const ART_KEY = "quote-video-art";
 /** the language an iHealthy clip was told in last time (owner, 2026-10-15) */
 const LANG_KEY = "quote-video-lang";
 const THEME_KEY = "quote-video-theme";
@@ -269,6 +271,16 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
     setSize(s);
     try { localStorage.setItem(SIZE_KEY, s); } catch { /* not remembered, still used */ }
   }
+  // แอนิเมชันแบบใหม่ (owner, 2026-12-17: "สร้างวิดีโออาจจะมีให้เลือก ว่าเป็นอนิเมชั่น แบบใหม่ กับแบบธรรมดา"): the same
+  // แบบปกติ clip, its scenes and voice, drawn as the stick-figure stage; upright only, kept in this browser
+  const [pickedArt, setArt] = useState<"card" | "stick">("card");
+  useEffect(() => {
+    try { if (localStorage.getItem(ART_KEY) === "stick") setArt("stick"); } catch { /* storage closed: แบบธรรมดา stands */ }
+  }, []);
+  function pickArt(a: "card" | "stick") {
+    setArt(a);
+    try { localStorage.setItem(ART_KEY, a); } catch { /* not remembered, still used */ }
+  }
   const startVariant = termed(startProduct) && start?.variant && TERMS[startProduct].some((x) => x.variant === start.variant)
     ? start.variant : termed(startProduct) ? DEFAULT_TERM[startProduct] : DEFAULT_TERM.LIFEPROTECT;
   const [product, setProduct] = useState<Product>(startProduct);
@@ -312,7 +324,9 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
   const all4Modes = ALL4_MODES.filter((m) => m.mode === "annual" || !hide.includes(m.mode));
   const [all4, setAll4] = useState<PayMode | null>(startProduct === "IHEALTHY" && start?.allPlans ? (hide.includes(start.allPlans) ? "annual" : start.allPlans) : null);
   const allOn = kind === "quote" && product === "IHEALTHY" && all4 !== null;
-  const size: VideoSize = allOn ? "portrait" : pickedSize;
+  // แอนิเมชันแบบใหม่ is drawn upright only
+  const artAsked = kind === "quote" && !allOn && pickedArt === "stick";
+  const size: VideoSize = allOn || artAsked ? "portrait" : pickedSize;
   const [compare, setCompare] = useState<string[]>([]);
   // iHealthy from its page (owner, 2026-10-14): the page's base, sum, territory, coverage and riders
   const [setup, setSetup] = useState(startProduct === "IHEALTHY" ? start?.setup : undefined);
@@ -429,6 +443,8 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
   }
   /** another language: fixed lines, Gemini's narrator, the 15-second clip or the whole one */
   const foreign = kind === "quote" && product === "IHEALTHY" && lang !== "th";
+  /** the stick-figure stage: Thai only, as the server keeps it (check-input.ts) */
+  const art = artAsked && !foreign;
   /** the length the form's own chips give; a recipe clip is the 15-second one whatever was picked (below) */
   const baseLength: VideoLength = allOn || (foreign && pickedLength !== "short") ? "full" : pickedLength;
   // โจทย์การเล่า (owner, 2026-10-13): a new agent starts on ให้ระบบเลือก, so every clip opens on a hook
@@ -518,6 +534,7 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
     return foreign
       ? { ...quiet, narrator, ...(gemini ? { gemini } : {}), style, ...themed, length, size, budget: budgetOf() }
       : { ...quiet, narrator, ...(voice ? { voice } : {}), ...(gemini ? { gemini } : {}), style, ...themed, length: asRecipe ? length : baseLength, size, budget: budgetOf(),
+          ...(art && style === "classic" ? { art: "stick" as const } : {}),
           ...(asRecipe ? {} : { brief, ...(script?.lines ? { lines: script.lines } : {}) }),
           // a picked recipe goes with every ask; สุ่มให้'s is chosen at the press of สร้าง (make)
           ...(chosen ? { recipe: chosen } : {}) };
@@ -791,7 +808,7 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
       : `${source === "sum" ? sumWord(Number(sum.replace(/[^\d]/g, "")) || 0) : `งบ${source === "month" ? "เดือน" : "ปี"}ละ ${budget}`} · ${termWord(variant)}`,
     look: [
       kind === "quote" && !recipeOn ? ({ short: "สั้น", full: "เต็ม", long: "90 วิ", max: "2 นาที" } as const)[length] : "",
-      kind === "quote" ? (style === "motion" ? "Motion" : "ปกติ") : THEME_LABELS[theme].name,
+      kind === "quote" ? (style === "motion" ? "Motion" : art ? "แอนิเมชัน" : "ปกติ") : THEME_LABELS[theme].name,
       kind === "quote" && style === "motion" && !recipeOn && theme === "cinematic" ? THEME_LABELS[theme].name : "",
       // the recipe, as the finished clip's card names it
       recipeOn ? (chosen ? RECIPE_NAMES[chosen] : "สุ่มสูตร") : "",
@@ -819,6 +836,14 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
         )}
         {kind === "quote" && !allOn && (
           <>
+            {!foreign && <div>
+              <span className={label}>สไตล์</span>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={chip(!art)} onClick={() => pickArt("card")} aria-pressed={!art}>แบบธรรมดา</button>
+                <button type="button" className={chip(art)} onClick={() => pickArt("stick")} aria-pressed={art}>แอนิเมชันแบบใหม่</button>
+              </div>
+              <p className="mt-1 text-xs text-[var(--ct-mute)]">{art ? "ตัวการ์ตูนเส้นบนเวทีมืด เล่าเรื่องตามเสียงพากย์ ตัวเลขทองขึ้นตามที่พูด · แนวตั้งเท่านั้น ราคาเท่าเดิม" : "การ์ด รูปครอบครัว และตารางมูลค่า แบบเดียวกับใบเสนอ"}</p>
+            </div>}
             {/* a recipe has its own length: the row folds into the line under การเล่า */}
             {!recipeOn && <div>
               <span className={label}>ความยาว</span>
@@ -844,7 +869,7 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
         )}
         {kind === "fhc" && themeChips}
         {kind === "fhc" && musicChips}
-        {!allOn && <SizePicker size={size} pick={pickSize} />}
+        {!allOn && !art && <SizePicker size={size} pick={pickSize} />}
         <VoicePicker
           id="qv-voice" pick={{ narrator, voice, gemini }} eleven={eleven} extraBaht={priceBaht(prices.elevenExtra)} foreign={foreign}
           onPick={(p) => { pickVoice(p.voice); if (!p.voice) { pickNarrator(p.narrator); pickGemini(p.gemini); } }}

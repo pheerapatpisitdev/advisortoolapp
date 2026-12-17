@@ -297,6 +297,26 @@ export const QUOTE_VIDEO_COLORS = {
   roadGive: "#e0a800",
 } as const;
 
+/**
+ * วิดีโอนำเสนอ's แอนิเมชันแบบใหม่ (owner, 2026-12-17: "ใช้แนวนี้ต่อ", "ปรับใช้ทุกประกันได้เลยไหมครับ"; quote-video/stick.tsx):
+ * a black stage under a spotlight, the figure and the words in warm white, one gold for what the plan gives
+ */
+export const STICK_COLORS = {
+  ink: "#F3EFE6",
+  gold: "#F4B740",
+  goldDeep: "#7a5512",
+  onGold: "#1a1408",
+  dim: "#3A3D45",
+  mute: "#8C8F98",
+  soft: "#C9C6BE",
+  faint: "#5d6068",
+  stageTop: "#15171C",
+  stageEdge: "#040506",
+  black: "#000000",
+  cone: "#fff5e0",
+  pool: "#fff2d6",
+} as const;
+
 /** iHealthy Ultra's plan colours (the company's sheet, as /ihealthy-ultra's theme.css has them), for วิดีโอเทียบ 4 แผน */
 export const IHEALTHY_PLAN_HUES = {
   SMART: "#3D6B5B",
