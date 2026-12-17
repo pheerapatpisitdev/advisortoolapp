@@ -1,0 +1,25 @@
+/* Keep the lighter dividers local to the back office. Form controls retain --bot-line. */
+.admin-workspace {
+  --admin-ground: color-mix(in srgb, var(--bot-navy) 3.5%, white);
+  --admin-rule: color-mix(in srgb, var(--bot-navy) 12%, white);
+  --shell-bg: var(--bot-surface);
+  --shell-line: var(--admin-rule);
+  --shell-ink: color-mix(in srgb, var(--bot-navy) 30%, var(--bot-ink-foot));
+  min-height: 100dvh;
+  background: var(--admin-ground);
+}
+.admin-workspace button:enabled { cursor: pointer; }
+.admin-workspace :is(a, button):focus-visible {
+  outline: 2px solid var(--bot-navy-lift);
+  outline-offset: 2px;
+}
+.admin-workspace .shell-desk nav > *,
+.admin-workspace nav[aria-label="เมนูหลัก"] > * { flex-shrink: 0; }
+
+@media screen and (max-width: 1023px) {
+  .admin-workspace .shell-inset { padding-top: 4rem; }
+}
+
+/* The two edges must move together when the viewport crosses the drawer breakpoint. */
+.admin-workspace .shell-inset,
+.admin-workspace .shell-desk > nav { transition: none; }

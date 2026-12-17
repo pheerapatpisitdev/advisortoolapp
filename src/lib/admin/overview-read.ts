@@ -7,7 +7,7 @@ import { tablesMeta } from "@/calc/plans/tables-meta";
 import { daysUntil } from "@/calc/calendar";
 import { conversationsSince, openQuestions, READ_FAILED } from "@/lib/crm/load";
 import { rangeStart, summarise } from "@/lib/crm/summary";
-import type { Counts } from "@/lib/crm/types";
+import type { Counts, Summary } from "@/lib/crm/types";
 
 /**
  * What is waiting for somebody, and how the week has gone.
@@ -42,10 +42,12 @@ export interface Attention {
 export interface Week {
   /** the same three figures, under the same names, as /admin/crm?range=7d */
   counts: Pick<Counts, "arrived" | "priced" | "interested"> | null;
+  byDay: Summary["byDay"] | null;
   /** open questions, the same number the alert and the CRM tab show */
   unanswered: number | null;
   aiCostThisMonth: number | null;
   budgetThb: number | null;
+  budgetReadFailed: boolean;
 }
 
 export interface Overview {
@@ -98,10 +100,11 @@ export async function readOverview(): Promise<Overview> {
    * meaning the form going out — so /admin said 114, 35 and /admin/crm said 107, 32 on the
    * same morning, and neither page could say why.
    */
+  const now = new Date();
   const [connection, open, conversations, spend, settings, ads, newestAd] = await Promise.all([
     orFailed("เพจ", () => pageConnection()),
     orFailed("คำถามค้างตอบ", () => openQuestions(1)),
-    orFailed("บทสนทนา", () => conversationsSince(rangeStart("7d"))),
+    orFailed("บทสนทนา", () => conversationsSince(rangeStart("7d", now))),
     orFailed("ค่า AI", async () => monthSpend(await spendSince())),
     orFailed("งบ AI", async () =>
       must(await supabase.from("ins_ai_settings").select("monthly_budget_thb").maybeSingle()) as
@@ -112,7 +115,7 @@ export async function readOverview(): Promise<Overview> {
         { fetched_at: string } | null),
   ]);
 
-  const week = conversations === FAILED ? null : summarise(conversations, "7d").counts;
+  const week = conversations === FAILED ? null : summarise(conversations, "7d", now);
   const aiCost = spend === FAILED ? null : spend.baht;
   const budget = settings === FAILED ? null : settings?.monthly_budget_thb ?? null;
   const asked = open === FAILED ? null : open.total;
@@ -237,10 +240,12 @@ export async function readOverview(): Promise<Overview> {
   return {
     attention,
     week: {
-      counts: week && { arrived: week.arrived, priced: week.priced, interested: week.interested },
+      counts: week && { arrived: week.counts.arrived, priced: week.counts.priced, interested: week.counts.interested },
+      byDay: week?.byDay ?? null,
       unanswered: asked,
       aiCostThisMonth: aiCost,
       budgetThb: budget,
+      budgetReadFailed: settings === FAILED,
     },
   };
 }

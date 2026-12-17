@@ -198,16 +198,15 @@ describe("what the menu shows to somebody who has not signed in", () => {
   it("groups the back office's eighteen pages by the job, each with a mark of its own (owner chose ข, 2026-10-15)", () => {
     const superAdmin = { name: "x", room: "Super Admin", publish: true, connect: true, admin: true, owner: true, super: true };
     const groups = menuGroups(true, superAdmin);
-    expect(groups.map((g) => g.title ?? null)).toEqual([null, "1 API ราคา โมเดล", "2 AI Bot", "3 LINE OA", "4 เชื่อมต่อเพจ", "5 ประวัติผู้ใช้", "6 แจ้งเตือนหลังบ้าน", "งานอื่น"]);
+    expect(groups.map((g) => g.title ?? null)).toEqual([null, "ลูกค้าและบอท", "ช่องทางและโฆษณา", "ผู้ใช้และสิทธิ์", "การเงินและการใช้งาน", "ข้อมูลและประกาศ", "ตั้งค่าระบบ"]);
     expect(groups.map((g) => g.links.map((l) => l.label))).toEqual([
       ["ภาพรวม"],
-      ["เปิด-ปิดฟังก์ชัน", "การเชื่อมต่อ", "คีย์และโมเดล", "ราคาและโปรโมชัน", "กระเป๋าเงิน"],
-      ["สอนบอท", "ลูกค้าจากแชท"],
-      ["LINE OA"],
-      ["เพจและช่องทาง", "ทีมงานและสิทธิ์"],
-      ["ประวัติผู้ใช้", "การใช้งานและค่า AI"],
-      ["Telegram"],
-      ["โฆษณา", "สมาชิกทั่วไป", "มีอะไรใหม่", "โรงพยาบาลในเครือ"],
+      ["ลูกค้าจากแชท", "สอนบอท"],
+      ["เพจและช่องทาง", "LINE OA", "โฆษณา"],
+      ["สมาชิกทั่วไป", "ทีมงานและสิทธิ์", "ประวัติผู้ใช้"],
+      ["กระเป๋าเงิน", "ราคาและโปรโมชัน", "การใช้งานและค่า AI"],
+      ["มีอะไรใหม่", "โรงพยาบาลในเครือ"],
+      ["เปิด-ปิดฟังก์ชัน", "การเชื่อมต่อ", "คีย์และโมเดล", "Telegram"],
     ]);
     const links = groups.flatMap((g) => g.links);
     expect(links).toHaveLength(18);

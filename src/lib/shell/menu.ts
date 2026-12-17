@@ -58,6 +58,7 @@ export type MenuIcon =
   | "hospital";
 
 export interface MenuLink {
+  keywords?: string;
   href: string;
   label: string;
   /** which drawing sits on its chip */
@@ -106,6 +107,7 @@ export interface MenuLink {
 }
 
 export interface MenuGroup {
+  icon?: MenuIcon;
   title?: string;
   links: MenuLink[];
 }
@@ -259,70 +261,53 @@ export const WHATS_NEW: MenuLink = { href: "/whats-new", label: "มีอะไ
 const FHC_CUSTOMERS: MenuLink = { href: "/fhc/customers", label: "ลูกค้า FHC ของฉัน", icon: "users", hue: "#3d3578" };
 
 
-/**
- * The back office in the five jobs the owner named (2026-10-16): the API, prices and models;
- * the AI bot; the LINE account; the connections to Facebook Pages; and the history of what
- * every user did. What is left over sits under "งานอื่น". The sidebar and the tab strip at the
- * top of every back-office page both read this list, so a page can be in one place only.
- */
-export interface AdminSection {
-  title: string;
-  pages: { href: string; label: string; icon: MenuIcon; hue: string }[];
-}
-export const ADMIN_SECTIONS: AdminSection[] = [
+/** Admin navigation and search share the same destinations, including legacy terms. */
+export const ADMIN_SECTIONS: MenuGroup[] = [
   {
-    title: "1 API ราคา โมเดล",
-    pages: [
-      // a tool switched off while something it needs is down (owner chose ก ก ก, 2026-10-17)
-      { href: "/admin/switches", label: "เปิด-ปิดฟังก์ชัน", icon: "power", hue: "#2b7470" },
-      // whether each way in still works, checked every 30 minutes (owner chose ก ก ก, 2026-11-03)
-      { href: "/admin/connections", label: "การเชื่อมต่อ", icon: "pulse", hue: "#2b7272" },
-      { href: "/admin/ai", label: "คีย์และโมเดล", icon: "gear", hue: "#2b6f74" },
-      { href: "/admin/prices", label: "ราคาและโปรโมชัน", icon: "tag", hue: "#2b6a7a" },
-      // with ประวัติเติมเงิน, who put money in day by day, as its second tab (owner chose ก, 2026-10-23;
-      // /admin/topups redirects). กำไรค่า AI is the first tab of การใช้งานและค่า AI below (/admin/ai-profit redirects)
-      { href: "/admin/wallet", label: "กระเป๋าเงิน", icon: "wallet", hue: "#2b5f80" },
+    title: "ลูกค้าและบอท", icon: "chat",
+    links: [
+      { href: "/admin/crm", label: "ลูกค้าจากแชท", icon: "chat", hue: "#2e4a86", keywords: "crm ติดตาม" },
+      { href: "/admin/teach", label: "สอนบอท", icon: "bot", hue: "#2b5486", keywords: "ai bot คำถาม ค้างตอบ คำตอบ ต้อนรับ" },
     ],
   },
   {
-    title: "2 AI Bot",
-    pages: [
-      { href: "/admin/teach", label: "สอนบอท", icon: "bot", hue: "#2b5486" },
-      { href: "/admin/crm", label: "ลูกค้าจากแชท", icon: "chat", hue: "#2e4a86" },
+    title: "ช่องทางและโฆษณา", icon: "megaphone",
+    links: [
+      { href: "/admin/pages", label: "เพจและช่องทาง", icon: "flag", hue: "#3a3784", keywords: "เชื่อมต่อ facebook เฟซบุ๊ก messenger meta" },
+      { href: "/admin/line", label: "LINE OA", icon: "send", hue: "#334084", keywords: "ไลน์" },
+      { href: "/admin/ads", label: "โฆษณา", icon: "megaphone", hue: "#5b2e80", keywords: "facebook meta แคมเปญ" },
     ],
   },
   {
-    title: "3 LINE OA",
-    pages: [{ href: "/admin/line", label: "LINE OA", icon: "send", hue: "#334084" }],
-  },
-  {
-    title: "4 เชื่อมต่อเพจ",
-    pages: [
-      { href: "/admin/pages", label: "เพจและช่องทาง", icon: "flag", hue: "#3a3784" },
-      { href: "/admin/team", label: "ทีมงานและสิทธิ์", icon: "badge", hue: "#3d3684" },
-    ],
-  },
-  {
-    title: "5 ประวัติผู้ใช้",
-    pages: [
-      { href: "/admin/history", label: "ประวัติผู้ใช้", icon: "clock", hue: "#443283" },
-      { href: "/admin/stats", label: "การใช้งานและค่า AI", icon: "chart", hue: "#4f2f82" },
-    ],
-  },
-  // the owner's own Telegram for every back-office alert, a heading of its own apart from LINE OA (owner, 2026-12-15)
-  {
-    title: "6 แจ้งเตือนหลังบ้าน",
-    pages: [{ href: "/admin/telegram", label: "Telegram", icon: "spark", hue: "#552e81" }],
-  },
-  {
-    title: "งานอื่น",
-    pages: [
-      { href: "/admin/ads", label: "โฆษณา", icon: "megaphone", hue: "#5b2e80" },
+    title: "ผู้ใช้และสิทธิ์", icon: "users",
+    links: [
       { href: "/admin/members", label: "สมาชิกทั่วไป", icon: "users", hue: "#612d7e" },
-      // มีอะไรใหม่: Claude's drafts from each push, published to the agents (owner chose 2ก, 2026-11-14)
-      { href: "/admin/updates", label: "มีอะไรใหม่", icon: "bell", hue: "#672c7c" },
-      // the departments' numbers on /hospitals, filled in by hand (owner chose 5ก, 2026-11-25)
-      { href: "/admin/hospitals", label: "โรงพยาบาลในเครือ", icon: "hospital", hue: "#6d2b7a" },
+      { href: "/admin/team", label: "ทีมงานและสิทธิ์", icon: "badge", hue: "#3d3684", keywords: "ผู้ช่วย เพจ" },
+      { href: "/admin/history", label: "ประวัติผู้ใช้", icon: "clock", hue: "#443283", keywords: "กิจกรรม" },
+    ],
+  },
+  {
+    title: "การเงินและการใช้งาน", icon: "wallet",
+    links: [
+      { href: "/admin/wallet", label: "กระเป๋าเงิน", icon: "wallet", hue: "#2b5f80", keywords: "ประวัติเติมเงิน topups ยอดคงเหลือ" },
+      { href: "/admin/prices", label: "ราคาและโปรโมชัน", icon: "tag", hue: "#2b6a7a", keywords: "ค่าสมาชิก โปรโมชั่น" },
+      { href: "/admin/stats", label: "การใช้งานและค่า AI", icon: "chart", hue: "#4f2f82", keywords: "กำไร สถิติ รายงาน ต้นทุน ค่าใช้จ่าย" },
+    ],
+  },
+  {
+    title: "ข้อมูลและประกาศ", icon: "bell",
+    links: [
+      { href: "/admin/updates", label: "มีอะไรใหม่", icon: "bell", hue: "#672c7c", keywords: "อัปเดต ข่าว" },
+      { href: "/admin/hospitals", label: "โรงพยาบาลในเครือ", icon: "hospital", hue: "#6d2b7a", keywords: "เบอร์โทร รพ" },
+    ],
+  },
+  {
+    title: "ตั้งค่าระบบ", icon: "gear",
+    links: [
+      { href: "/admin/switches", label: "เปิด-ปิดฟังก์ชัน", icon: "power", hue: "#2b7470", keywords: "เปิดปิด เครื่องมือ" },
+      { href: "/admin/connections", label: "การเชื่อมต่อ", icon: "pulse", hue: "#2b7272", keywords: "เข้าสู่ระบบ login ขัดข้อง" },
+      { href: "/admin/ai", label: "คีย์และโมเดล", icon: "gear", hue: "#2b6f74", keywords: "api key กุญแจ งบ AI ตารางเบี้ย" },
+      { href: "/admin/telegram", label: "Telegram", icon: "spark", hue: "#552e81", keywords: "แจ้งเตือนหลังบ้าน เทเลแกรม" },
     ],
   },
 ];
@@ -344,17 +329,6 @@ export const ADMIN_SECTIONS: AdminSection[] = [
  */
 export function menuGroups(signedIn: boolean, who?: Who | null): MenuGroup[] {
   if (signedIn) {
-    /**
-     * Eleven pages under six jobs (owner chose ข, 2026-10-15; review
-     * https://claude.ai/artifact/VDF2tf4VGA1DSAkJUcVtJm, mockup
-     * https://claude.ai/artifact/QN3oQ24fyLBTFnuwZrNs84). It was thirteen: Messenger and
-     * ออโต้โพสต์ read the same connection, สอน AI / ห้องสอนบอท / ข้อความต้อนรับ all taught the bot,
-     * and the cost of AI was on four pages. Each page has its own mark; none repeats.
-     *
-     * Every page here is the Super Admin's alone (gatePage "backoffice"), so the list is not
-     * filtered by anybody's ticks any more — it was, by admin / connect / owner, until the back
-     * office left the agents on 2026-10-15, after which the filter never hid anything.
-     */
     return [
       {
         links: [
@@ -363,10 +337,7 @@ export function menuGroups(signedIn: boolean, who?: Who | null): MenuGroup[] {
           { href: "/admin", label: "ภาพรวม", icon: "grid", hue: "#2b736f" },
         ],
       },
-      ...ADMIN_SECTIONS.map((sec) => ({
-        title: sec.title,
-        links: sec.pages.map((pg) => ({ href: pg.href, label: pg.label, icon: pg.icon, hue: pg.hue })),
-      })),
+      ...ADMIN_SECTIONS,
     ];
   }
 

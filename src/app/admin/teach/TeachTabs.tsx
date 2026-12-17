@@ -8,8 +8,12 @@ import { useState } from "react";
 export function TeachTabs({ tabs, first }: { tabs: { key: string; label: string; content: React.ReactNode }[]; first?: string }) {
   const [on, setOn] = useState(first && tabs.some((t) => t.key === first) ? first : tabs[0].key);
   return (
-    <div className="grid gap-4">
-      <div role="tablist" className="flex flex-wrap gap-1 border-b border-[var(--bot-line)]">
+    <div className="grid grid-cols-1 gap-4">
+      <select aria-label="หัวข้อสอนบอท" value={on} onChange={(e) => setOn(e.target.value)}
+        className="min-h-11 w-full rounded-lg border border-[var(--bot-line)] bg-white px-3 text-base font-semibold text-[var(--bot-navy)] xl:hidden">
+        {tabs.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+      </select>
+      <div role="tablist" aria-label="หัวข้อสอนบอท" className="hidden flex-wrap gap-1 border-b border-[var(--bot-line)] xl:flex">
         {tabs.map((t) => (
           <button
             key={t.key} id={`tab-${t.key}`} role="tab" type="button" aria-selected={on === t.key} aria-controls={`panel-${t.key}`}
