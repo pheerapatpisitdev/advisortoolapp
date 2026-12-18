@@ -4,6 +4,7 @@ import { figureText, type SpokenFigure } from "./classic-fill";
 import type { QuoteVideoFacts } from "./script";
 import { bahtOf, isAmount, type StickPlan, type StickScene, type StickShot } from "./stick-plan";
 import { Backdrop, CastRow, moreArt } from "./stick-more";
+import { TABLE_SHAPES, tableArt, type TableShape } from "./stick-table";
 import {
   Bed, Box, Bubble, Bulb, Coin, CoinPile, Dome, easeOut, Figure, GROUND, H, Jar, lerp, mix, Paper, POSES, ramp, Shield, Spot,
   StageDefs, W, walkPose, wavePose, clamp01,
@@ -108,6 +109,10 @@ function stageOf(plan: StickPlan, sc0: StickScene, sh: StickShot, t: number, con
   const said = saidBy(sc, sc.items, t);
   const enter = ramp(u, 0, 0.45);
   const len = Math.max(0.6, sh.end - sh.at);
+  if (TABLE_SHAPES.includes(sh.shape as TableShape) && plan.table) {
+    const drawn = tableArt(sh.shape as TableShape, { t, u, len, enter, table: plan.table });
+    if (drawn) return drawn;
+  }
   const more = moreArt(sh.shape, { t, u, len, enter, giveK, items: sh.items, saidAt: (f) => saidAt(sc, f.k), cast: plan.cast ?? "family", v });
   if (more) return more;
   switch (sc.shape) {
@@ -484,6 +489,8 @@ function shotsAt(sc: StickScene, t: number) {
 
 /** the camera over a shot at shot time u: a slow push in, a pull back or a pan, around where the light falls */
 function cameraOf(sh: StickShot, u: number, spot: number, depth = 1): string {
+  // a picture with words over it holds still, so the words stay on it
+  if (sh.shape === "list" || sh.shape === "contact" || TABLE_SHAPES.includes(sh.shape as TableShape)) return "";
   const k = ramp(u, 0, Math.max(0.8, sh.end - sh.at + SHOT_X));
   const cy = GROUND - 320;
   switch (sh.camera) {
@@ -527,7 +534,7 @@ export function StickFrame({ plan, facts, contact, T }: { plan: StickPlan; facts
           const spot = sh.flip ? W - st.spot : st.spot;
           return (
             <g key={`${s}-${i}`} opacity={op}>
-              <g transform={cameraOf(sh, u, spot, 0.5)}><Backdrop place={sh.place} t={t} /></g>
+              <g transform={cameraOf(sh, u, spot, 0.5)}><Backdrop place={TABLE_SHAPES.includes(sh.shape as TableShape) ? "none" : sh.place} t={t} /></g>
               <g transform={cameraOf(sh, u, spot)}>
                 <Spot x={spot} />
                 <g transform={sh.flip ? `translate(${W} 0) scale(-1 1)` : undefined}>{st.art}</g>

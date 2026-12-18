@@ -3,6 +3,7 @@ import { parseJsonReply } from "@/lib/ai/json-reply";
 import { AUDIENCES, STORIES, storiesFor, writes, type Audience, type VideoBrief } from "./brief";
 import { roadOf } from "./classic-fill";
 import type { QuoteVideoFacts, SceneKey } from "./script";
+import { tableOf, tableShapes, type TableShape } from "./stick-table";
 import {
   castOf, cleanStory, PLACE_HINTS, PLACES, randomStory, rng, SHAPE_HINTS, shapesFor, storyParts, CAMERAS,
   type StickStory,
@@ -33,10 +34,10 @@ export function freshBrief(b: VideoBrief, f: QuoteVideoFacts, seed: number): Vid
   return { ...b, ...(story ? { story } : {}), ...(audience ? { audience } : {}) };
 }
 
-function prompt(f: QuoteVideoFacts, b: VideoBrief | undefined, parts: ReturnType<typeof storyParts>, product: QuoteVideoFacts["product"], road: boolean): string {
+function prompt(f: QuoteVideoFacts, b: VideoBrief | undefined, parts: ReturnType<typeof storyParts>, product: QuoteVideoFacts["product"], road: boolean, tables: TableShape[]): string {
   const story = STORIES.find((s) => s.key === b?.story);
   const aud = AUDIENCES.find((a) => a.key === b?.audience);
-  const used = new Set(parts.flat().flatMap((p) => shapesFor(product, p, road)));
+  const used = new Set(parts.flat().flatMap((p) => shapesFor(product, p, road, tables)));
   return [
     "คุณเป็นผู้กำกับแอนิเมชันตัวก้าง (stick figure) สำหรับคลิปแนวตั้งที่ตัวแทนประกันใช้นำเสนอแผน เสียงพากย์เขียนเสร็จแล้ว แบ่งเป็นช่วงๆ ด้านล่าง",
     "งานของคุณ: คิดเรื่องราวใหม่ 1 เรื่อง ของตัวละครหลักคนเดียวตลอดคลิป (คนที่ซื้อแผนนี้) ให้ทุกช่วงต่อกันเป็นเรื่องเดียว มีจุดเริ่ม ปัญหา แผนเข้ามาช่วย และตอนจบที่อุ่นใจ",
@@ -56,12 +57,13 @@ function prompt(f: QuoteVideoFacts, b: VideoBrief | undefined, parts: ReturnType
     "ช่วงของเสียงพากย์ (scene ตามลำดับ แต่ละ scene มีหลายช่วง):",
     ...parts.flatMap((ps, s) => [
       `scene ${s} (${ps[0].key}):`,
-      ...ps.map((p, i) => `  ช่วง ${i}: "${p.text}" → เลือกได้: ${shapesFor(product, p, road).join(", ")}`),
+      ...ps.map((p, i) => `  ช่วง ${i}: "${p.text}" → เลือกได้: ${shapesFor(product, p, road, tables).join(", ")}`),
     ]),
     "",
     "กฎ:",
     "- caption คือชื่อตอนสั้นๆ บนจอ ภาษาไทย ไม่เกิน 20 ตัวอักษร ห้ามมีตัวเลข ห้ามใช้คำว่า เบี้ย เสียชีวิต ตาย การันตี ทันที ผลตอบแทน ไม่ต้องมีทุกช่วง ใส่เฉพาะช่วงที่เรื่องเปลี่ยน",
     "- ช่วงสุดท้าย (contact) ใช้ contact เสมอ",
+    ...(tables.length ? [`- ใช้ภาพตารางผลประโยชน์ (${tables.join(", ")}) 1–2 ครั้ง ในช่วงที่พูดถึงความคุ้มครองหรือเงินที่ได้ เป็นลูกเล่นหลักของคลิป`] : []),
     "",
     "ตอบเป็น JSON object เดียว:",
     `{"premise": "เรื่องย่อ 1 ประโยค", "cast": "family|partner|kid|parents|team", "scenes": [[{"shape": "...", "place": "...", "camera": "...", "flip": false, "caption": "..."}, ...], ...]}`,
@@ -81,15 +83,16 @@ export async function directStick(
   const road = Boolean(roadOf(f));
   const r = rng(seed);
   const parts = storyParts(scenes, hookWords, r);
-  const fallback = randomStory(f.product, parts, road, castOf(f.product, brief?.audience, r), seed + 1);
+  const tables = tableShapes(tableOf(f));
+  const fallback = randomStory(f.product, parts, road, castOf(f.product, brief?.audience, r), seed + 1, tables);
   try {
     const res = await chat({
       tier: "small", task: STICK_TASK, json: true, maxTokens: 1800, timeoutMs: TIMEOUT_MS,
-      messages: [{ role: "user", content: prompt(f, brief, parts, f.product, road) }],
+      messages: [{ role: "user", content: prompt(f, brief, parts, f.product, road, tables) }],
     });
     const raw = parseJsonReply<unknown>(res.text);
     if (!raw) return { story: fallback, written: false, model: res.model };
-    return { story: cleanStory(raw, f.product, parts, road, fallback), written: true, model: res.model };
+    return { story: cleanStory(raw, f.product, parts, road, fallback, tables), written: true, model: res.model };
   } catch (e) {
     console.error("stick storyboard not written:", e instanceof Error ? e.message : "unknown error");
     return { story: fallback, written: false };

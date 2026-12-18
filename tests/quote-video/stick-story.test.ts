@@ -5,6 +5,7 @@ import { stickPlan } from "@/lib/quote-video/stick-plan";
 import { castOf, cleanCaption, cleanStory, randomStory, readStory, rng, shapesFor, storyParts, OPENINGS } from "@/lib/quote-video/stick-story";
 import { freshBrief } from "@/lib/quote-video/stick-director";
 import { roadOf, spokenFigures } from "@/lib/quote-video/classic-fill";
+import { tableOf, tableShapes } from "@/lib/quote-video/stick-table";
 
 /** แอนิเมชันแบบใหม่ as a fresh story every clip (owner, 2026-12-18: "ให้เอไอช่วยร่าง Story ขึ้นมาใหม่หมดเลย", "ให้ดูเป็น Story") */
 
@@ -106,5 +107,23 @@ describe("แอนิเมชันแบบใหม่ storyboard (stick-sto
     expect(picks.size).toBeGreaterThan(2);
     expect(freshBrief({ hook: "question", story: "legacy", audience: "single" }, f, 3)).toMatchObject({ story: "legacy", audience: "single" });
     expect(freshBrief({ hook: "plain" }, f, 3)).toEqual({ hook: "plain" });
+  });
+  it("tells the plan's own benefit table at least once, from its own figures (owner, 2026-12-18)", () => {
+    for (const [name, raw] of Object.entries(PLANS)) {
+      const { f, scenes, starts, hook } = setup(raw);
+      const table = tableOf(f);
+      const tables = tableShapes(table);
+      expect(tables.length, name).toBeGreaterThan(0);
+      for (const seed of [1, 2, 3]) {
+        const parts = storyParts(scenes, hook, rng(seed));
+        const b = randomStory(f.product, parts, Boolean(roadOf(f)), "family", seed, tables);
+        const told = b.scenes.flat().map((x) => x.shape).filter((s) => tables.includes(s as never));
+        expect(told.length, name).toBeGreaterThanOrEqual(1);
+        if (table?.rows) expect(told.some((s) => s === "valuechart" || s === "slot"), name).toBe(true);
+        const plan = stickPlan(f, scenes, starts, hook, b);
+        expect(plan.table?.cover.map((r) => r.amount)).toEqual(f.cover.slice(0, 5).map((r) => r.amount));
+        for (const sc of plan.scenes) for (const sh of sc.shots) if (tables.includes(sh.shape as never)) expect(sh.camera).toBe("still");
+      }
+    }
   });
 });

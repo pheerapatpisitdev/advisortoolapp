@@ -1,6 +1,7 @@
 import type { Product, QuoteVideoFacts, SceneKey } from "./script";
 import { roadOf, spokenFigures, type Road, type SpokenFigure } from "./classic-fill";
 import { readStory, type Camera, type Cast, type Place, type StoryShot } from "./stick-story";
+import { tableOf, tableShapes, type StickTable, type TableShape } from "./stick-table";
 
 /**
  * แอนิเมชันแบบใหม่ (owner, 2026-12-17: "ปรับใช้ทุกประกันได้เลยไหมครับ", "สร้างวิดีโออาจจะมีให้เลือก ว่าเป็นอนิเมชั่น
@@ -31,7 +32,9 @@ import { readStory, type Camera, type Cast, type Place, type StoryShot } from ".
  */
 export type Shape = "think" | "family" | "burden" | "hospital" | "shield" | "savings" | "road" | "bench" | "jar" | "bars" | "stairs" | "steps" | "list" | "team" | "talk" | "qa" | "contact"
   // a story's own pictures (owner, 2026-12-18: "อยากให้มีการใส่ซีนมากกว่านี้", "ให้ดูเป็น Story"; stick-story.ts)
-  | "rain" | "clock" | "phone" | "walk" | "dream" | "house" | "umbrella" | "hug" | "desk" | "tree" | "mountain" | "calendar" | "scale";
+  | "rain" | "clock" | "phone" | "walk" | "dream" | "house" | "umbrella" | "hug" | "desk" | "tree" | "mountain" | "calendar" | "scale"
+  // the plan's benefit table told as a picture (owner, 2026-12-18: "เอาตารางผลประโยชน์มาเป็นลูกเล่นได้นะ"; stick-table.tsx)
+  | TableShape;
 
 /** each plan's own story, scene by scene: what is said there decides the picture (the scripts as they stood on 2026-12-18) */
 const BY_PLAN: Partial<Record<Product, Partial<Record<SceneKey, Shape>>>> = {
@@ -117,7 +120,7 @@ export interface StickScene {
   shots: StickShot[];
 }
 
-export interface StickPlan { road: Road | null; scenes: StickScene[]; cast: Cast | null }
+export interface StickPlan { road: Road | null; scenes: StickScene[]; cast: Cast | null; table: StickTable | null }
 
 /** the road's ages: where it starts, where paying ends, where it ends */
 function roadAges(r: Road) {
@@ -126,8 +129,10 @@ function roadAges(r: Road) {
 }
 
 /** what a picture draws from the figures said under it; the picture itself when they are too few to draw it */
-function itemsFor(shape: Shape, figures: SpokenFigure[], ages: boolean): { shape: Shape; items: SpokenFigure[] } {
+function itemsFor(shape: Shape, figures: SpokenFigure[], ages: boolean, tables: TableShape[]): { shape: Shape; items: SpokenFigure[] } {
   let items: SpokenFigure[] = [];
+  // a table picture needs its plan's table: one the plan has not got is told by the figure alone
+  if (["ledger", "cards", "valuechart", "slot"].includes(shape)) return { shape: tables.includes(shape as TableShape) ? shape : "talk", items };
   if (shape === "bars" || shape === "stairs" || shape === "scale") { items = amounts(figures).slice(0, shape === "scale" ? 2 : 5); if (items.length < 2) shape = figures.length ? "list" : "talk"; }
   if (shape === "steps") { items = choices(figures).slice(0, 4); if (items.length < 2) shape = figures.length ? "list" : "talk"; }
   if (shape === "list") items = figures.slice(0, 4);
@@ -152,6 +157,8 @@ export function stickPlan(
   const road = roadOf(f);
   const ages = road ? roadAges(road) : null;
   const story = readStory(rawStory, scenes);
+  const table = tableOf(f);
+  const tables = tableShapes(table);
   let lit = ages?.from ?? 0;
   const out = scenes.map((sc, s): StickScene => {
     const words = sc.voice.split(" ").filter(Boolean);
@@ -168,7 +175,7 @@ export function stickPlan(
       const k1 = board[i + 1]?.k ?? words.length;
       const mine = all.filter((x) => x.k >= b.k && x.k < k1 && x.k >= hook);
       const opening = Boolean(hook) && b.k === 0 && i === 0 && board.length > 1;
-      const drawn = opening || sc.key === "contact" ? { shape: sc.key === "contact" ? "contact" as Shape : b.shape, items: [] } : itemsFor(b.shape, mine, Boolean(ages));
+      const drawn = opening || sc.key === "contact" ? { shape: sc.key === "contact" ? "contact" as Shape : b.shape, items: [] } : itemsFor(b.shape, mine, Boolean(ages), tables);
       // a shot starts a beat before its first word, the first at the scene's start; the opening holds till the question is asked
       const at = i === 0 ? 0 : Math.max(0, Math.min(sc.dur - 0.5, (said[b.k] ?? Infinity) - 0.15));
       return { shape: drawn.shape, k0: b.k, k1, at: Number.isFinite(at) ? at : sc.dur, end: sc.dur, figures: mine, items: drawn.items, place: b.place, camera: b.camera, flip: Boolean(b.flip), ...(b.caption ? { caption: b.caption } : {}), opening };
@@ -193,5 +200,5 @@ export function stickPlan(
     const kicker = sc.key === "lead" ? f.planLine : sc.key === "price" ? f.priceTitle : sc.key === "cover" ? f.coverTitle : sc.key === "contact" ? "" : f.planLine;
     return { key: sc.key, shape, start: sc.start, dur: sc.dur, words, starts: said, hookWords: hook, figures, items: main.items, kicker, road: span, shots };
   });
-  return { road, scenes: out, cast: story?.cast ?? null };
+  return { road, scenes: out, cast: story?.cast ?? null, table };
 }

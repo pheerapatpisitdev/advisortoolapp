@@ -3,6 +3,7 @@ import type { Product, SceneKey } from "./script";
 import { FORBIDDEN } from "./brief";
 import { spokenFigures, type SpokenFigure } from "./classic-fill";
 import { isAmount, shapeOf, type Shape } from "./stick-plan";
+import { TABLE_SHAPES, type TableShape } from "./stick-table";
 
 /**
  * แอนิเมชันแบบใหม่ told as a fresh story every clip (owner, 2026-12-18: "ทุกครั้งที่กดสร้างวิดีโอเนี่ยให้เอไอช่วยร่าง
@@ -49,7 +50,9 @@ const NEEDS: Partial<Record<Shape, number>> = { bars: 2, stairs: 2, steps: 2, sc
 /** a picture that walks the road of age, so needs a person's age */
 const ON_ROAD: Shape[] = ["savings", "road", "bench"];
 /** pictures with words drawn into them: never turned around */
-const HAS_TEXT: Shape[] = ["burden", "bars", "stairs", "steps", "list", "contact", "scale", "calendar"];
+const HAS_TEXT: Shape[] = ["burden", "bars", "stairs", "steps", "list", "contact", "scale", "calendar", ...TABLE_SHAPES];
+/** a picture with words over it holds the camera still */
+const still = (s: Shape) => s === "list" || s === "contact" || TABLE_SHAPES.includes(s as TableShape);
 export const flips = (s: Shape) => !HAS_TEXT.includes(s);
 
 /** what opens a clip while its question is asked */
@@ -149,11 +152,11 @@ function drawable(shape: Shape, p: StoryPart, road: boolean): boolean {
 }
 
 /** the pictures that may tell a part, the plan's own first */
-export function shapesFor(product: Product, p: StoryPart, road: boolean): Shape[] {
+export function shapesFor(product: Product, p: StoryPart, road: boolean, tables: TableShape[] = []): Shape[] {
   if (p.contact) return ["contact"];
   if (p.opening) return OPENINGS;
   const own = shapeOf(product, p.key);
-  const pool = [own, ...(BY_KEY[p.key] ?? []), ...THEME[product]];
+  const pool = [own, ...(BY_KEY[p.key] ?? []), ...THEME[product], ...tables];
   const ok = [...new Set(pool)].filter((s) => s !== "contact" && drawable(s, p, road));
   return ok.length ? ok : ["walk", "dream", "talk"];
 }
@@ -183,34 +186,78 @@ const CHAPTERS: Partial<Record<Shape, string[]>> = {
   clock: ["เวลาไม่เคยรอ", "วันเวลาผ่านไป"], tree: ["ปลูกไว้วันนี้", "ออกดอกออกผล"], mountain: ["ทีละก้าว", "ถึงจุดหมาย"],
   calendar: ["ทุกเดือน ทีละนิด"], jar: ["เก็บทีละนิด"], savings: ["เส้นทางของเงินออม"], road: ["ทางที่ยาวไกล"], bench: ["วันที่ได้พัก"],
   burden: ["ภาระบนบ่า"], desk: ["วันทำงานธรรมดา"], team: ["ทีมของเรา"], think: ["คำถามที่ต้องคิด"],
+  ledger: ["ตารางผลประโยชน์", "สิ่งที่ได้รับ"], cards: ["ไพ่ในมือเรา", "สิทธิ์ที่ได้รับ"], valuechart: ["เงินออมที่โตขึ้น"], slot: ["วันที่คุ้มค่า", "หมุนดูทีละปี"],
 };
 
 /** a whole storyboard picked at random within what each part allows: what a clip is told when the model is not */
-export function randomStory(product: Product, parts: StoryPart[][], road: boolean, cast: Cast, seed: number): StickStory {
+export function randomStory(product: Product, parts: StoryPart[][], road: boolean, cast: Cast, seed: number, tables: TableShape[] = []): StickStory {
   const r = rng(seed);
   // one place the story keeps coming back to, others visited
   const home = pickOf(r, ["home", "city", "park", "beach", "night"] as Place[]);
   let last: Shape | undefined;
   const scenes = parts.map((ps) => ps.map((p): StoryShot => {
-    const pool = shapesFor(product, p, road);
+    const pool = shapesFor(product, p, road, tables);
     const fresh = pool.filter((s) => s !== last);
     // the plan's own picture wins a third of the time, so the formula still shows
     const shape = !p.opening && !p.contact && r() < 0.33 && fresh.includes(pool[0]) ? pool[0] : pickOf(r, fresh.length ? fresh : pool);
     last = shape;
     const place = shape === "hospital" ? "hospital" : shape === "desk" || shape === "team" ? "office" : r() < 0.55 ? home : pickOf(r, ["none", "home", "city", "park", "beach", "night", "rain"] as Place[]);
-    const camera = shape === "list" || shape === "contact" ? "still" : pickOf(r, CAMERAS);
+    const camera = still(shape) ? "still" : pickOf(r, CAMERAS);
     const lines = CHAPTERS[shape];
     const caption = lines && r() < 0.6 ? pickOf(r, lines) : undefined;
     return { k: p.k, shape, place, camera, ...(flips(shape) && r() < 0.4 ? { flip: true } : {}), ...(caption ? { caption } : {}) };
   }));
-  return { v: 1, premise: "", cast, scenes };
+  return withTable({ v: 1, premise: "", cast, scenes }, parts, tables, seed);
+}
+
+/** where the plan's table is told best: the cover first, then what the money becomes, then any middle scene */
+const TABLE_KEYS: SceneKey[] = ["cover", "value", "total", "critical", "family", "payout", "riders", "compare", "price"];
+
+/**
+ * A storyboard that tells the plan's benefit table at least once (owner, 2026-12-18: "เอาตารางผลประโยชน์มาเป็น
+ * ลูกเล่นได้นะ"), twice when the plan has both its cover rows and its value table: the shot of the scene that suits
+ * it best takes the picture. One that already tells it is left as it is.
+ */
+export function withTable(story: StickStory, parts: StoryPart[][], tables: TableShape[], seed: number): StickStory {
+  if (!tables.length) return story;
+  const r = rng(seed + 7);
+  const has = (s: TableShape) => story.scenes.some((shots) => shots.some((x) => x.shape === s));
+  const want = (["ledger", "cards"] as TableShape[]).filter((s) => tables.includes(s)).length && !has("ledger") && !has("cards")
+    ? [pickOf(r, (["ledger", "cards"] as TableShape[]).filter((s) => tables.includes(s)))] : [];
+  if ((tables.includes("valuechart") || tables.includes("slot")) && !has("valuechart") && !has("slot")) {
+    want.push(pickOf(r, (["valuechart", "slot"] as TableShape[]).filter((s) => tables.includes(s))));
+  }
+  const scenes = story.scenes.map((s) => s.map((x) => ({ ...x })));
+  const used = new Set<string>();
+  for (const shape of want) {
+    const keys = shape === "valuechart" || shape === "slot" ? ["value", "price", ...TABLE_KEYS] : TABLE_KEYS;
+    let spot: [number, number] | null = null;
+    for (const key of keys) {
+      for (let s = 0; s < parts.length && !spot; s++) {
+        if (parts[s][0]?.key !== key) continue;
+        // the scene's last part, so the plan's own picture still opens it
+        for (let i = parts[s].length - 1; i >= 0; i--) {
+          const p = parts[s][i];
+          if (p.opening || p.contact || used.has(`${s}-${i}`)) continue;
+          spot = [s, i];
+          break;
+        }
+      }
+      if (spot) break;
+    }
+    if (!spot) continue;
+    used.add(`${spot[0]}-${spot[1]}`);
+    const old = scenes[spot[0]][spot[1]];
+    scenes[spot[0]][spot[1]] = { k: old.k, shape, place: old.place, camera: "still", ...(old.caption ? { caption: old.caption } : { caption: pickOf(r, CHAPTERS[shape] ?? ["ตารางผลประโยชน์"]) }) };
+  }
+  return { ...story, scenes };
 }
 
 /**
  * A storyboard as a model wrote it, made safe: every shot on the parts' own cuts, a picture the part allows, a known
  * place and camera, a chapter line without figures. What is missing or wrong is taken from `fallback`.
  */
-export function cleanStory(raw: unknown, product: Product, parts: StoryPart[][], road: boolean, fallback: StickStory): StickStory {
+export function cleanStory(raw: unknown, product: Product, parts: StoryPart[][], road: boolean, fallback: StickStory, tables: TableShape[] = []): StickStory {
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const rawScenes = Array.isArray(o.scenes) ? o.scenes : [];
   const cast = CASTS.includes(o.cast as Cast) ? (o.cast as Cast) : fallback.cast;
@@ -221,16 +268,16 @@ export function cleanStory(raw: unknown, product: Product, parts: StoryPart[][],
     return ps.map((p, i): StoryShot => {
       const x = shots[i] ?? {};
       const fb = fallback.scenes[s][i];
-      const pool = shapesFor(product, p, road);
+      const pool = shapesFor(product, p, road, tables);
       const shape = pool.includes(x.shape as Shape) ? (x.shape as Shape) : fb.shape;
       const place = PLACES.includes(x.place as Place) ? (x.place as Place) : fb.place;
-      const camera = shape === "list" || shape === "contact" ? "still" : CAMERAS.includes(x.camera as Camera) ? (x.camera as Camera) : fb.camera;
+      const camera = still(shape) ? "still" : CAMERAS.includes(x.camera as Camera) ? (x.camera as Camera) : fb.camera;
       const caption = cleanCaption(x.caption);
       const flip = flips(shape) && (x.flip === true || (x.flip === undefined && fb.flip === true));
       return { k: p.k, shape, place, camera, ...(flip ? { flip } : {}), ...(caption ? { caption } : {}) };
     });
   });
-  return { v: 1, premise, cast, scenes };
+  return withTable({ v: 1, premise, cast, scenes }, parts, tables, fallback.scenes.length);
 }
 
 /** a kept storyboard read back, or undefined when it does not fit these scenes (a clip made before it, or changed) */
@@ -281,6 +328,10 @@ export const SHAPE_HINTS: Record<Shape, string> = {
   talk: "ตัวละครพูด มีฟองคำพูด",
   qa: "คำถามแล้วหลอดไฟสว่าง",
   contact: "ตัวละครโบกมือข้างนามบัตรตัวแทน",
+  ledger: "ตารางผลประโยชน์ของแผนเขียนขึ้นทีละบรรทัด ตัวเลขนับขึ้น มีจุดทองติ๊กทีละข้อ",
+  cards: "ผลประโยชน์แต่ละข้อเป็นการ์ด ตัวละครแจกการ์ดออกไปทีละใบแล้วพลิกให้เห็นตัวเลข",
+  valuechart: "กราฟมูลค่าเงินสดโตขึ้นตามอายุ เทียบกับยอดออม จุดทองตรงอายุที่ขอคืนได้มากกว่าที่ออม",
+  slot: "ตารางรายปีหมุนเหมือนตู้สล็อต ไปหยุดที่ปีที่คุ้มค่าที่สุด"
 };
 export const PLACE_HINTS: Record<Place, string> = {
   none: "เวทีมืดเปล่า", home: "ในบ้าน", city: "เมือง ตึกสูง", hospital: "โรงพยาบาล", office: "ที่ทำงาน",
