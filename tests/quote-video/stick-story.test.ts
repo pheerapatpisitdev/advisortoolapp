@@ -119,7 +119,8 @@ describe("แอนิเมชันแบบใหม่ storyboard (stick-sto
         const b = randomStory(f.product, parts, Boolean(roadOf(f)), "family", seed, tables);
         const told = b.scenes.flat().map((x) => x.shape).filter((s) => tables.includes(s as never));
         expect(told.length, name).toBeGreaterThanOrEqual(1);
-        if (table?.rows) expect(told.some((s) => s === "valuechart" || s === "slot"), name).toBe(true);
+        // the policy value table itself, in every clip of a plan that has one
+        if (table?.rows) expect(told, name).toContain("slot");
         const plan = stickPlan(f, scenes, starts, hook, b);
         expect(plan.table?.cover.map((r) => r.amount)).toEqual(f.cover.slice(0, 5).map((r) => r.amount));
         for (const sc of plan.scenes) for (const sh of sc.shots) if (tables.includes(sh.shape as never)) expect(sh.camera).toBe("still");

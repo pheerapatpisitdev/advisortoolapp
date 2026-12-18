@@ -210,6 +210,7 @@ export function sceneOrder(middle: SceneKey[], length: VideoLength): SceneKey[] 
   // middle: the plan's scenes between the opening and the closing — price, cover, value, compare, critical or terms
   if (length === "short") return ["lead", "price", "contact"];
   if (length === "full") return ["lead", ...middle, "contact"];
-  if (length === "long") return ["lead", "story", ...middle, "qa", "contact"];
-  return ["lead", "story", ...middle, "versus", "qa", "steps", "contact"];
+  // no customer-question scene (owner, 2026-12-18: "การอธิบายในคลิปวิดีโอ ไม่ต้องมี ตัวอย่างคำถามจากลูกค้า")
+  if (length === "long") return ["lead", "story", ...middle, "contact"];
+  return ["lead", "story", ...middle, "versus", "steps", "contact"];
 }

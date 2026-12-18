@@ -233,6 +233,8 @@ export type VideoInput = (
    * and kept, so a redraw tells the same story; absent = each scene its plan's own picture
    */
   stickStory?: StickStory;
+  /** the written lines were checked against the plan's facts before the voice was made (fact-check.ts) */
+  checked?: boolean;
 };
 
 /** what a job's input hides; anything unreadable, and every clip made before the setting, hides nothing */

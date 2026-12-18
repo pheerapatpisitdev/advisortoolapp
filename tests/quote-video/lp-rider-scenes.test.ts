@@ -24,7 +24,7 @@ describe("Life Protect's rider scenes (owner, 2026-11-21)", () => {
     expect(keys(base)).toEqual(["lead", "price", "cover", "value", "contact"]);
     expect(keys({ ...base, riders: ALL })).toEqual(["lead", "price", "cover", "riders", "rider1", "rider2", "rider3", "rider4", "rider5", "payout", "value", "contact"]);
     // the longer clips keep their own scenes round them; the 15-second one stays three
-    expect(keys({ ...base, riders: ALL }, "max")).toEqual(["lead", "story", "price", "cover", "riders", "rider1", "rider2", "rider3", "rider4", "rider5", "payout", "value", "versus", "qa", "steps", "contact"]);
+    expect(keys({ ...base, riders: ALL }, "max")).toEqual(["lead", "story", "price", "cover", "riders", "rider1", "rider2", "rider3", "rider4", "rider5", "payout", "value", "versus", "steps", "contact"]);
     expect(keys({ ...base, riders: ALL }, "short")).toEqual(["lead", "price", "contact"]);
   });
 

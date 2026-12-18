@@ -93,7 +93,7 @@ describe("ไลฟ์เทรเชอร์ in วิดีโอนำเส
     const short = quoteVideoScript(f, "", "F", "short");
     expect(short.map((l) => l.key)).toEqual(["lead", "price", "contact"]);
     expect(short[1].voice).toBe("ออมปีละ 475,000 บาท จ่าย 12 ปีแล้วจบ ส่งต่อให้ครอบครัว 10 ล้านบาทค่ะ");
-    expect(quoteVideoScript(f, "", "F", "max").map((l) => l.key)).toEqual(["lead", "story", "price", "terms", "total", "value", "versus", "qa", "steps", "contact"]);
+    expect(quoteVideoScript(f, "", "F", "max").map((l) => l.key)).toEqual(["lead", "story", "price", "terms", "total", "value", "versus", "steps", "contact"]);
     expect(pageCaption(f)).toContain("Life Treasure");
     expect(pageCaption(f)).toContain("1.8 เท่าของที่ออม");
     for (const q of productQas("LIFETREASURE")) expect(q.a).not.toMatch(NEVER);

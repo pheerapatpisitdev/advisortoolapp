@@ -140,6 +140,60 @@ export function Backdrop({ place, t }: { place: Place; t: number }): ReactNode {
       );
     case "rain":
       return <g><Cloud x={260} y={GROUND - 590} op={0.5} /><Cloud x={840} y={GROUND - 620} s={0.85} op={0.5} /><Rain x0={20} x1={W - 20} t={t} op={0.6} /></g>;
+    // more places than a stage and a room (owner, 2026-12-18: "ไม่จำเป็นต้องต้องเป็นฉากเวทีหรือในบ้านเสมอไป")
+    case "road": {
+      // a road running away to the hills, its lane marks moving toward us
+      const hz = GROUND - 330;
+      const dash = (t * 0.6) % 1;
+      return (
+        <g {...faint}>
+          <path d={`M0 ${hz + 20} q270 -90 540 -20 q270 -70 540 10`} />
+          <path d={`M470 ${hz + 10} L60 ${GROUND} M610 ${hz + 10} L1020 ${GROUND}`} />
+          {[0, 1, 2, 3].map((i) => {
+            const k = (i + dash) / 4;
+            const y = lerp(hz + 20, GROUND, k * k);
+            return <path key={i} d={`M540 ${y} v${10 + 40 * k}`} stroke={S.gold} opacity={0.35} strokeWidth={4 + 6 * k} />;
+          })}
+          <path d={`M150 ${hz + 60} V${hz - 60}`} /><circle cx={150} cy={hz - 100} r={46} />
+          <path d={`M930 ${hz + 50} V${hz - 40}`} /><circle cx={930} cy={hz - 76} r={38} />
+        </g>
+      );
+    }
+    case "cafe":
+      return (
+        <g {...faint}>
+          <path d={`M110 ${GROUND - 760} h860 l-40 70 h-780 z`} />
+          {[0, 1, 2, 3, 4, 5].map((i) => <path key={i} d={`M${150 + i * 130} ${GROUND - 690} q65 40 130 0`} />)}
+          <rect x={150} y={GROUND - 640} width={780} height={260} rx={10} />
+          <path d={`M540 ${GROUND - 640} V${GROUND - 380}`} />
+          <path d={`M840 ${GROUND} V${GROUND - 170} M770 ${GROUND - 170} h140`} />
+          <path d={`M800 ${GROUND - 170} v-34 h34 v34 M870 ${GROUND - 170} v-28 h28 v28`} />
+          <path d={`M817 ${GROUND - 214} q8 -18 0 -30 M884 ${GROUND - 206} q8 -16 0 -26`} stroke={S.gold} opacity={0.3 + 0.2 * Math.sin(t * 3)} />
+        </g>
+      );
+    case "school":
+      return (
+        <g {...faint}>
+          <path d={`M560 ${GROUND - 520} L800 ${GROUND - 660} L1040 ${GROUND - 520} M590 ${GROUND - 520} V${GROUND} M1010 ${GROUND - 520} V${GROUND}`} />
+          {Array.from({ length: 6 }, (_, i) => <rect key={i} x={620 + (i % 3) * 130} y={GROUND - 470 + Math.floor(i / 3) * 150} width={70} height={80} rx={6} />)}
+          <path d={`M770 ${GROUND} v-110 h60 v110`} />
+          <path d={`M180 ${GROUND} V${GROUND - 620}`} />
+          <path d={`M180 ${GROUND - 620} q50 ${-10 + 12 * Math.sin(t * 3)} 100 0 v60 q-50 ${10 - 12 * Math.sin(t * 3)} -100 0 z`} fill={S.gold} stroke="none" opacity={0.3} />
+        </g>
+      );
+    case "hills":
+      return (
+        <g {...faint}>
+          <path d={`M520 ${GROUND - 330} a150 150 0 0 1 300 0`} stroke={S.gold} opacity={0.45} />
+          <path d={`M0 ${GROUND - 300} q240 -160 520 -10 q260 -150 560 -40`} />
+          <path d={`M0 ${GROUND - 150} q300 -110 600 -20 q240 -80 480 -10`} />
+          {[0, 1, 2].map((i) => {
+            const x = 220 + i * 90 + ((t * 30) % 200);
+            const y = GROUND - 620 - i * 30;
+            return <path key={i} d={`M${x} ${y} q14 -14 28 0 q14 -14 28 0`} strokeWidth={4} />;
+          })}
+        </g>
+      );
     default:
       return null;
   }

@@ -45,8 +45,8 @@ describe("quoteVideoScript", () => {
           expect(keys[0]).toBe("lead");
           expect(keys[keys.length - 1]).toBe("contact");
           if (length === "short") expect(keys).toEqual(["lead", "price", "contact"]);
-          if (length === "long") expect(keys).toEqual(expect.arrayContaining(["story", "qa"]));
-          if (length === "max") expect(keys).toEqual(expect.arrayContaining(["story", "versus", "qa", "steps"]));
+          if (length === "long") expect(keys).toEqual(expect.arrayContaining(["story"])); expect(keys, "no customer-question scene").not.toContain("qa");
+          if (length === "max") expect(keys).toEqual(expect.arrayContaining(["story", "versus", "steps"])); expect(keys, "no customer-question scene").not.toContain("qa");
           for (const x of s) {
             expect(x.voice.trim().length, x.key).toBeGreaterThan(0);
             expect(x.voice, x.key).not.toMatch(/\s{2}/);

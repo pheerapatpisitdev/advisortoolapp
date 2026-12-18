@@ -17,8 +17,12 @@ import { TABLE_SHAPES, type TableShape } from "./stick-table";
  * no digit. The storyboard is kept with the clip (VideoInput.stickStory), so a redraw tells the same story. Pure.
  */
 
-export type Place = "none" | "home" | "city" | "hospital" | "office" | "park" | "beach" | "night" | "rain";
-export const PLACES: Place[] = ["none", "home", "city", "hospital", "office", "park", "beach", "night", "rain"];
+export type Place = "none" | "home" | "city" | "hospital" | "office" | "park" | "beach" | "night" | "rain" | "road" | "cafe" | "school" | "hills";
+export const PLACES: Place[] = ["none", "home", "city", "hospital", "office", "park", "beach", "night", "rain", "road", "cafe", "school", "hills"];
+/** the places a story wanders through: out and about more than at home (owner, 2026-12-18: not always a stage or a room) */
+export const WANDER: Place[] = ["city", "park", "beach", "night", "road", "cafe", "school", "hills", "home", "rain"];
+/** a place under open sky, where the stage light is turned down */
+export const OUTDOORS: Place[] = ["city", "park", "beach", "night", "rain", "road", "school", "hills"];
 export type Camera = "still" | "push" | "pull" | "panL" | "panR";
 export const CAMERAS: Camera[] = ["still", "push", "pull", "panL", "panR"];
 /** who the figure lives the story with */
@@ -103,7 +107,7 @@ export function rng(seed: number) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-const pickOf = <T,>(r: () => number, xs: readonly T[]): T => xs[Math.floor(r() * xs.length) % xs.length];
+export const pickOf = <T,>(r: () => number, xs: readonly T[]): T => xs[Math.floor(r() * xs.length) % xs.length];
 
 const wordsOf = (voice: string) => voice.split(" ").filter(Boolean);
 
@@ -193,7 +197,7 @@ const CHAPTERS: Partial<Record<Shape, string[]>> = {
 export function randomStory(product: Product, parts: StoryPart[][], road: boolean, cast: Cast, seed: number, tables: TableShape[] = []): StickStory {
   const r = rng(seed);
   // one place the story keeps coming back to, others visited
-  const home = pickOf(r, ["home", "city", "park", "beach", "night"] as Place[]);
+  const home = pickOf(r, ["city", "park", "beach", "road", "cafe", "hills", "home"] as Place[]);
   let last: Shape | undefined;
   const scenes = parts.map((ps) => ps.map((p): StoryShot => {
     const pool = shapesFor(product, p, road, tables);
@@ -201,7 +205,7 @@ export function randomStory(product: Product, parts: StoryPart[][], road: boolea
     // the plan's own picture wins a third of the time, so the formula still shows
     const shape = !p.opening && !p.contact && r() < 0.33 && fresh.includes(pool[0]) ? pool[0] : pickOf(r, fresh.length ? fresh : pool);
     last = shape;
-    const place = shape === "hospital" ? "hospital" : shape === "desk" || shape === "team" ? "office" : r() < 0.55 ? home : pickOf(r, ["none", "home", "city", "park", "beach", "night", "rain"] as Place[]);
+    const place = shape === "hospital" ? "hospital" : shape === "desk" || shape === "team" ? "office" : r() < 0.4 ? home : pickOf(r, WANDER);
     const camera = still(shape) ? "still" : pickOf(r, CAMERAS);
     const lines = CHAPTERS[shape];
     const caption = lines && r() < 0.6 ? pickOf(r, lines) : undefined;
@@ -224,9 +228,9 @@ export function withTable(story: StickStory, parts: StoryPart[][], tables: Table
   const has = (s: TableShape) => story.scenes.some((shots) => shots.some((x) => x.shape === s));
   const want = (["ledger", "cards"] as TableShape[]).filter((s) => tables.includes(s)).length && !has("ledger") && !has("cards")
     ? [pickOf(r, (["ledger", "cards"] as TableShape[]).filter((s) => tables.includes(s)))] : [];
-  if ((tables.includes("valuechart") || tables.includes("slot")) && !has("valuechart") && !has("slot")) {
-    want.push(pickOf(r, (["valuechart", "slot"] as TableShape[]).filter((s) => tables.includes(s))));
-  }
+  // the policy value table itself, row by row, in every clip of a plan that has one (owner, 2026-12-18: "อาจจะเอาตัวตาราง
+  // มูลค่ากรมธรรม์มาเป็นลูกเล่นได้"); the chart of it comes as well when the storyboard chose it
+  if (tables.includes("slot") && !has("slot")) want.push("slot");
   const scenes = story.scenes.map((s) => s.map((x) => ({ ...x })));
   const used = new Set<string>();
   for (const shape of want) {
@@ -248,7 +252,8 @@ export function withTable(story: StickStory, parts: StoryPart[][], tables: Table
     if (!spot) continue;
     used.add(`${spot[0]}-${spot[1]}`);
     const old = scenes[spot[0]][spot[1]];
-    scenes[spot[0]][spot[1]] = { k: old.k, shape, place: old.place, camera: "still", ...(old.caption ? { caption: old.caption } : { caption: pickOf(r, CHAPTERS[shape] ?? ["ตารางผลประโยชน์"]) }) };
+    const caption = shape === "slot" ? "ตารางมูลค่ากรมธรรม์" : old.caption ?? pickOf(r, CHAPTERS[shape] ?? ["ตารางผลประโยชน์"]);
+    scenes[spot[0]][spot[1]] = { k: old.k, shape, place: old.place, camera: "still", caption };
   }
   return { ...story, scenes };
 }
@@ -336,4 +341,5 @@ export const SHAPE_HINTS: Record<Shape, string> = {
 export const PLACE_HINTS: Record<Place, string> = {
   none: "เวทีมืดเปล่า", home: "ในบ้าน", city: "เมือง ตึกสูง", hospital: "โรงพยาบาล", office: "ที่ทำงาน",
   park: "สวนสาธารณะ", beach: "ชายทะเล", night: "กลางคืน ดาว พระจันทร์", rain: "ฝนตก",
+  road: "ถนนเดินทาง ขับรถไกลๆ", cafe: "ร้านกาแฟ", school: "หน้าโรงเรียน (รับส่งลูก)", hills: "ภูเขา พระอาทิตย์ นกบิน",
 };

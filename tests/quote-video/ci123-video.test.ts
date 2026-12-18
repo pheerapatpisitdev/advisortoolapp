@@ -96,7 +96,7 @@ describe("CI 123 in วิดีโอนำเสนอ", () => {
     const short = quoteVideoScript(f, "", "F", "short");
     expect(short.map((l) => l.key)).toEqual(["lead", "price", "contact"]);
     expect(short[1].voice).toBe("ปีแรกออมแค่วันละ 19 บาท คุ้มครองโรคร้ายแรง 122 โรคค่ะ");
-    expect(quoteVideoScript(f, "", "F", "max").map((l) => l.key)).toEqual(["lead", "story", "price", "critical", "cover", "family", "versus", "qa", "steps", "contact"]);
+    expect(quoteVideoScript(f, "", "F", "max").map((l) => l.key)).toEqual(["lead", "story", "price", "critical", "cover", "family", "versus", "steps", "contact"]);
     expect(extraVoice("versus", f, {})).toBe("ถ้าเก็บเงินเองปีละ 6,911 บาท ก็มีเงินแค่นั้น แต่แผนนี้ ถ้าตรวจพบโรคร้ายแรง รับเงินก้อนสูงสุดถึง 1,000,000 บาทค่ะ");
     expect(pageCaption(f)).toContain("CI 123");
     expect(pageCaption(f)).toContain("122 โรค");

@@ -56,6 +56,7 @@ import { CLASSIC_BOXES } from "./table-geo";
 import { arcOf, extraOf, linesOf, loops, readLength, type Extra, type Told } from "./told";
 import { recipeOf, recipeScript, type RecipeKey } from "./recipes";
 import { writes } from "./brief";
+import { checkWritten } from "./fact-check";
 import { directStick, freshBrief } from "./stick-director";
 import { writeLines } from "./writer";
 import { cleanCustomerName, planInput, productOf, quoteVideoFacts, quoteVideoScript, sceneMotion, spokenBy, type QuoteVideoFacts, type SceneKey, type VideoInput } from "./script";
@@ -794,6 +795,19 @@ export async function produce(id: string, agentName: string): Promise<void> {
         row.input = { ...row.input, ...(stick ? { brief } : {}), lines };
         await setRow(id, { input: row.input });
         lap("lines written to the brief");
+      }
+    }
+    // the written lines checked against the plan before anything is voiced or drawn (fact-check.ts)
+    if (isQuoteInput(row.input) && row.input.lines && !row.input.checked) {
+      const facts = quoteVideoFacts(row.input);
+      if (facts) {
+        const length = readLength(row.input.length);
+        const customer = length === "short" ? "" : row.customer_name;
+        const script = quoteVideoScript(facts, customer, narrator, length, toldOf(row.input));
+        const c = await checkWritten(facts, row.input.lines, script, row.input.brief, stick ? seed : 0);
+        row.input = { ...row.input, lines: c.lines, checked: true };
+        await setRow(id, { input: row.input });
+        lap(`lines checked${c.ran ? ` (${c.model ?? "?"})` : " (rules only)"}: ${c.caught.length ? c.caught.map((x) => `${x.id}${x.fixed ? " fixed" : ""}: ${x.why}`).join("; ") : "nothing caught"}`);
       }
     }
     if (stick && isQuoteInput(row.input) && !row.input.stickStory) {

@@ -75,7 +75,7 @@ describe("อีซี่ โพรเทค 6 in วิดีโอนำเส
   it("tells the other lengths", () => {
     const f = quoteVideoFacts(PAGE)!;
     expect(quoteVideoScript(f, "", "F", "short").map((l) => l.key)).toEqual(["lead", "price", "contact"]);
-    expect(quoteVideoScript(f, "", "F", "max").map((l) => l.key)).toEqual(["lead", "story", "price", "cover", "total", "value", "versus", "qa", "steps", "contact"]);
+    expect(quoteVideoScript(f, "", "F", "max").map((l) => l.key)).toEqual(["lead", "story", "price", "cover", "total", "value", "versus", "steps", "contact"]);
     expect(pageCaption(f)).toContain("อีซี่ โพรเทค 6");
     for (const q of productQas("EASYPROTECT")) expect(q.a).not.toMatch(NEVER);
   });

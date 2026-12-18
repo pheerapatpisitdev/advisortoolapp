@@ -4,6 +4,7 @@ import { figureText, type SpokenFigure } from "./classic-fill";
 import type { QuoteVideoFacts } from "./script";
 import { bahtOf, isAmount, type StickPlan, type StickScene, type StickShot } from "./stick-plan";
 import { Backdrop, CastRow, moreArt } from "./stick-more";
+import { OUTDOORS } from "./stick-story";
 import { TABLE_SHAPES, tableArt, type TableShape } from "./stick-table";
 import {
   Bed, Box, Bubble, Bulb, Coin, CoinPile, Dome, easeOut, Figure, GROUND, H, Jar, lerp, mix, Paper, POSES, ramp, Shield, Spot,
@@ -410,15 +411,30 @@ function stageOf(plan: StickPlan, sc0: StickScene, sh: StickShot, t: number, con
   }
 }
 
+/** where the opening question sits: under the chapter line (top 200), above the stage's pictures */
+const HOOK_TOP = 262;
+const HOOK_H = 350;
+/** the largest letters that keep a question of this many letters inside the box; Thai runs ~0.5 em a letter, and
+ * whole words wrap, so a line holds a little less than it could */
+export function hookSizeFor(letters: number): number {
+  for (const size of [76, 68, 60, 54, 48, 44]) {
+    const perLine = (W - 140) / (size * 0.5);
+    const lines = Math.ceil((letters * 1.25) / perLine);
+    if (lines * size * 1.3 <= HOOK_H - 10) return size;
+  }
+  return 40;
+}
+
 /** the words over the stage: the question while it is asked, then the figure said last, large; before one, the scene's title */
 function Hero({ sc, t }: { sc: StickScene; t: number }) {
   const wrap: CSSProperties = { position: "absolute", left: 70, top: 230, width: W - 140, height: 380, flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center", fontFamily: "Prompt" };
   if (sc.hookWords && t < hookEnd(sc) + 0.3) {
-    // a long question in smaller letters, so it stays in four lines over the figure
+    // the opening question in letters small enough to stay inside its box, under the chapter line and above the
+    // picture (owner, 2026-12-18: lines and words crossed each other at the start), whatever its length
     const letters = sc.words.slice(0, sc.hookWords).join(" ").length;
-    const hookSize = letters > 90 ? 56 : letters > 64 ? 64 : 76;
+    const hookSize = hookSizeFor(letters);
     return (
-      <div style={box({ ...wrap, flexDirection: "row", flexWrap: "wrap", alignContent: "center", opacity: ramp(t, 0, 0.3) })}>
+      <div style={box({ ...wrap, top: HOOK_TOP, height: HOOK_H, flexDirection: "row", flexWrap: "wrap", alignContent: "center", justifyContent: "center", opacity: ramp(t, 0, 0.3) })}>
         {sc.words.slice(0, sc.hookWords).map((w, k) => <span key={k} style={{ fontSize: hookSize, fontWeight: 600, lineHeight: 1.3, marginRight: 18, color: saidAt(sc, k) <= t ? S.ink : S.faint }}>{w}</span>)}
       </div>
     );
@@ -452,9 +468,13 @@ function Hero({ sc, t }: { sc: StickScene; t: number }) {
 
 /** the voice's words, two lines at a time, each lit as it is said */
 function Words({ sc, t }: { sc: StickScene; t: number }) {
+  // the opening question is already written large above, so the line below waits until it is asked
+  if (sc.hookWords && t < hookEnd(sc) + 0.3) return null;
   const lines: number[][] = [];
   let len = 0;
   sc.words.forEach((w, k) => {
+    // the opening question was written large already, so the line below starts after it
+    if (k < (sc.hookWords ?? 0)) return;
     if (!lines.length || len + w.length > 30) { lines.push([]); len = 0; }
     lines[lines.length - 1].push(k);
     len += w.length + 1;
@@ -463,6 +483,7 @@ function Words({ sc, t }: { sc: StickScene; t: number }) {
   sc.words.forEach((_, k) => { if (saidAt(sc, k) <= t) now = k; });
   if (now < 0) return null;
   const line = lines.findIndex((l) => l.includes(now));
+  if (line < 0) return null;
   const pair = lines.slice(Math.floor(line / 2) * 2, Math.floor(line / 2) * 2 + 2);
   return (
     <div style={box({ position: "absolute", left: 60, top: 1500, width: W - 120, flexDirection: "column", alignItems: "center", fontFamily: "Prompt" })}>
@@ -516,6 +537,12 @@ export function StickFrame({ plan, facts, contact, T }: { plan: StickPlan; facts
     const next = plan.scenes[s + 1];
     return (s > 0 ? ramp(t, 0, XFADE) : 1) * (next && T >= next.start ? 1 - ramp(T - next.start, 0, XFADE) : 1);
   };
+  // the words over the stage hand over in turn, the old out before the new comes in, so two never print over each other
+  const wordsOp = (sc: StickScene, s: number) => {
+    const t = T - sc.start;
+    const next = plan.scenes[s + 1];
+    return (s > 0 ? ramp(t, XFADE * 0.5, XFADE) : 1) * (next && T >= next.start ? 1 - ramp(T - next.start, 0, XFADE * 0.5) : 1);
+  };
   // every shot on screen, drawn once
   const drawn = live.flatMap(({ sc, s }) => {
     const t = T - sc.start;
@@ -529,14 +556,17 @@ export function StickFrame({ plan, facts, contact, T }: { plan: StickPlan; facts
       <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ position: "absolute", left: 0, top: 0 }}>
         <StageDefs />
         <rect width={W} height={H} fill="url(#st-bg)" />
-        {drawn.map(({ s, i, sh, t, op, st }) => {
+        {drawn.map(({ sc, s, i, sh, t, op, st }) => {
           const u = t - sh.at;
           const spot = sh.flip ? W - st.spot : st.spot;
+          // the room behind the opening comes in once the opening question is said, so the question has the top alone
+          const room = sc.hookWords && i === 0 ? ramp(t, hookEnd(sc), hookEnd(sc) + 0.6) : 1;
           return (
             <g key={`${s}-${i}`} opacity={op}>
-              <g transform={cameraOf(sh, u, spot, 0.5)}><Backdrop place={TABLE_SHAPES.includes(sh.shape as TableShape) ? "none" : sh.place} t={t} /></g>
+              <g transform={cameraOf(sh, u, spot, 0.5)} opacity={room}><Backdrop place={TABLE_SHAPES.includes(sh.shape as TableShape) ? "none" : sh.place} t={t} /></g>
               <g transform={cameraOf(sh, u, spot)}>
-                <Spot x={spot} />
+                {/* under open sky the stage light is turned down, so it reads as a place and not a stage */}
+                <Spot x={spot} opacity={OUTDOORS.includes(sh.place) && !TABLE_SHAPES.includes(sh.shape as TableShape) ? 0.45 : 1} />
                 <g transform={sh.flip ? `translate(${W} 0) scale(-1 1)` : undefined}>{st.art}</g>
               </g>
             </g>
@@ -547,7 +577,7 @@ export function StickFrame({ plan, facts, contact, T }: { plan: StickPlan; facts
       {live.map(({ sc, s }) => {
         const t = T - sc.start;
         return (
-          <div key={s} style={{ position: "absolute", left: 0, top: 0, width: W, height: H, opacity: sceneOp(sc, s) }}>
+          <div key={s} style={{ position: "absolute", left: 0, top: 0, width: W, height: H, opacity: wordsOp(sc, s) }}>
             <Hero sc={sc} t={t} />
             {s === top.s ? <Words sc={sc} t={t} /> : null}
           </div>

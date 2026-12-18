@@ -139,7 +139,7 @@ describe("Global Savings 15/8 in วิดีโอนำเสนอ", () => {
   it("tells the longer clips with Global Savings' facts only", () => {
     const f = quoteVideoFacts(PAGE)!;
     const max = quoteVideoScript(f, "", "F", "max");
-    expect(max.map((l) => l.key)).toEqual(["lead", "story", "price", "cover", "index", "versus", "qa", "steps", "contact"]);
+    expect(max.map((l) => l.key)).toEqual(["lead", "story", "price", "cover", "index", "versus", "steps", "contact"]);
     expect(extraVoice("versus", f, {})).toBe("ออม 8 ปี รวม 400,000 บาท แผนนี้รับคืนการันตี 407,916 บาท ระหว่างนั้นยังคุ้มครองชีวิต และมีโอกาสได้โบนัสตามดัชนีโลกอีกค่ะ");
     expect(extraOf(f, {}).versus.note).toContain("ไม่การันตี");
     for (const q of productQas("GSAVING")) expect(`${q.q} ${q.a}`).not.toMatch(NEVER);
