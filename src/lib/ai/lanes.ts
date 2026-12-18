@@ -133,7 +133,7 @@ export function laneIds(saved: SavedLanes, key: LaneKey): string[] {
 const BOT_TASK = /^(route|small_talk|smalltalk|plan_info)(_|$)|^chat-review$/;
 
 /** the วิดีโอ group's text work: a clip's script (วิดีโอนำเสนอ's brief, คลิปตามโจทย์'s script, วิดีโอโฆษณา's plan) and its post text */
-export const VIDEO_SCRIPT_TASKS = new Set(["quote-video-brief", "prompt-story-script", "ad-video-script"]);
+export const VIDEO_SCRIPT_TASKS = new Set(["quote-video-brief", "quote-video-stick-story", "prompt-story-script", "ad-video-script"]);
 export const VIDEO_POST_TASKS = new Set(["quote-video-post"]);
 
 /** Studio's reading of a picture or a document: needs a model that reads pictures */

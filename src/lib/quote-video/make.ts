@@ -56,6 +56,7 @@ import { CLASSIC_BOXES } from "./table-geo";
 import { arcOf, extraOf, linesOf, loops, readLength, type Extra, type Told } from "./told";
 import { recipeOf, recipeScript, type RecipeKey } from "./recipes";
 import { writes } from "./brief";
+import { directStick, freshBrief } from "./stick-director";
 import { writeLines } from "./writer";
 import { cleanCustomerName, planInput, productOf, quoteVideoFacts, quoteVideoScript, sceneMotion, spokenBy, type QuoteVideoFacts, type SceneKey, type VideoInput } from "./script";
 import { clipLength, LOOP_TAIL, planScenes, sizeOf, type ScenePlan, type VideoSize } from "./timeline";
@@ -599,7 +600,7 @@ export function quotePartsFor(row: Pick<VideoRow, "customer_name"> & { input: Vi
   return {
     script, motion, plans, size,
     ...(motion ? { motion$: { theme: theme!, ...festivalOf(theme, row.input.festival), ...myColorOf(theme, row.input.myColor), ...extrasOf(row.input), ...(size !== "portrait" ? { size } : {}), sex: asker, facts, customer, narrator, contact, shown: { loop, extra: shown.extra, ...(shown.headline ? { headline: shown.headline } : {}), ...(priceJar ? { priceJar } : {}), ...(coverRoad ? { coverRoad } : {}) } } } : {}),
-    ...(!motion ? { classic$: { size, ...(row.input.art === "stick" && size === "portrait" ? { art: "stick" as const } : {}), facts, narrator, customer, contact, ...(chart ? { chart } : {}), ...(pen?.notes.length ? { notes: pen.notes } : {}), shown: { loop, extra: shown.extra, ...(shown.headline ? { headline: shown.headline } : {}), ...(hookWords ? { hookWords } : {}) }, layers } } : {}),
+    ...(!motion ? { classic$: { size, ...(row.input.art === "stick" && size === "portrait" ? { art: "stick" as const, ...(row.input.stickStory ? { story: row.input.stickStory } : {}) } : {}), facts, narrator, customer, contact, ...(chart ? { chart } : {}), ...(pen?.notes.length ? { notes: pen.notes } : {}), shown: { loop, extra: shown.extra, ...(shown.headline ? { headline: shown.headline } : {}), ...(hookWords ? { hookWords } : {}) }, layers } } : {}),
     ...(script$.script ? { scriptFace: script$.script } : {}),
   };
 }
@@ -780,14 +781,33 @@ export async function produce(id: string, agentName: string): Promise<void> {
     const gcpKey = await renderKeyOf();
     if (!gcpKey) throw new Error("no gcp key");
     const narrator = narratorOf(row.input);
+    // แอนิเมชันแบบใหม่ is a new story every time it is made (owner, 2026-12-18: "ทุกครั้งที่กดสร้างวิดีโอ ... ให้เอไอช่วยร่าง
+    // Story ขึ้นมาใหม่หมดเลย แต่ยังอยู่ในเคล้าโครงของสูตรแบบประกันเดิม"): its own seed for the voice's story and the storyboard
+    const stick = isQuoteInput(row.input) && row.input.art === "stick" && !row.input.ad;
+    const seed = Math.floor(Math.random() * 2 ** 31);
     // a brief the agent did not preview is written now, and kept with the clip so every scene drawer tells the same lines
     if (isQuoteInput(row.input) && writes(row.input.brief) && !row.input.lines) {
       const facts = quoteVideoFacts(row.input);
       if (facts) {
-        const { lines } = await writeLines(facts, row.input.brief, readLength(row.input.length));
-        row.input = { ...row.input, lines };
+        const brief = stick ? freshBrief(row.input.brief, facts, seed) : row.input.brief;
+        const { lines } = await writeLines(facts, brief, readLength(row.input.length), stick ? seed : 0);
+        row.input = { ...row.input, ...(stick ? { brief } : {}), lines };
         await setRow(id, { input: row.input });
         lap("lines written to the brief");
+      }
+    }
+    if (stick && isQuoteInput(row.input) && !row.input.stickStory) {
+      const facts = quoteVideoFacts(row.input);
+      if (facts) {
+        const length = readLength(row.input.length);
+        const customer = length === "short" ? "" : row.customer_name;
+        const told = toldOf(row.input);
+        const script = quoteVideoScript(facts, customer, narrator, length, told);
+        const hookWords = hookWordsOf(linesOf(facts, told), loops(told), customer, script[0]?.voice) ?? 0;
+        const { story, written, model } = await directStick(facts, script, hookWords, row.input.brief, seed);
+        row.input = { ...row.input, stickStory: story };
+        await setRow(id, { input: row.input });
+        lap(`storyboard ${written ? `written (${model ?? "?"})` : "picked at random"}: ${story.scenes.reduce((n, x) => n + x.length, 0)} shots`);
       }
     }
     const bar = progressBar(id);

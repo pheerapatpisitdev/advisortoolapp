@@ -2,7 +2,8 @@ import type { CSSProperties, ReactNode } from "react";
 import { STICK_COLORS as S } from "@/lib/card-theme";
 import { figureText, type SpokenFigure } from "./classic-fill";
 import type { QuoteVideoFacts } from "./script";
-import { bahtOf, isAmount, type StickPlan, type StickScene } from "./stick-plan";
+import { bahtOf, isAmount, type StickPlan, type StickScene, type StickShot } from "./stick-plan";
+import { Backdrop, CastRow, moreArt } from "./stick-more";
 import {
   Bed, Box, Bubble, Bulb, Coin, CoinPile, Dome, easeOut, Figure, GROUND, H, Jar, lerp, mix, Paper, POSES, ramp, Shield, Spot,
   StageDefs, W, walkPose, wavePose, clamp01,
@@ -26,13 +27,13 @@ export interface StickContact { name: string; phone: string; line?: string }
 const saidAt = (sc: StickScene, k: number) => sc.starts[k] ?? Infinity;
 /** the scene's figures said by t, with when */
 const saidBy = (sc: StickScene, list: SpokenFigure[], t: number) => list.map((f) => ({ f, at: saidAt(sc, f.k) })).filter((x) => x.at <= t);
-/** when the scene's first figure is said, or a beat in when it says none */
-const firstAt = (sc: StickScene) => Math.min(sc.figures.length ? saidAt(sc, sc.figures[0].k) : Infinity, Math.max(0.8, sc.dur * 0.35));
-/** the moment the plan gives: when the scene's largest amount is said, or a little past its middle when it says none */
-function giveAt(sc: StickScene) {
-  const big = sc.figures.filter(isAmount).reduce<SpokenFigure | undefined>((m, f) => (!m || bahtOf(f) > bahtOf(m) ? f : m), undefined);
+/** when the shot's first figure is said, or a beat in when it says none */
+const firstAt = (sc: StickScene, sh: StickShot) => Math.min(sh.figures.length ? saidAt(sc, sh.figures[0].k) : Infinity, sh.at + Math.max(0.8, (sh.end - sh.at) * 0.35));
+/** the moment the plan gives: when the shot's largest amount is said, or a little past its middle when it says none */
+function giveAt(sc: StickScene, sh: StickShot) {
+  const big = sh.figures.filter(isAmount).reduce<SpokenFigure | undefined>((m, f) => (!m || bahtOf(f) > bahtOf(m) ? f : m), undefined);
   const at = big ? saidAt(sc, big.k) : Infinity;
-  return Number.isFinite(at) ? at : Math.max(1, sc.dur * 0.55);
+  return Number.isFinite(at) ? at : sh.at + Math.max(1, (sh.end - sh.at) * 0.55);
 }
 /** what a figure is: the word the voice puts before it, when that is not a figure itself */
 function labelOf(sc: StickScene, f: SpokenFigure): string {
@@ -49,10 +50,16 @@ function ageX(plan: StickPlan, age: number) {
   if (!r) return W / 2;
   return R0 + ((age - r.from) / Math.max(1, r.to - r.from)) * (R1 - R0);
 }
+/** when a scene walks the road: in its shot on the road, else the whole scene */
+function roadWindow(sc: StickScene): [number, number] {
+  const on = sc.shots.find((x) => x.shape === "savings" || x.shape === "road" || x.shape === "bench");
+  return on && sc.shots.length > 1 ? [on.at + 0.3, Math.max(on.at + 0.9, on.end - 0.4)] : [0.3, Math.max(0.9, sc.dur - 0.9)];
+}
 /** how far along the road a scene stands at t: the age it has reached */
 function ageAt(sc: StickScene, t: number) {
   if (!sc.road) return 0;
-  return lerp(sc.road[0], sc.road[1], ramp(t, 0.3, Math.max(0.9, sc.dur - 0.9)));
+  const [a, b] = roadWindow(sc);
+  return lerp(sc.road[0], sc.road[1], ramp(t, a, b));
 }
 
 /** the road of age under the floor: the ages the plan marks, lit in gold up to `age` */
@@ -90,20 +97,19 @@ const Ask = ({ x, y, k, t }: { x: number; y: number; k: number; t: number }) => 
 ) : null);
 
 /** one scene's picture on the floor at scene time t; `spot` is where the light falls */
-function stageOf(plan: StickPlan, sc: StickScene, t: number, contact: StickContact): { art: ReactNode; spot: number; html?: ReactNode } {
-  const first = firstAt(sc);
-  const give = giveAt(sc);
+function stageOf(plan: StickPlan, sc0: StickScene, sh: StickShot, t: number, contact: StickContact, v: number): { art: ReactNode; spot: number; html?: ReactNode } {
+  // the shot's own picture and what it draws, over the scene's words and times
+  const sc: StickScene = { ...sc0, shape: sh.shape, items: sh.items };
+  const first = firstAt(sc, sh);
+  const give = giveAt(sc, sh);
   const giveK = ramp(t, give, give + 0.9);
-  const intro = ramp(t, 0, 0.5);
+  const u = t - sh.at;
+  const intro = ramp(u, 0, 0.5);
   const said = saidBy(sc, sc.items, t);
-  // the opening question, whatever the lead's picture is after it
-  if (sc.hookWords && t < hookEnd(sc) + 0.3) {
-    const x = 470;
-    return { spot: x, art: <><Figure x={x} pose={mix(POSES.stand, POSES.think, ramp(t, 0.3, 1.1))} opacity={intro} /><Ask x={x + 60} y={GROUND - 545} k={ramp(t, 1, 1.6)} t={t} /></> };
-  }
-  const t0 = sc.hookWords ? hookEnd(sc) + 0.3 : 0;
-  const u = t - t0;
   const enter = ramp(u, 0, 0.45);
+  const len = Math.max(0.6, sh.end - sh.at);
+  const more = moreArt(sh.shape, { t, u, len, enter, giveK, items: sh.items, saidAt: (f) => saidAt(sc, f.k), cast: plan.cast ?? "family", v });
+  if (more) return more;
   switch (sc.shape) {
     case "family": {
       const x = 360;
@@ -113,8 +119,12 @@ function stageOf(plan: StickPlan, sc: StickScene, t: number, contact: StickConta
           <>
             <Dome x0={190} x1={850} h={600} k={giveK} />
             <Figure x={x} pose={mix(POSES.stand, POSES.open, ramp(t, first, first + 0.6))} opacity={enter} />
-            <Figure x={560} pose={mix(POSES.stand, POSES.hold, ramp(t, first + 0.2, first + 0.8))} scale={0.84} opacity={ramp(u, 0.15, 0.6)} />
-            <Figure x={700} pose={mix(POSES.stand, POSES.cheer, ramp(t, first + 0.4, first + 1))} scale={0.6} opacity={ramp(u, 0.3, 0.75)} />
+            {plan.cast ? <CastRow cast={plan.cast} x={plan.cast === "team" ? 520 : 560} k={ramp(t, first, first + 0.8)} t={u} /> : (
+              <>
+                <Figure x={560} pose={mix(POSES.stand, POSES.hold, ramp(t, first + 0.2, first + 0.8))} scale={0.84} opacity={ramp(u, 0.15, 0.6)} />
+                <Figure x={700} pose={mix(POSES.stand, POSES.cheer, ramp(t, first + 0.4, first + 1))} scale={0.6} opacity={ramp(u, 0.3, 0.75)} />
+              </>
+            )}
           </>
         ),
       };
@@ -123,7 +133,7 @@ function stageOf(plan: StickPlan, sc: StickScene, t: number, contact: StickConta
       const x = 470;
       const words = ["ค่าบ้าน", "ค่าเรียนลูก", "ค่าใช้จ่าย"];
       // a box a second from the start, each pressing the figure lower, till the plan takes them
-      const room = Math.max(1.5, Math.min(3.2, give - t0 - 0.4));
+      const room = Math.max(1.5, Math.min(3.2, give - sh.at - 0.4));
       const n = Math.min(3, Math.floor(clamp01((u - 0.3) / room) * 3.999));
       const weight = n / 3;
       const pose = mix(mix(POSES.stand, mix(POSES.carry, POSES.bowed, weight), ramp(u, 0.1, 0.5)), POSES.open, giveK);
@@ -187,7 +197,8 @@ function stageOf(plan: StickPlan, sc: StickScene, t: number, contact: StickConta
     case "road": {
       const age = ageAt(sc, t);
       const x = ageX(plan, age);
-      const moving = Math.abs(ramp(t, 0.3, Math.max(0.9, sc.dur - 0.9)) - ramp(t + 0.05, 0.3, Math.max(0.9, sc.dur - 0.9))) > 1e-5;
+      const [wa, wb] = roadWindow(sc);
+      const moving = Math.abs(ramp(t, wa, wb) - ramp(t + 0.05, wa, wb)) > 1e-5;
       const old = age >= 70;
       const pose = moving ? walkPose(x * Math.PI / (old ? 70 : 95), old) : old ? POSES.old : POSES.point;
       const r = plan.road;
@@ -202,8 +213,9 @@ function stageOf(plan: StickPlan, sc: StickScene, t: number, contact: StickConta
     }
     case "bench": {
       const age = ageAt(sc, t);
-      const walkEnd = Math.max(0.9, sc.dur - 0.9) * 0.6;
-      const k = ramp(t, 0.3, walkEnd);
+      const [wa, wb] = roadWindow(sc);
+      const walkEnd = wa + (wb - wa) * 0.6;
+      const k = ramp(t, wa, walkEnd);
       const atAge = sc.road ? lerp(sc.road[0], sc.road[1], k) : age;
       const bx = Math.min(R1 - 60, ageX(plan, sc.road?.[1] ?? age) + 10);
       const x = sc.road ? Math.min(ageX(plan, atAge), bx) : 400;
@@ -363,7 +375,7 @@ function stageOf(plan: StickPlan, sc: StickScene, t: number, contact: StickConta
     }
     case "qa": {
       const x = 400;
-      const mid = Math.max(1, sc.dur * 0.45);
+      const mid = sh.at + Math.max(1, len * 0.45);
       const k = ramp(t, mid, mid + 0.5);
       return { spot: x, art: <><Figure x={x} pose={mix(POSES.think, POSES.cheer, k)} opacity={enter} /><Ask x={x + 60} y={GROUND - 545} k={1 - k} t={t} /><Bulb x={x + 120} y={GROUND - 680} k={k} /></> };
     }
@@ -371,9 +383,9 @@ function stageOf(plan: StickPlan, sc: StickScene, t: number, contact: StickConta
       const x = 250;
       return {
         spot: 400,
-        art: <Figure x={x} pose={mix(POSES.stand, wavePose(t), ramp(t, 0.3, 0.8))} opacity={intro} />,
+        art: <Figure x={x} pose={mix(POSES.stand, wavePose(t), ramp(u, 0.3, 0.8))} opacity={intro} />,
         html: (
-          <div style={box({ position: "absolute", left: 430, top: GROUND - 560, width: 590, height: 420, borderRadius: 36, border: `4px solid ${S.gold}`, flexDirection: "column", justifyContent: "center", padding: "0 44px", opacity: ramp(t, 0.4, 0.9), transform: `translateY(${(1 - easeOut((t - 0.4) / 0.6)) * 40}px)` })}>
+          <div style={box({ position: "absolute", left: 430, top: GROUND - 560, width: 590, height: 420, borderRadius: 36, border: `4px solid ${S.gold}`, flexDirection: "column", justifyContent: "center", padding: "0 44px", opacity: ramp(u, 0.4, 0.9), transform: `translateY(${(1 - easeOut((u - 0.4) / 0.6)) * 40}px)` })}>
             <div style={box({ fontFamily: "Prompt", fontSize: 30, color: S.mute })}>สนใจ ทักมาคุยกันได้</div>
             <div style={box({ fontFamily: "Prompt", fontWeight: 600, fontSize: 52, color: S.ink, marginTop: 8 })}>{contact.name}</div>
             <div style={box({ fontFamily: "Prompt", fontSize: 40, color: S.gold, marginTop: 18 })}>{contact.phone}</div>
@@ -384,7 +396,7 @@ function stageOf(plan: StickPlan, sc: StickScene, t: number, contact: StickConta
     }
     case "think": {
       const x = 470;
-      return { spot: x, art: <><Figure x={x} pose={POSES.think} opacity={enter} /><Ask x={x + 60} y={GROUND - 545} k={enter} t={t} /></> };
+      return { spot: x, art: <><Figure x={x} pose={mix(POSES.stand, POSES.think, ramp(u, 0.3, 1.1))} opacity={intro} /><Ask x={x + 60} y={GROUND - 545} k={ramp(u, 1, 1.6)} t={t} /></> };
     }
     default: {
       const x = 380;
@@ -458,43 +470,92 @@ function Words({ sc, t }: { sc: StickScene; t: number }) {
   );
 }
 
+/** shots within a scene cross over this long */
+const SHOT_X = 0.35;
+
+/** the shots of a scene seen at scene time t, each with how much of it shows */
+function shotsAt(sc: StickScene, t: number) {
+  return sc.shots.map((sh, i) => {
+    const next = sc.shots[i + 1];
+    const op = (i > 0 ? ramp(t, sh.at, sh.at + SHOT_X) : 1) * (next ? 1 - ramp(t, sh.end, sh.end + SHOT_X) : 1);
+    return { sh, i, op };
+  }).filter((x) => x.op > 0.001 && t >= x.sh.at);
+}
+
+/** the camera over a shot at shot time u: a slow push in, a pull back or a pan, around where the light falls */
+function cameraOf(sh: StickShot, u: number, spot: number, depth = 1): string {
+  const k = ramp(u, 0, Math.max(0.8, sh.end - sh.at + SHOT_X));
+  const cy = GROUND - 320;
+  switch (sh.camera) {
+    case "push": { const z = 1 + 0.1 * k * depth; return `translate(${spot} ${cy}) scale(${z}) translate(${-spot} ${-cy})`; }
+    case "pull": { const z = 1 + 0.1 * (1 - k) * depth; return `translate(${spot} ${cy}) scale(${z}) translate(${-spot} ${-cy})`; }
+    case "panL": return `translate(${lerp(50, -50, k) * depth} 0)`;
+    case "panR": return `translate(${lerp(-50, 50, k) * depth} 0)`;
+    default: return "";
+  }
+}
+
+/** a number that varies a picture from shot to shot, the same for the same shot */
+const variety = (s: number, i: number, sh: StickShot) => s * 7 + i * 3 + sh.k0;
+
 /** the clip at time T */
 export function StickFrame({ plan, facts, contact, T }: { plan: StickPlan; facts: QuoteVideoFacts; contact: StickContact; T: number }) {
   const live = plan.scenes.map((sc, s) => ({ sc, s })).filter(({ sc }) => T >= sc.start && T < sc.start + sc.dur);
   const top = live[live.length - 1] ?? { sc: plan.scenes[0], s: 0 };
   const tTop = T - top.sc.start;
   const age = top.sc.road ? ageAt(top.sc, tTop) : 0;
+  const sceneOp = (sc: StickScene, s: number) => {
+    const t = T - sc.start;
+    const next = plan.scenes[s + 1];
+    return (s > 0 ? ramp(t, 0, XFADE) : 1) * (next && T >= next.start ? 1 - ramp(T - next.start, 0, XFADE) : 1);
+  };
+  // every shot on screen, drawn once
+  const drawn = live.flatMap(({ sc, s }) => {
+    const t = T - sc.start;
+    const op = sceneOp(sc, s);
+    return shotsAt(sc, t).map(({ sh, i, op: o }) => ({ sc, s, sh, i, t, op: op * o, st: stageOf(plan, sc, sh, t, contact, variety(s, i, sh)) }));
+  });
+  // the chapter line of the shot said last
+  const said = [...drawn].reverse().find((d) => d.sh.caption);
   return (
     <div style={{ position: "absolute", left: 0, top: 0, width: W, height: H, background: S.black, overflow: "hidden" }}>
       <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ position: "absolute", left: 0, top: 0 }}>
         <StageDefs />
         <rect width={W} height={H} fill="url(#st-bg)" />
-        {live.map(({ sc, s }) => {
-          const t = T - sc.start;
-          const next = plan.scenes[s + 1];
-          const op = (s > 0 ? ramp(t, 0, XFADE) : 1) * (next && T >= next.start ? 1 - ramp(T - next.start, 0, XFADE) : 1);
-          const st = stageOf(plan, sc, t, contact);
-          return <g key={s} opacity={op}><Spot x={st.spot} />{st.art}</g>;
+        {drawn.map(({ s, i, sh, t, op, st }) => {
+          const u = t - sh.at;
+          const spot = sh.flip ? W - st.spot : st.spot;
+          return (
+            <g key={`${s}-${i}`} opacity={op}>
+              <g transform={cameraOf(sh, u, spot, 0.5)}><Backdrop place={sh.place} t={t} /></g>
+              <g transform={cameraOf(sh, u, spot)}>
+                <Spot x={spot} />
+                <g transform={sh.flip ? `translate(${W} 0) scale(-1 1)` : undefined}>{st.art}</g>
+              </g>
+            </g>
+          );
         })}
         <AgeRoad plan={plan} age={age} />
       </svg>
       {live.map(({ sc, s }) => {
         const t = T - sc.start;
-        const next = plan.scenes[s + 1];
-        const op = (s > 0 ? ramp(t, 0, XFADE) : 1) * (next && T >= next.start ? 1 - ramp(T - next.start, 0, XFADE) : 1);
-        const st = stageOf(plan, sc, t, contact);
         return (
-          <div key={s} style={{ position: "absolute", left: 0, top: 0, width: W, height: H, opacity: op }}>
+          <div key={s} style={{ position: "absolute", left: 0, top: 0, width: W, height: H, opacity: sceneOp(sc, s) }}>
             <Hero sc={sc} t={t} />
-            {st.html}
             {s === top.s ? <Words sc={sc} t={t} /> : null}
           </div>
         );
       })}
+      {drawn.map(({ s, i, op, st }) => (st.html ? <div key={`h${s}-${i}`} style={{ position: "absolute", left: 0, top: 0, width: W, height: H, opacity: op }}>{st.html}</div> : null))}
       <div style={box({ position: "absolute", left: 0, top: 92, width: W, flexDirection: "column", alignItems: "center", fontFamily: "Prompt" })}>
         <div style={box({ fontSize: 34, fontWeight: 600, color: S.soft })}>{facts.planLine}</div>
         <div style={box({ fontSize: 26, color: S.faint, marginTop: 6 })}>{facts.insuredLine}</div>
       </div>
+      {said ? (
+        <div key={`c${said.s}-${said.i}`} style={box({ position: "absolute", left: 0, top: 200, width: W, justifyContent: "center", fontFamily: "Prompt", opacity: said.op * ramp(said.t - said.sh.at, 0.1, 0.5) })}>
+          <div style={box({ fontSize: 30, fontWeight: 600, color: S.gold, letterSpacing: 1, padding: "2px 24px", borderTop: `2px solid ${S.goldDeep}`, borderBottom: `2px solid ${S.goldDeep}` })}>{said.sh.caption}</div>
+        </div>
+      ) : null}
       <div style={box({ position: "absolute", left: (W - 560) / 2, top: 1770, width: 560, height: 64, borderRadius: 32, border: `2px solid ${S.dim}`, justifyContent: "center", alignItems: "center", fontFamily: "Prompt", fontSize: 28, color: S.mute })}>
         {`${contact.name}${contact.line ? ` · LINE ${contact.line}` : contact.phone ? ` · ${contact.phone}` : ""}`}
       </div>

@@ -13,6 +13,7 @@ import type { StoryContext } from "./story-motion";
 import type { FhcSceneKey, FhcVideoFacts } from "./fhc";
 import type { FxProps } from "./fx";
 import type { RecipeKey } from "./recipes";
+import type { StickStory } from "./stick-story";
 
 /**
  * วิดีโอนำเสนอ's Motion Graphic clip drawn by Remotion (owner, 2026-10-17: "ต่อ Remotion เข้าแอปจริงเลย";
@@ -30,7 +31,7 @@ import type { RecipeKey } from "./recipes";
  * The version of the drawing code a clip's props are made for: the image refuses props of another
  * (remotion/src/Root.tsx). tests/quote-video/remotion-drawing.test.ts says when it must change.
  */
-export const REMOTION_DRAWING = "f00e954563f5";
+export const REMOTION_DRAWING = "f32f3181626f";
 
 /**
  * the Cloud Run job that renders them (remotion/cloudrun), started with the same key as clip-ffmpeg: one
@@ -157,6 +158,8 @@ export type ClassicClipProps = FxProps & {
   size: VideoSize;
   /** แอนิเมชันแบบใหม่ (owner, 2026-12-17): the same scenes drawn as the stick-figure stage (remotion/src/StickClip.tsx); none = the card */
   art?: "stick";
+  /** แอนิเมชันแบบใหม่'s storyboard, a new one each clip (owner, 2026-12-18; stick-story.ts); none = each scene its plan's own picture */
+  story?: StickStory;
   facts: QuoteVideoFacts;
   narrator: "F" | "M";
   customer: string;

@@ -1,3 +1,4 @@
+import type { StickStory } from "./stick-story";
 import type { ThemeKey } from "./theme-keys";
 import type { FestivalKey } from "./festival";
 import type { MyColor } from "@/lib/card-theme";
@@ -227,6 +228,11 @@ export type VideoInput = (
    * portrait clip in Thai; absent = the card, as every clip before it
    */
   art?: "stick";
+  /**
+   * แอนิเมชันแบบใหม่'s storyboard (owner, 2026-12-18: "ให้ดูเป็น Story"): drawn up when the clip is made (stick-director.ts)
+   * and kept, so a redraw tells the same story; absent = each scene its plan's own picture
+   */
+  stickStory?: StickStory;
 };
 
 /** what a job's input hides; anything unreadable, and every clip made before the setting, hides nothing */

@@ -31,7 +31,7 @@ export function StickClip(p: ClassicClipProps) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const plan = useMemo(() => {
     const starts = p.scenes.map((sc) => wordStarts(sc.frames, sc.voice.split(" ").filter(Boolean).length));
-    return stickPlan(p.facts, p.scenes, starts, p.shown.hookWords ?? 0);
+    return stickPlan(p.facts, p.scenes, starts, p.shown.hookWords ?? 0, p.story);
   }, [p]);
   if (!ready) return null;
   return (

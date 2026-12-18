@@ -1,5 +1,6 @@
 import type { Product, QuoteVideoFacts, SceneKey } from "./script";
 import { roadOf, spokenFigures, type Road, type SpokenFigure } from "./classic-fill";
+import { readStory, type Camera, type Cast, type Place, type StoryShot } from "./stick-story";
 
 /**
  * แอนิเมชันแบบใหม่ (owner, 2026-12-17: "ปรับใช้ทุกประกันได้เลยไหมครับ", "สร้างวิดีโออาจจะมีให้เลือก ว่าเป็นอนิเมชั่น
@@ -28,7 +29,9 @@ import { roadOf, spokenFigures, type Road, type SpokenFigure } from "./classic-f
  * talk — the figure talking, a speech bubble; qa — a question, then the bulb;
  * contact — the figure waves beside the agent's card.
  */
-export type Shape = "think" | "family" | "burden" | "hospital" | "shield" | "savings" | "road" | "bench" | "jar" | "bars" | "stairs" | "steps" | "list" | "team" | "talk" | "qa" | "contact";
+export type Shape = "think" | "family" | "burden" | "hospital" | "shield" | "savings" | "road" | "bench" | "jar" | "bars" | "stairs" | "steps" | "list" | "team" | "talk" | "qa" | "contact"
+  // a story's own pictures (owner, 2026-12-18: "อยากให้มีการใส่ซีนมากกว่านี้", "ให้ดูเป็น Story"; stick-story.ts)
+  | "rain" | "clock" | "phone" | "walk" | "dream" | "house" | "umbrella" | "hug" | "desk" | "tree" | "mountain" | "calendar" | "scale";
 
 /** each plan's own story, scene by scene: what is said there decides the picture (the scripts as they stood on 2026-12-18) */
 const BY_PLAN: Partial<Record<Product, Partial<Record<SceneKey, Shape>>>> = {
@@ -71,9 +74,30 @@ const amounts = (fs: SpokenFigure[]) => once(fs.filter(isAmount), bahtOf);
 /** the figures a choice is drawn from: what the voice offers, the plan's years among them, each once */
 const choices = (fs: SpokenFigure[]) => once(fs.filter((f) => f.label !== "อายุ"), (f) => f.value);
 
+/** one shot of a scene: a picture over some of its words (stick-story.ts); a scene with no storyboard is one or two */
+export interface StickShot {
+  shape: Shape;
+  /** the scene's word it starts on, and the one after its last */
+  k0: number;
+  k1: number;
+  /** when it starts and ends, in scene time */
+  at: number;
+  end: number;
+  /** the figures said in its words, and the ones its picture draws */
+  figures: SpokenFigure[];
+  items: SpokenFigure[];
+  place: Place;
+  camera: Camera;
+  flip: boolean;
+  caption?: string;
+  /** the opening question's shot */
+  opening: boolean;
+}
+
 /** one scene as it is drawn */
 export interface StickScene {
   key: SceneKey;
+  /** the picture of its main shot (after the opening question), and what that draws */
   shape: Shape;
   start: number;
   dur: number;
@@ -84,15 +108,16 @@ export interface StickScene {
   hookWords: number;
   /** every figure the voice says, after the question */
   figures: SpokenFigure[];
-  /** the ones the stage itself draws (bars, stairs, stones, the board) */
+  /** the ones the main shot draws (bars, stairs, stones, the board) */
   items: SpokenFigure[];
   /** the words over the stage before a figure is said */
   kicker: string;
   /** the road of age: the age it is lit to at the scene's start and at its end */
   road: [number, number] | null;
+  shots: StickShot[];
 }
 
-export interface StickPlan { road: Road | null; scenes: StickScene[] }
+export interface StickPlan { road: Road | null; scenes: StickScene[]; cast: Cast | null }
 
 /** the road's ages: where it starts, where paying ends, where it ends */
 function roadAges(r: Road) {
@@ -100,46 +125,73 @@ function roadAges(r: Road) {
   return { from: r.from, paid, gives: r.legs[1]?.from ?? paid, to: r.to };
 }
 
+/** what a picture draws from the figures said under it; the picture itself when they are too few to draw it */
+function itemsFor(shape: Shape, figures: SpokenFigure[], ages: boolean): { shape: Shape; items: SpokenFigure[] } {
+  let items: SpokenFigure[] = [];
+  if (shape === "bars" || shape === "stairs" || shape === "scale") { items = amounts(figures).slice(0, shape === "scale" ? 2 : 5); if (items.length < 2) shape = figures.length ? "list" : "talk"; }
+  if (shape === "steps") { items = choices(figures).slice(0, 4); if (items.length < 2) shape = figures.length ? "list" : "talk"; }
+  if (shape === "list") items = figures.slice(0, 4);
+  if (shape === "list" && !items.length) shape = "talk";
+  // the road needs a person's age: a plan priced by plan alone walks in place
+  if (!ages && (shape === "savings" || shape === "road" || shape === "bench")) shape = shape === "savings" ? "jar" : "talk";
+  return { shape, items };
+}
+
 /**
- * How the clip is drawn, scene by scene: the picture, what it writes, where the road of age is lit. `scenes` are the
- * แบบปกติ clip's own (ClassicClipProps), `starts` each scene's word times (ClassicClip wordStarts).
+ * How the clip is drawn, scene by scene: the shots, what each writes, where the road of age is lit. `scenes` are the
+ * แบบปกติ clip's own (ClassicClipProps), `starts` each scene's word times (ClassicClip wordStarts), `story` the clip's
+ * storyboard when it was told as a fresh story (stick-story.ts); without one each scene is its plan's own picture.
  */
 export function stickPlan(
   f: QuoteVideoFacts,
   scenes: { key: SceneKey; voice: string; start: number; dur: number }[],
   starts: number[][],
   hookWords: number,
+  rawStory?: unknown,
 ): StickPlan {
   const road = roadOf(f);
   const ages = road ? roadAges(road) : null;
+  const story = readStory(rawStory, scenes);
   let lit = ages?.from ?? 0;
   const out = scenes.map((sc, s): StickScene => {
     const words = sc.voice.split(" ").filter(Boolean);
     const hook = sc.key === "lead" ? hookWords : 0;
-    const figures = spokenFigures(words).filter((x) => x.k >= hook);
-    let shape = shapeOf(f.product, sc.key);
-    // a chart of fewer than two amounts, a board or stones with nothing to write: told by the figure alone
-    let items: SpokenFigure[] = [];
-    if (shape === "bars") { items = amounts(figures).slice(0, 5); if (items.length < 2) shape = figures.length ? "list" : "talk"; }
-    if (shape === "stairs") { items = amounts(figures).slice(0, 5); if (items.length < 2) shape = figures.length ? "list" : "talk"; }
-    if (shape === "steps") { items = choices(figures).slice(0, 4); if (items.length < 2) shape = figures.length ? "list" : "talk"; }
-    if (shape === "list") items = figures.slice(0, 4);
-    if (shape === "list" && !items.length) shape = "talk";
-    // the road needs a person's age: a plan priced by plan alone walks in place
-    if (!ages && (shape === "savings" || shape === "road" || shape === "bench")) shape = shape === "savings" ? "jar" : "talk";
+    const all = spokenFigures(words);
+    const figures = all.filter((x) => x.k >= hook);
+    const said = starts[s] ?? [];
+    // the shots: the storyboard's, else the opening question and the plan's own picture
+    const board: StoryShot[] = story?.scenes[s] ?? [
+      ...(hook && hook < words.length ? [{ k: 0, shape: "think" as Shape, place: "none" as Place, camera: "still" as Camera }] : []),
+      { k: hook && hook < words.length ? hook : 0, shape: shapeOf(f.product, sc.key), place: "none" as Place, camera: "still" as Camera },
+    ];
+    const shots = board.map((b, i): StickShot => {
+      const k1 = board[i + 1]?.k ?? words.length;
+      const mine = all.filter((x) => x.k >= b.k && x.k < k1 && x.k >= hook);
+      const opening = Boolean(hook) && b.k === 0 && i === 0 && board.length > 1;
+      const drawn = opening || sc.key === "contact" ? { shape: sc.key === "contact" ? "contact" as Shape : b.shape, items: [] } : itemsFor(b.shape, mine, Boolean(ages));
+      // a shot starts a beat before its first word, the first at the scene's start; the opening holds till the question is asked
+      const at = i === 0 ? 0 : Math.max(0, Math.min(sc.dur - 0.5, (said[b.k] ?? Infinity) - 0.15));
+      return { shape: drawn.shape, k0: b.k, k1, at: Number.isFinite(at) ? at : sc.dur, end: sc.dur, figures: mine, items: drawn.items, place: b.place, camera: b.camera, flip: Boolean(b.flip), ...(b.caption ? { caption: b.caption } : {}), opening };
+    }).filter((x) => x.at < sc.dur - 0.3 || x.at === 0);
+    shots.forEach((x, i) => { x.end = shots[i + 1]?.at ?? sc.dur; });
+    const main = shots.find((x) => !x.opening) ?? shots[0];
+    const shape = main.shape;
+    const onRoad = shots.some((x) => x.shape === "savings" || x.shape === "road" || x.shape === "bench");
     let span: [number, number] | null = null;
     if (ages) {
-      const want = shape === "bench" ? ages.gives
-        : sc.key === "lead" ? ages.from
-        : shape === "savings" || sc.key === "price" ? ages.paid
-        : shape === "road" || shape === "family" || sc.key === "cover" || sc.key === "value" || sc.key === "contact" ? ages.to
+      const bench = shots.some((x) => x.shape === "bench");
+      const want = bench ? ages.gives
+        : sc.key === "lead" && !onRoad ? ages.from
+        : shots.some((x) => x.shape === "savings") || sc.key === "price" ? ages.paid
+        : sc.key === "lead" ? ages.paid
+        : shots.some((x) => x.shape === "road" || x.shape === "family") || sc.key === "cover" || sc.key === "value" || sc.key === "contact" ? ages.to
         : lit;
-      const from = sc.key === "lead" || shape === "savings" ? ages.from : lit;
+      const from = sc.key === "lead" || shots.some((x) => x.shape === "savings") ? ages.from : lit;
       span = [from, want];
       lit = want;
     }
     const kicker = sc.key === "lead" ? f.planLine : sc.key === "price" ? f.priceTitle : sc.key === "cover" ? f.coverTitle : sc.key === "contact" ? "" : f.planLine;
-    return { key: sc.key, shape, start: sc.start, dur: sc.dur, words, starts: starts[s] ?? [], hookWords: hook, figures, items, kicker, road: span };
+    return { key: sc.key, shape, start: sc.start, dur: sc.dur, words, starts: said, hookWords: hook, figures, items: main.items, kicker, road: span, shots };
   });
-  return { road, scenes: out };
+  return { road, scenes: out, cast: story?.cast ?? null };
 }

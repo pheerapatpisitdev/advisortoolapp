@@ -51,6 +51,7 @@ const LABEL: Record<string, string> = {
   "content-edit": "Studio — เรนเดอร์คลิป",
   "quote-video-voice": "วิดีโอนำเสนอ — เสียงพากย์",
   "quote-video-render": "วิดีโอนำเสนอ — รวมเป็นวิดีโอ",
+  "quote-video-stick-story": "วิดีโอนำเสนอ — วางเรื่องแอนิเมชันแบบใหม่",
   // trials and checks
   probe: "ทดสอบกุญแจ",
   "content-bakeoff": "ทดลองเทียบโมเดล",
