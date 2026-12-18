@@ -1,7 +1,7 @@
 import { chat } from "@/lib/ai/client";
 import { parseJsonReply } from "@/lib/ai/json-reply";
 import type { StoryFigure } from "@/lib/quote-video/story";
-import { HEALTH2_LIMITS, META_LIMITS, SAVE_LIMITS, type DeviceLayout } from "@/lib/quote-video/story-knowledge";
+import { HEALTH2_LIMITS, META_LIMITS, SAVE_LIMITS, type DeviceLayout } from "@/lib/quote-video/device-layouts";
 import { DEVICES } from "@/lib/scene-library/devices";
 import { HEALTH2_FIXED as FIXED } from "@/lib/scene-library/health2-fixed";
 import { allowedFor, briefTax, checkDevice, checkMotion, checkScene, checkScript, checkShots, checkStage, deviceAllowed, forbiddenForPrompt, type TaxSources } from "./check";

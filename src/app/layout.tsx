@@ -4,7 +4,17 @@ import { RAIL_KEY } from "@/lib/shell/menu";
 import { siteOrigin } from "@/lib/site-url";
 import { MetaPixel } from "@/components/meta/Pixel";
 import { CountOpen } from "@/components/stats/CountOpen";
+import localFont from "next/font/local";
 import "./globals.css";
+
+const plexThai = localFont({
+  src: [
+    { path: "./api/card/IBMPlexSansThai-Regular.ttf", weight: "400" },
+    { path: "./api/card/IBMPlexSansThai-SemiBold.ttf", weight: "600" },
+  ],
+  variable: "--advisor-font",
+  display: "swap",
+});
 
 /**
  * What this app is called, and what it looks like when it leaves the browser.
@@ -40,7 +50,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     // the script sets data-shell before the first paint, which React did not render: hence the hush
-    <html lang="th" suppressHydrationWarning>
+    <html lang="th" className={plexThai.variable} suppressHydrationWarning>
       <head>
         {/* the folded menu, remembered, applied before paint so the page does not jump sideways */}
         <script dangerouslySetInnerHTML={{ __html: `try{if(localStorage.getItem("${RAIL_KEY}")==="1")document.documentElement.dataset.shell="rail"}catch(e){}` }} />

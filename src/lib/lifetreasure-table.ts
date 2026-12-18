@@ -36,6 +36,7 @@ export interface LifeTreasureTerm {
 
 export interface LifeTreasureTable {
   planCode: string;
+  planLabel?: string;
   ageMin: number;
   ageMax: number;
   /** true when the rate table has lapsed; then no price may be shown */
@@ -97,6 +98,7 @@ export function lifeTreasureTable(today: Date = new Date()): LifeTreasureTable {
 
   cached = {
     planCode: PLAN_CODE,
+    planLabel: plan.planLabel,
     ageMin,
     ageMax,
     rateVersion: rates.version,

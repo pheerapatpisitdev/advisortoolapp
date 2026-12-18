@@ -31,7 +31,7 @@ export function MetaCampaigns({ result, days }: {
         <h2 id="meta-campaigns" className="text-sm font-medium">แคมเปญที่สร้างใน Meta Ads Manager</h2>
         <span className="text-xs text-[var(--ct-mute)]">ดูผลอย่างเดียว · เปิด/หยุดใน Meta · เฉพาะที่มีการแสดงผลใน {days} วันล่าสุด</span>
       </div>
-      <div className="overflow-x-auto rounded-xl border border-[var(--ct-hair)] bg-[var(--ct-panel)]">
+      <div className="campaign-frame overflow-x-auto rounded-2xl border border-[var(--ct-hair)] bg-[var(--ct-panel)]">
         <table className="w-full min-w-[960px] border-collapse text-sm">
           <thead>
             <tr className="bg-[var(--ct-ground)]">
@@ -49,19 +49,19 @@ export function MetaCampaigns({ result, days }: {
               const cells = resultCells(r.result);
               return (
                 <tr key={r.key} className="hover:bg-[var(--ct-ground)]">
-                  <td className={`${td} min-w-[16rem]`}>
+                  <td className={`${td} campaign-name min-w-[16rem]`}>
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium">{r.name}</span>
                       <span className="rounded-full border border-[var(--ct-line)] px-2 py-0.5 text-xs text-[var(--ct-mute)]">สร้างใน Meta</span>
                     </div>
                     {r.accountName && <p className="mt-0.5 text-xs text-[var(--ct-mute)]">บัญชี {r.accountName}</p>}
                   </td>
-                  <td className={numCell}>{r.ads.toLocaleString("th-TH")}</td>
-                  <td className={numCell}>{cells.spend}</td>
-                  <td className={numCell}>{cells.impressions}</td>
-                  <td className={numCell}>{cells.clicks}</td>
-                  <td className={numCell}>{cells.messaging}</td>
-                  <td className={numCell}>{cells.perChat}</td>
+                  <td data-label="โฆษณา" className={numCell}>{r.ads.toLocaleString("th-TH")}</td>
+                  <td data-label="ใช้ไป" className={numCell}>{cells.spend}</td>
+                  <td data-label="การแสดงผล" className={numCell}>{cells.impressions}</td>
+                  <td data-label="คลิก" className={numCell}>{cells.clicks}</td>
+                  <td data-label="แชท" className={numCell}>{cells.messaging}</td>
+                  <td data-label="บาท/แชท" className={numCell}>{cells.perChat}</td>
                 </tr>
               );
             })}
@@ -69,9 +69,9 @@ export function MetaCampaigns({ result, days }: {
           <tfoot>
             <tr className="bg-[var(--ct-ground)] font-medium">
               <th scope="row" className="px-3 py-2 text-left">รวม {rows.length.toLocaleString("th-TH")} แคมเปญ</th>
-              <td className="px-3 py-2 text-right tabular-nums">{rows.reduce((n, r) => n + r.ads, 0).toLocaleString("th-TH")}</td>
+              <td data-label="โฆษณา" className="px-3 py-2 text-right tabular-nums">{rows.reduce((n, r) => n + r.ads, 0).toLocaleString("th-TH")}</td>
               {[foot.spend, foot.impressions, foot.clicks, foot.messaging, foot.perChat].map((v, i) => (
-                <td key={i} className="px-3 py-2 text-right tabular-nums whitespace-nowrap">{v}</td>
+                <td key={i} data-label={["ใช้ไป", "การแสดงผล", "คลิก", "แชท", "บาท/แชท"][i]} className="px-3 py-2 text-right tabular-nums whitespace-nowrap">{v}</td>
               ))}
             </tr>
           </tfoot>

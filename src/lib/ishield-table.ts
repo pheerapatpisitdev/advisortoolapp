@@ -31,6 +31,7 @@ export interface IShieldTerm {
 
 export interface IShieldTable {
   planCode: string;
+  planLabel?: string;
   ageMin: number;
   /** the oldest age any term takes; each term states its own */
   ageMax: number;
@@ -110,6 +111,7 @@ export function iShieldTable(today: Date = new Date()): IShieldTable {
 
   cached = {
     planCode: PLAN_CODE,
+    planLabel: plan.planLabel,
     ageMin,
     ageMax,
     rateVersion: rates.version,

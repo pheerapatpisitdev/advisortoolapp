@@ -190,6 +190,7 @@ export interface LifeProtectSharedCap {
 
 export interface LifeProtectTable {
   planCode: string;
+  planLabel?: string;
   ageMin: number;
   ageMax: number;
   /** true when the rate table has lapsed; then no price may be shown */
@@ -480,6 +481,7 @@ export function wPlanTable(PLAN_CODE: string, TERMS: WTermWords[], today: Date =
 
   const built: Omit<LifeProtectTable, "expired"> = {
     planCode: PLAN_CODE,
+    planLabel: plan.planLabel,
     ageMin,
     ageMax,
     rateVersion: rates.version,

@@ -2,7 +2,7 @@ import { checkDevice, type TaxSources } from "./check";
 import { deviceInfo } from "@/lib/scene-library/devices";
 import { isUploadId } from "@/lib/scene-library/upload-rules";
 import { numbersIn } from "@/lib/quote-video/brief";
-import { BAND_WORDS, HEALTH2_LAYOUTS, HEALTH2_WORDS, META_LAYOUTS, SAVE_LAYOUTS, type GroupBand } from "@/lib/quote-video/story-knowledge";
+import { BAND_WORDS, HEALTH2_LAYOUTS, HEALTH2_WORDS, META_LAYOUTS, SAVE_LAYOUTS, type GroupBand } from "@/lib/quote-video/device-layouts";
 import {
   MOTION_LIMITS, paints, plainShot, plainStage, SHOT_LIMITS, STAGE_LIMITS, type ActShot, type DeviceScene, type MotionKind, type MotionLayout, type PromptDesign, type PromptScene,
   WORD_PROPS, type StageCamera, type StageKind, type StageLayout, type StageProp, type StagePropKind,

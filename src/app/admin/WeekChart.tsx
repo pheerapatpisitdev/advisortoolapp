@@ -38,7 +38,7 @@ export function WeekChart({ counts, byDay }: Pick<Week, "counts" | "byDay">) {
             const today = i === byDay.length - 1;
             return (
               <div key={day.date} className="relative flex items-end justify-center">
-                <div className={`relative w-3/5 max-w-10 rounded-t-md motion-safe:transition-[height] ${today ? "bg-[var(--bot-navy)]" : "bg-[var(--bot-blue)]"}`}
+                <div className={`relative w-3/5 max-w-10 rounded-t-md motion-safe:transition-[height] ${today ? "bg-[var(--bot-ok)]" : "bg-[var(--bot-blue)]"}`}
                   style={{ height: `${(value / max) * 100}%` }}>
                   <span className="absolute -top-5 left-1/2 -translate-x-1/2 text-xs font-semibold tabular-nums">
                     <span className="sr-only">{shortDate.format(new Date(day.date))} </span>{value.toLocaleString("en-US")}

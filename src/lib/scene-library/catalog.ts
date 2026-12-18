@@ -2,7 +2,7 @@ import { DEVICES } from "./devices";
 import { promptLibraryHref, storyLibraryHref } from "./links";
 import { PICTURE_STYLES, PROMPT_FORMATS, type PictureStyle } from "@/lib/prompt-story/types";
 import { MUSIC_MOODS } from "@/lib/quote-video/fx";
-import type { DeviceLayout } from "@/lib/quote-video/story-knowledge";
+import type { DeviceLayout } from "@/lib/quote-video/device-layouts";
 import { INFO_SHELVES, infoArt, topicOf, type StoryTopic } from "@/lib/story/topics";
 
 /**

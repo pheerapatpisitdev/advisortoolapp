@@ -4,9 +4,9 @@ import { PageHead } from "./ui";
 import { WeekChart } from "./WeekChart";
 
 const amount = (value: number) => value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const card = "min-w-0 rounded-2xl border border-[var(--admin-rule)] bg-white";
+const card = "min-w-0 advisor-card";
 const heading = "text-base font-semibold text-[var(--bot-navy-deep)] sm:text-lg";
-const action = "inline-flex min-h-10 items-center justify-center gap-1.5 text-sm font-semibold text-[var(--bot-navy)] hover:underline";
+const action = "inline-flex min-h-[46px] items-center justify-center gap-1.5 text-sm font-semibold text-[var(--bot-navy)] hover:underline";
 
 function Arrow() {
   return (
@@ -123,7 +123,7 @@ export function OverviewDashboard({ attention, week, now }: Overview & { now: Da
   return (
     <>
       <PageHead title="ภาพรวมหลังบ้าน" hint={date}>
-        <a href="/admin" className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[var(--admin-rule)] bg-white px-3 text-sm font-semibold text-[var(--bot-navy)] hover:border-[var(--bot-blue)]">
+        <a href="/admin" className="inline-flex min-h-[46px] items-center gap-2 rounded-lg border border-[var(--admin-rule)] bg-white px-3 text-sm font-semibold text-[var(--bot-navy)] hover:border-[var(--bot-blue)]">
           <svg aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20 10a8.5 8.5 0 1 0-1.3 7M20 4v6h-6"/></svg>
           รีเฟรช
         </a>

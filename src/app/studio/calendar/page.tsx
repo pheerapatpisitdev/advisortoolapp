@@ -1,7 +1,7 @@
-import Link from "next/link";
+import { CalendarNav } from "./CalendarNav";
 import { finishAfter } from "@/lib/later";
 import {
-  boardDay, dayStart, monthGridDays, nextDayKey, parseMonth, shiftMonth, thaiMonthYear, timeOfDay, todayKey,
+  boardDay, dayStart, monthGridDays, nextDayKey, parseMonth, timeOfDay, todayKey,
   DROP_TIME, type BoardItem,
 } from "@/lib/content/calendar";
 import { modeName } from "@/lib/content/modes";
@@ -12,7 +12,6 @@ import { verifyDue } from "@/lib/content/publish-flow";
 import { forClient } from "@/lib/content/clip";
 import { listPublished, listWaiting, type ContentItem } from "@/lib/content/store";
 import { publishSetup } from "../publish";
-import { ChevronLeftIcon, ChevronRightIcon } from "../ui/icons";
 import { CalendarBoard, MonthList } from "./CalendarBoard";
 import { gatePage, placedBy } from "@/lib/auth/viewer";
 import { seesEveryPage } from "@/lib/auth/pages";
@@ -140,10 +139,6 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     }
     return `/studio/calendar?${q.toString()}`;
   };
-  const prev = shiftMonth(year, month, -1);
-  const next = shiftMonth(year, month, 1);
-  const toggle = (on: boolean) => `inline-flex min-h-tap items-center rounded-full px-4 text-sm ${on ? "bg-[var(--ct-soft)] font-medium text-[var(--ct-accent)]" : "text-[var(--ct-mute)]"}`;
-  const navBtn = "inline-flex min-h-tap min-w-11 items-center justify-center rounded-lg border border-[var(--ct-line)] bg-[var(--ct-panel)] px-3 text-sm";
 
   // the menu, the palette and the tabs come from ../layout.tsx
   return (
@@ -160,22 +155,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         ) : pageFilter && <span className="font-normal text-[var(--ct-mute)]">· {pageName(pageFilter)}</span>}
       </h1>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <Link href={query({ y: String(ty), m: String(tm) })} className={navBtn}>วันนี้</Link>
-          <Link href={query({ y: String(prev.year), m: String(prev.month) })} aria-label="เดือนก่อน" className={navBtn}>
-            <ChevronLeftIcon className="size-5" />
-          </Link>
-          <h2 className="min-w-36 text-center text-lg font-semibold sm:min-w-40">{thaiMonthYear(year, month)}</h2>
-          <Link href={query({ y: String(next.year), m: String(next.month) })} aria-label="เดือนถัดไป" className={navBtn}>
-            <ChevronRightIcon className="size-5" />
-          </Link>
-        </div>
-        <div className="flex items-center gap-1 rounded-full border border-[var(--ct-line)] bg-[var(--ct-panel)] p-1">
-          <Link href={query({ view: undefined })} aria-current={!listView ? "page" : undefined} className={toggle(!listView)}>เดือน</Link>
-          <Link href={query({ view: "list" })} aria-current={listView ? "page" : undefined} className={toggle(listView)}>รายการ</Link>
-        </div>
-      </div>
+      <CalendarNav year={year} month={month} today={today} query={query} listView={listView} />
 
       {listView ? (
         <MonthList items={items.filter((i) => i.day && cells.some((c) => c.day === i.day && c.inMonth))} />

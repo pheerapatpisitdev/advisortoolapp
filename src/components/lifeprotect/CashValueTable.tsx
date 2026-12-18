@@ -10,7 +10,7 @@ import { PrintButton } from "@/components/sales/PrintButton";
 import { PdfPrepare } from "@/components/sales/PdfPrepare";
 import { Watermark } from "@/components/sales/Watermark";
 import { CashValueChart } from "@/components/lifeprotect/CashValueChart";
-import { INSURER } from "@/lib/assistant/common";
+import { INSURER } from "@/lib/insurer";
 import { needsBraceRoom, penNotes } from "@/app/api/card/table/pen-notes";
 import { PenLayer } from "@/components/PenLayer";
 import type { ValueTableCard } from "@/lib/quote-card";

@@ -7,9 +7,9 @@ import type { HealthNow } from "@/lib/plan/needs";
 export type Money = number | "";
 
 export const INPUT =
-  "mt-1.5 w-full rounded-sm border border-[var(--lg-panel-line)] bg-[var(--lg-raise)] px-3 py-2.5 text-lg tabular-nums text-[var(--lg-white)]";
+  "mt-1.5 w-full rounded-xl border border-[var(--lg-panel-line)] bg-[var(--lg-raise)] px-3 py-2.5 text-lg tabular-nums text-[var(--lg-white)]";
 export const LABEL = "block text-sm text-[var(--lg-mute)]";
-export const PANEL = "space-y-4 rounded-sm border border-[var(--lg-hair)] bg-[var(--lg-panel)] p-5";
+export const PANEL = "space-y-4 rounded-xl border border-[var(--lg-hair)] bg-[var(--lg-panel)] p-5";
 
 export const n = (v: Money) => (v === "" ? 0 : v);
 
@@ -21,7 +21,7 @@ export function Choice<T extends string>({ value, options, onChange }: {
       {options.map(([v, label]) => (
         <button
           key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)}
-          className={`rounded-sm border px-2 py-2.5 text-sm transition-colors ${
+          className={`min-h-[46px] rounded-xl border px-2 py-2.5 text-sm transition-colors ${
             value === v ? "lg-metal-face border-[var(--lg-gold)] font-medium" : "border-[var(--lg-panel-line)] text-[var(--lg-mute)]"
           }`}
         >

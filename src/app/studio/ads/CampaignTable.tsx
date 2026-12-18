@@ -17,7 +17,7 @@ import { UnsyncedNote } from "./UnsyncedNote";
  * running now and what its sent ads did over the range, a ⋯ menu with ลบแคมเปญ, and the totals
  * at the foot. The switch turns off by pausing every send that is on (one question naming them
  * all) and on by switching on the newest send that can be, with the sent tab's own questions;
- * it is shut, saying why, while there is none to turn on or off. The table scrolls inside its own frame on a narrow screen.
+ * it is shut, saying why, while there is none to turn on or off. In a narrow panel, each row becomes a card with labelled metrics.
  */
 
 const STATE: Record<"on" | "paused" | "draft" | "unreadable", { label: string; tone: string }> = {
@@ -221,7 +221,7 @@ export function CampaignTable({ rows, results, resultsError, fetchedAt, unsynced
   const foot = footLine(rows, shown);
   return (
     <div className="space-y-2">
-      <div className="overflow-x-auto rounded-xl border border-[var(--ct-hair)] bg-[var(--ct-panel)]">
+      <div className="campaign-frame overflow-x-auto rounded-2xl border border-[var(--ct-hair)] bg-[var(--ct-panel)]">
         <table className="w-full min-w-[960px] border-collapse text-sm">
           <thead>
             <tr className="bg-[var(--ct-ground)]">
@@ -245,14 +245,14 @@ export function CampaignTable({ rows, results, resultsError, fetchedAt, unsynced
               const error = errors[row.id];
               return (
                 <tr key={row.id} aria-current={selected ? "true" : undefined} aria-busy={busy[row.id] || undefined} className={selected ? "bg-[var(--ct-soft)]" : "hover:bg-[var(--ct-ground)]"}>
-                  <td className={`${td} py-0`}>
+                  <td className={`${td} campaign-switch py-0`}>
                     <Switch
                       row={row} pageName={pageName} disabled={Boolean(busy[row.id])}
                       onBusy={(b) => setBusy((m) => ({ ...m, [row.id]: b }))}
                       onError={(e) => setErrors((m) => ({ ...m, [row.id]: e }))}
                     />
                   </td>
-                  <td className={`${td} min-w-[16rem]`}>
+                  <td className={`${td} campaign-name min-w-[16rem]`}>
                     <div className="flex flex-wrap items-center gap-2">
                       <Link href={open(row.id)} className="inline-flex min-h-11 items-center font-medium text-[var(--ct-accent)] hover:underline">{row.name}</Link>
                       <span className={`rounded-full px-2 py-0.5 text-xs ${state.tone}`}>{busy[row.id] ? "กำลังเปลี่ยน…" : state.label}</span>
@@ -261,14 +261,14 @@ export function CampaignTable({ rows, results, resultsError, fetchedAt, unsynced
                     <p className="mt-0.5 text-xs text-[var(--ct-mute)]">{row.planName}</p>
                     {error && <p role="alert" className="mt-1 break-words text-xs text-[var(--ct-alert)]">{error}</p>}
                   </td>
-                  <td className={numCell}>{row.unreadable ? <span className="text-[var(--ct-alert)]">อ่านไม่ได้</span> : `${row.drafts.toLocaleString("th-TH")} · ${row.sent.toLocaleString("th-TH")}`}</td>
-                  <td className={numCell}>{line.budget}</td>
-                  <td className={numCell}>{line.cells.spend}</td>
-                  <td className={numCell}>{line.cells.impressions}</td>
-                  <td className={numCell}>{line.cells.clicks}</td>
-                  <td className={numCell}>{line.cells.messaging}</td>
-                  <td className={numCell}>{line.cells.perChat}</td>
-                  <td className={`${td} py-0 text-right`}><RowMenu
+                  <td data-label="ร่าง · ส่งแล้ว" className={numCell}>{row.unreadable ? <span className="text-[var(--ct-alert)]">อ่านไม่ได้</span> : `${row.drafts.toLocaleString("th-TH")} · ${row.sent.toLocaleString("th-TH")}`}</td>
+                  <td data-label="งบ/วัน" className={numCell}>{line.budget}</td>
+                  <td data-label="ใช้ไป" className={numCell}>{line.cells.spend}</td>
+                  <td data-label="การแสดงผล" className={numCell}>{line.cells.impressions}</td>
+                  <td data-label="คลิก" className={numCell}>{line.cells.clicks}</td>
+                  <td data-label="แชท" className={numCell}>{line.cells.messaging}</td>
+                  <td data-label="บาท/แชท" className={numCell}>{line.cells.perChat}</td>
+                  <td className={`${td} campaign-options py-0 text-right`}><RowMenu
                       row={row} open={selected} pageId={pageId} disabled={Boolean(busy[row.id])}
                       onBusy={(b) => setBusy((m) => ({ ...m, [row.id]: b }))}
                       onError={(e) => setErrors((m) => ({ ...m, [row.id]: e }))}
@@ -281,12 +281,12 @@ export function CampaignTable({ rows, results, resultsError, fetchedAt, unsynced
             <tr className="bg-[var(--ct-ground)] font-medium">
               <td className="px-3 py-2" />
               <th scope="row" className="px-3 py-2 text-left">รวม {rows.length.toLocaleString("th-TH")} แคมเปญ</th>
-              <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">{foot.drafts.toLocaleString("th-TH")} · {foot.sent.toLocaleString("th-TH")}
+              <td data-label="ร่าง · ส่งแล้ว" className="px-3 py-2 text-right tabular-nums whitespace-nowrap">{foot.drafts.toLocaleString("th-TH")} · {foot.sent.toLocaleString("th-TH")}
                 {foot.unreadable > 0 && <span className="block text-xs font-normal text-[var(--ct-alert)]">({UNREADABLE} {foot.unreadable.toLocaleString("th-TH")} แคมเปญ)</span>}
               </td>
-              <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">{foot.budget}</td>
+              <td data-label="งบ/วัน" className="px-3 py-2 text-right tabular-nums whitespace-nowrap">{foot.budget}</td>
               {[foot.cells.spend, foot.cells.impressions, foot.cells.clicks, foot.cells.messaging, foot.cells.perChat].map((v, i) => (
-                <td key={i} className="px-3 py-2 text-right tabular-nums whitespace-nowrap">{v}</td>
+                <td key={i} data-label={["ใช้ไป", "การแสดงผล", "คลิก", "แชท", "บาท/แชท"][i]} className="px-3 py-2 text-right tabular-nums whitespace-nowrap">{v}</td>
               ))}
               <td className="px-3 py-2" />
             </tr>

@@ -213,3 +213,18 @@ body:has(.group-insurance) { background: var(--gi-ground); }
 @media print {
   .group-insurance:has(.gi-print-page) { background: none !important; min-height: 0 !important; }
 }
+
+/* Only the standalone preview can zoom. Print uses the unscaled A4 rules above. */
+.gi-preview-toggle { display: none; }
+@media screen and (max-width: 794px) {
+  .gi-preview-toggle {
+    display: block;
+    margin: 0 auto;
+    min-height: 44px;
+    padding: 0 16px;
+    color: var(--bot-navy);
+    background: white;
+  }
+  #gi-preview { overflow-x: auto; }
+  #gi-preview[data-expanded="false"] .gi-sheet { zoom: var(--sheet-fit, 1); }
+}

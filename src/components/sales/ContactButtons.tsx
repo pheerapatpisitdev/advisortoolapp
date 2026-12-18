@@ -80,8 +80,8 @@ export function ContactButtons(
   ].filter((p): p is Piece => Boolean(p)), [cardPath, cardLabel, tableCardPath, diseaseCardPath, tableLabel, w]);
 
   const shape = compact
-    ? "rounded-sm px-3 py-2.5 text-center text-sm font-medium"
-    : "rounded-sm px-5 py-3.5 text-center font-medium tracking-wide";
+    ? "min-h-[46px] rounded-xl px-3 py-2.5 text-center text-sm font-medium"
+    : "rounded-xl px-5 py-3.5 text-center font-medium tracking-wide";
   const main = `${shape} bg-[var(--lg-gold)] text-[var(--lg-ground)] disabled:opacity-50`;
   const quiet = `${shape} border border-[var(--lg-panel-line)] text-[var(--lg-mute)]`;
 
