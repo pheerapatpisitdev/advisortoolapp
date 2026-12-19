@@ -168,12 +168,21 @@ export type StageProp = { kind: StagePropKind; word?: string; value?: number; un
 /** the props that carry a word of their own (checkShot requires it; the editor asks for it) */
 export const WORD_PROPS: readonly StagePropKind[] = ["umbrella", "shield", "closed", "cloud"];
 /** one story shot; `words` = the heading [small, big], small may be "" */
-export type ActShot = { place: StagePlace; cast: StageActor[]; props: StageProp[]; camera: StageCamera; words?: [string, string] };
+export type ActShot = { family?: import("./stage/family").Beat; place: StagePlace; cast: StageActor[]; props: StageProp[]; camera: StageCamera; words?: [string, string] };
 
 export const SHOT_LIMITS = { small: 22, big: 22, label: 16, word: 12, unit: 10, cast: 2, props: 2, shots: 3 };
 
-/** a scene's length divided equally among its shots */
-export function shotTimes(n: number, dur: number): { at: number; dur: number }[] {
+/** Legacy shots keep equal time. Family weights scale to the actual voice timeline. */
+export function shotTimes(n: number, dur: number, shots?: ActShot[]): { at: number; dur: number }[] {
+  if (shots?.length === n && shots.every(s => s.family && s.family.weight > 0)) {
+    const sum = shots.reduce((v,s) => v+s.family!.weight,0);
+    let weight = 0;
+    return shots.map(s => {
+      const at = dur * weight / sum;
+      weight += s.family!.weight;
+      return { at, dur: dur * weight / sum - at };
+    });
+  }
   const each = dur / n;
   return Array.from({ length: n }, (_, i) => ({ at: i * each, dur: each }));
 }
@@ -229,6 +238,7 @@ export interface PromptStoryInput {
   design?: PromptDesign;
   /** ละครตัวเส้น's look; none reads as white (readStageLook) */
   stageLook?: StageLook;
+  familyRevision?: string;
   /**
    * ภาพสไตล์ (คลังแอนิเมชัน phase 3): an approved style picture's upload id, sent to the painter as the
    * reference whose palette and line it follows; the words, subtitles and cards still follow `style`

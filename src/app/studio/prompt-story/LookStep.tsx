@@ -15,7 +15,8 @@ export interface Look { size: VideoSize; narrator: "F" | "M"; voice: string; gem
 
 const label = "mb-1 block text-sm font-medium";
 
-export function LookStep({ look, pick, customer, setCustomer, eleven, prices }: {
+export function LookStep({ portraitOnly, look, pick, customer, setCustomer, eleven, prices }: {
+  portraitOnly?: boolean;
   look: Look;
   pick: (next: Partial<Look>) => void;
   customer: string;
@@ -26,7 +27,7 @@ export function LookStep({ look, pick, customer, setCustomer, eleven, prices }: 
 
   return (
     <div className="space-y-3">
-      <SizePicker size={look.size} pick={(size) => pick({ size })} />
+      {portraitOnly ? <p className="text-sm">ลายเส้นครอบครัว A · แนวตั้ง 9:16</p> : <SizePicker size={look.size} pick={(size) => pick({ size })} />}
       <VoicePicker
         id="ps-voice" pick={look} eleven={eleven} extraBaht={priceBaht(prices.elevenExtra)}
         onPick={(p) => pick(p)}

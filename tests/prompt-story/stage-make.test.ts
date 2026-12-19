@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Viewer } from "@/lib/auth/access";
 import { DEFAULT_PRICES, pictureSatang } from "@/lib/wallet/prices";
 import { PAINTERS } from "@/lib/content/models";
+import { animate } from "@/lib/prompt-story/stage/family";
 import { promptStoryPrice, type PromptScene, type PromptStoryInput } from "@/lib/prompt-story/types";
 
 /**
@@ -114,7 +115,7 @@ const lib = vi.hoisted(() => ({ okUploads: vi.fn(), uploadFile: vi.fn(), assetPi
 vi.mock("@/lib/scene-library/uploads", () => ({ okUploads: (...a: unknown[]) => lib.okUploads(...a), uploadFile: (...a: unknown[]) => lib.uploadFile(...a) }));
 vi.mock("@/lib/prompt-story/asset-picture", () => ({ assetPicture: (...a: unknown[]) => lib.assetPicture(...a) }));
 
-const { createPromptStory, deleteVideo, finishVideo, isStuck, produce, redrawPicture, sweepStuckVideos, voiceFullUntil } = await import("@/lib/quote-video/make");
+const { cancelVideo, createPromptStory, deleteVideo, finishVideo, isStuck, produce, redrawPicture, sweepStuckVideos, voiceFullUntil } = await import("@/lib/quote-video/make");
 const { clipStates } = await import("@/lib/quote-video/rows");
 const { VOICE_FULL } = await import("@/lib/quote-video/voice-quota");
 const { paidLine } = await import("@/lib/quote-video/paid-line");
@@ -195,6 +196,34 @@ const doneStage = async () => {
 };
 
 describe("ละครตัวเส้น clip", () => {
+  it("requires the approved family revision, holds only once and releases the draft on cancellation", async () => {
+    freeUsedUp();
+    const revision = randomUUID();
+    // PostgREST ->> compares the scalar as text.
+    Object.assign(db.drafts[0], { brief: { family: true }, script: { revision, approved: "3" } });
+    const v = stage({
+      familyRevision: revision, stageLook: "cream", size: "portrait",
+      scenes: input().scenes.map((s, i) => ({
+        ...s, picture: "", shots: [animate({ pose: (["ask", "think", "walk"] as const)[i], weight: 8 })],
+      })),
+    });
+    for (const familyRevision of [undefined, randomUUID()]) {
+      expect(await createPromptStory(agent, { ...v, familyRevision }, "")).toHaveProperty("refusal");
+    }
+    expect(wallet.holdWallet).not.toHaveBeenCalled();
+    const made = await createPromptStory(agent, v, "");
+    if (!("id" in made)) throw new Error(made.refusal);
+    const row = rowOf(made.id);
+    expect(row.input).toMatchObject({ familyRevision: revision, scenes: v.scenes });
+    expect(await createPromptStory(agent, v, "")).toHaveProperty("refusal");
+    expect(wallet.holdWallet).toHaveBeenCalledTimes(1);
+    expect(wallet.holdWallet).toHaveBeenCalledWith("a1", DEFAULT_PRICES.videoPrompt, "quote-video-prompt");
+    const hold = row.hold_id;
+    expect(await cancelVideo("a1", made.id, String)).toBe("cancelled");
+    expect(wallet.releaseWallet).toHaveBeenCalledWith(hold);
+    expect(db.drafts[0].made_clip_id).toBeNull();
+  });
+
   it("keeps design 'stage' on the row (keptInput) and drops any other design", async () => {
     const made = await createPromptStory(agent, stage(), "");
     expect(rowOf((made as { id: string }).id).input).toMatchObject({ design: "stage" });

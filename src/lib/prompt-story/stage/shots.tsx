@@ -69,7 +69,7 @@ export const ZOOM = { in: 1.35, out: 1.25, follow: 1.15 } as const;
  */
 export function sceneShotAt(scene: PromptScene, dur: number, t: number): { index: number; u: number; fade: number; at: number; dur: number } {
   const n = Math.max(1, scene.shots?.length ?? 1);
-  const times = shotTimes(n, dur);
+  const times = shotTimes(n, dur, scene.shots);
   let index = 0;
   for (let i = 1; i < n; i++) if (t >= times[i].at) index = i;
   const { at, dur: d } = times[index];

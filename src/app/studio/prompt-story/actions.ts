@@ -1,4 +1,6 @@
 "use server";
+import { direct, familyWriting, initialBoard, matchesApproval, mergeDirection, updateBoard } from "@/lib/prompt-story/stage/family-production";
+import type { Board } from "@/lib/prompt-story/stage/family";
 import { runLater } from "@/lib/later";
 import { clipProduce, clipRedraw } from "@/lib/quote-video/jobs";
 import { requireMember } from "@/lib/auth/viewer";
@@ -19,8 +21,8 @@ import { geminiVoice } from "@/lib/voice/gemini";
 import { mayPromptStory, PROMPT_STORY_CLOSED } from "@/lib/prompt-story/access";
 import { BRIEF_MAX, checkedPromptStory, HOURLY_LIMIT, REWRITES_PER_DRAFT, SCENE_COUNTS } from "@/lib/prompt-story/checked";
 import { isPromptFormat, isSceneCount, type SceneCount } from "@/lib/prompt-story/types";
-import { draftsUpTo, dropDraft, keepRewrite, saveDraft, takeRewrite, writeDraft } from "@/lib/prompt-story/drafts";
-import { rewriteScene, writeStory } from "@/lib/prompt-story/writer";
+import { familyDraft, replaceFamily, draftsUpTo, dropDraft, keepRewrite, saveDraft, takeRewrite, writeDraft } from "@/lib/prompt-story/drafts";
+import { defaultAsk, rewriteScene, writeStory } from "@/lib/prompt-story/writer";
 import type { PromptScene } from "@/lib/prompt-story/types";
 import type { Made } from "@/app/studio/quote-video/actions";
 import { closedFor } from "@/lib/switches/store";
@@ -51,12 +53,12 @@ async function passRefusal(viewer: Viewer): Promise<string | null> {
 export type FigureNums = { age: number; sumAssured: number; annual: number; monthly: number };
 
 export type WrittenPromptStory =
-  | { ok: true; id: string; title: string; caption: string; scenes: PromptScene[]; notes: number[]; figureNums: FigureNums | null }
+  | { ok: true; id: string; title: string; caption: string; scenes: PromptScene[]; notes: number[]; figureNums: FigureNums | null; board?:Board }
   | { ok: false; error: string };
 
 // stageLook rides along with the page's write call but is drawing-only: the script is the same in both looks, so it is
 // neither read here nor stored on the draft (makePromptStory carries it to the clip)
-export async function writePromptStory(v: { brief: string; scenes: SceneCount; figure?: unknown; format?: unknown; design?: unknown; stageLook?: unknown }): Promise<WrittenPromptStory> {
+export async function writePromptStory(v: { brief: string; scenes: SceneCount; figure?: unknown; format?: unknown; design?: unknown; stageLook?: unknown; family?:boolean }): Promise<WrittenPromptStory> {
   const viewer = await requireMember();
   if (!mayPromptStory(viewer)) return { ok: false, error: PROMPT_STORY_CLOSED };
   const closed = await closedFor(viewer, "prompt-story");
@@ -79,7 +81,8 @@ export async function writePromptStory(v: { brief: string; scenes: SceneCount; f
   const format = isPromptFormat(v.format) ? v.format : undefined;
   // โมชันกราฟิก and ละครตัวเส้น only as the exact words; anything else is หน้าตาเดิม and nothing is kept
   const design = v.design === "motion" || v.design === "stage" ? v.design : undefined;
-  const asked = { brief, scenes: v.scenes, figure: figure ?? null, ...(format ? { format } : {}), ...(design ? { design } : {}) };
+  const family = design==="stage" && v.family===true;
+  const asked = { ...(family?{family:true}:{}), brief, scenes: v.scenes, figure: figure ?? null, ...(format ? { format } : {}), ...(design ? { design } : {}) };
   // the draft's row is taken first and then counted, so presses at once each see the others
   // and the hour's cap holds (owner, 2026-10-18); one over the cap gives its row back
   const id = await saveDraft(viewer.agentId, asked, { pending: true });
@@ -88,15 +91,16 @@ export async function writePromptStory(v: { brief: string; scenes: SceneCount; f
     return { ok: false, error: `เขียนบทครบ ${HOURLY_LIMIT} ครั้งในชั่วโมงนี้แล้ว รอสักครู่แล้วลองใหม่นะครับ` };
   }
 
-  const w = await writeStory({ brief, scenes: v.scenes, figure, format, ...(design ? { design } : {}) });
+  const w = await writeStory({ ...(family?{direction:familyWriting}:{}), brief, scenes: v.scenes, figure, format, ...(design ? { design } : {}) });
   // a refused brief cost a model call too: kept, marked refused, so the hour counts it
   if (!w.ok) {
     await writeDraft(id, { refused: true, refusal: w.refusal });
     return { ok: false, error: w.refusal };
   }
-  await writeDraft(id, { title: w.title, caption: w.caption, scenes: w.scenes, notes: w.notes });
+  const board=family?initialBoard(w,crypto.randomUUID()):undefined;
+  await writeDraft(id, board ?? { title: w.title, caption: w.caption, scenes: w.scenes, notes: w.notes });
   const figureNums = figure ? { age: figure.age, sumAssured: figure.sumAssured, annual: figure.annual, monthly: figure.monthly } : null;
-  return { ok: true, id, title: w.title, caption: w.caption, scenes: w.scenes, notes: w.notes, figureNums };
+  return { ok: true, id, title: w.title, caption: w.caption, scenes: board?.scenes ?? w.scenes, notes: w.notes, figureNums, ...(board?{board}:{}) };
 }
 
 /**
@@ -119,6 +123,10 @@ export async function makePromptStory(v: Record<string, unknown>, customer: stri
   const hide = await hiddenFor(viewer.agentId);
   const kept = { ...asked, ...(asked.figure ? { figure: withoutMonthly(asked.figure, hide) } : {}), ...(hide.length ? { hide } : {}) };
   const input = gemini ? { ...kept, gemini: gemini.name } : kept;
+  if(input.familyRevision){
+    const row=await familyDraft(viewer.agentId,input.draftId!);
+    if(!row || !matchesApproval(row.script,row.brief,input))return {ok:false,error:"สตอรีบอร์ดไม่ตรงกับฉบับอนุมัติ เปิดฉบับล่าสุดก่อนสร้างคลิป"};
+  }
   const contact = await getContact(viewer.agentId);
   if (!(contact.name || viewer.name).trim() || !contact.phone) {
     return { ok: false, needContact: true, error: "ใส่ชื่อและเบอร์ในบัญชีของฉันก่อน ลูกค้าจะเห็นตอนท้ายวิดีโอนะครับ" };
@@ -213,4 +221,49 @@ export async function redrawPromptPicture(id: string, scene: number): Promise<{ 
     console.error("prompt story redraw not started:", e instanceof Error ? e.message : "unknown error");
     return { ok: false, error: "วาดภาพใหม่ไม่สำเร็จ ลองใหม่อีกครั้งนะครับ" };
   }
+}
+
+export async function openFamily(id: string) {
+  const viewer = await requireMember();
+  if (!mayPromptStory(viewer) || typeof id !== "string" || !/^[a-f0-9-]{36}$/i.test(id)) return null;
+  return familyDraft(viewer.agentId, id);
+}
+
+export async function editFamily(
+  id: string,
+  revision: string,
+  scenes: PromptScene[],
+  advance: boolean,
+): Promise<{ board: Board } | { error: string }> {
+  const viewer = await requireMember();
+  if (!mayPromptStory(viewer)) return { error: PROMPT_STORY_CLOSED };
+  if (typeof id !== "string" || !/^[a-f0-9-]{36}$/i.test(id)) return { error: "ไม่พบร่าง" };
+  const conflict = { error: "ฉบับนี้เปลี่ยนไปแล้ว กรุณาเปิดฉบับล่าสุด" };
+  const row = await familyDraft(viewer.agentId, id);
+  if (!row || row.script.revision !== revision) return conflict;
+  const next = updateBoard(row.script, row.brief, scenes, advance === true);
+  if (typeof next === "string") return { error: next };
+  next.revision = crypto.randomUUID();
+  const directing = advance === true && next.approved === 2 && (next.runs ?? 0) < 2;
+  if (directing) {
+    const unavailable = (await closedFor(viewer, "prompt-story")) || (await passRefusal(viewer));
+    if (unavailable) return { error: unavailable };
+    next.runs = (next.runs ?? 0) + 1;
+    next.warning = "กำลังจัดช็อต หากยังไม่ได้รับผล สามารถจัดช็อตเองได้";
+  } else if (advance === true && next.approved === 2) {
+    next.warning = "จัดช็อตอัตโนมัติครบสองครั้งแล้ว ตรวจและปรับช็อตด้วยตนเอง";
+  }
+  // Reserve this revision before calling the director. A second tab cannot spend the same turn.
+  if (!(await replaceFamily(viewer.agentId, id, revision, next))) return conflict;
+  if (!directing) return { board: next };
+  const result = { ...next, revision: crypto.randomUUID() };
+  try {
+    const directed = await direct(next.scenes, defaultAsk(next.scenes.length, "stage"));
+    Object.assign(result, mergeDirection(next, directed));
+    delete result.warning;
+  } catch {
+    result.warning = "ผู้กำกับจัดช็อตไม่สำเร็จ จึงคงช็อตสำรองไว้ กรุณาตรวจท่าทางและเวลาก่อนอนุมัติ";
+  }
+  if (!(await replaceFamily(viewer.agentId, id, next.revision, result))) return conflict;
+  return { board: result };
 }

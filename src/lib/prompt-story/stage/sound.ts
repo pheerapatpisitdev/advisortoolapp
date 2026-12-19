@@ -89,7 +89,7 @@ export function stageSounds(input: PromptStoryInput, scenes: { start: number; du
     const end = r3(start + dur);
     const shots = scene ? sceneShots(scene, figured) : null;
     const parts: Part[] = shots
-      ? shotTimes(shots.length, dur).map(({ at, dur: d }, i, times) => ({
+      ? shotTimes(shots.length, dur, shots).map(({ at, dur: d }, i, times) => ({
           from: r3(start + at), to: i === shots.length - 1 ? end : r3(start + at + d),
           ...(i > 0 ? { cutFrom: cutFade(times[i - 1].dur, d) } : {}), ...(i < shots.length - 1 ? { cutTo: cutFade(d, times[i + 1].dur) } : {}),
           rain: aboutRain(shots[i]), loops: shotLoops(shots[i]),
@@ -102,8 +102,11 @@ export function stageSounds(input: PromptStoryInput, scenes: { start: number; du
       prev = part;
     }
     if (shots) {
-      shotTimes(shots.length, dur).forEach(({ at, dur: d }, i) => {
+      shotTimes(shots.length, dur, shots).forEach(({ at, dur: d }, i) => {
         const when = (share: number) => r3(start + at + share * d);
+        const pose = shots[i].family?.pose;
+        if (pose === "write" || pose === "notes") cues.push({ file: "st-paper", volume: 0.12, at: when(0.1) });
+        if (pose === "stroke") cues.push({ ...CHIME, volume: 0.14, at: when(3.3 / 8) });
         for (const p of shots[i].props) {
           // thunder at the cloud's flash, the middle of its strike; the chime as an umbrella or a shield starts in
           if (p.kind === "cloud") cues.push({ ...THUNDER, at: when(mid(SHOT_BEATS.strike)) });

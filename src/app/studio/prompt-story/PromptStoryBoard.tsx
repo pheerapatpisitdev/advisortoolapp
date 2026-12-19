@@ -17,7 +17,9 @@ import { useClipWatch } from "../quote-video/useClipWatch";
 import { usePress } from "../quote-video/usePress";
 import { ClipList } from "../quote-video/ClipList";
 import { Step } from "../quote-video/QuoteVideoBoard";
-import { makePromptStory, writePromptStory, type FigureNums } from "./actions";
+import { FamilyEditor } from "./FamilyEditor";
+import { revise, type Board } from "@/lib/prompt-story/stage/family";
+import { editFamily, openFamily, makePromptStory, writePromptStory, type FigureNums } from "./actions";
 import { DEFAULT_FIGURE, FigurePicker, type FigureChoice } from "./FigurePicker";
 import { LookStep, type Look } from "./LookStep";
 import { designArg, isStale, makeArgs, readDesign, staleWords, writeArgs, type FormDesign } from "@/lib/prompt-story/form-design";
@@ -173,6 +175,10 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
   const [design, setDesign] = useState<FormDesign>(() => (linkedPictures ? "motion" : readDesign(undefined)));
   // the look of ละครตัวเส้น: white until a kept one is read; drawing only, so changing it never makes the script stale
   const [stageLook, setStageLook] = useState<StageLook>("white");
+  const [family, setFamily] = useState(false);
+  const [saved, setSaved] = useState<Board | null>(null);
+  const [resume, setResume] = useState("");
+  const useFamily = family && design === "stage";
   const [customer, setCustomer] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [notes, setNotes] = useState<number[]>([]);
@@ -189,6 +195,7 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
   // the clip's look, as it was left in this browser
   useEffect(() => {
     // a voice no longer listed (the cloned ones, gone 2026-10-17) falls back to Gemini's
+    try {setResume(localStorage.getItem("family-draft")??"")} catch {}
     const kept = readLook();
     setLook(eleven.some((v) => v.id === kept.voice) ? kept : { ...kept, voice: "" });
     if (!linkedPictures) { setDesign(readDesignKept()); setStageLook(readStageLookKept()); }
@@ -246,13 +253,75 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
   const total = totalLine({ scenes: draft?.scenes.length ?? scenes, pictures, painter, voice: look.voice || undefined, prices, kind: cost?.kind ?? "wallet", walletOff: cost?.kind === "free" && cost.walletOff, demo: cost?.kind === "staff" && cost.demo === true, design });
   const closed = cost?.kind === "closed";
 
-  async function write() {
+  const board = saved && draft ? revise(saved, draft.scenes) : null;
+  const dirty = !!board && saved?.scenes !== draft?.scenes;
+  const needsReview = board ? board.approved !== 3 || dirty || !useFamily || stale : useFamily;
+  function remember(id: string) {
+    setResume(id);
+    try {
+      if (id) localStorage.setItem("family-draft", id);
+      else localStorage.removeItem("family-draft");
+    } catch {}
+  }
+  function showBoard(id: string, b: Board) {
+    setDraft({ id, title: b.title, caption: b.caption, scenes: b.scenes });
+    setSaved(b);
+    remember(id);
+  }
+  async function restore(id: string) {
+    if (writing || making || !id || (dirty && !window.confirm("เปิดฉบับล่าสุดและทิ้งการแก้ไขที่ยังไม่ได้บันทึกหรือไม่")))
+      return;
     setWriting(true);
     setError(null);
     try {
-      const r = await writePromptStory(writeArgs({ brief, scenes, format, figure: figureAsked, design, stageLook }));
+      const row = await openFamily(id);
+      if (!row) {
+        remember("");
+        setError({ text: "ไม่พบร่างที่ยังแก้ไขได้ในบัญชีนี้" });
+        return;
+      }
+      const { brief, scenes, format = "free", figure } = row.brief;
+      setDesign("stage");
+      setFamily(true);
+      setBrief(brief);
+      setScenes(scenes);
+      setFormat(format);
+      setWithFigure(!!figure);
+      if (figure) setFigure(figure);
+      setWritten({ brief, scenes, format, figure, design: "stage", nums: figure });
+      showBoard(id, row.script);
+    } catch {
+      setError({ text: "เปิดฉบับล่าสุดไม่ได้ ลองอีกครั้ง" });
+    } finally {
+      setWriting(false);
+    }
+  }
+  async function save(advance: boolean) {
+    if (!draft || !board || writing || making) return;
+    setWriting(true);
+    setError(null);
+    try {
+      const result = await editFamily(draft.id, board.revision, draft.scenes, advance);
+      if ("error" in result) setError({ text: result.error });
+      else showBoard(draft.id, result.board);
+    } catch {
+      setError({ text: "บันทึกไม่สำเร็จ ลองเปิดฉบับล่าสุด" });
+    } finally {
+      setWriting(false);
+    }
+  }
+  async function write() {
+    if(writing||making|| (dirty&&!window.confirm("เขียนใหม่และทิ้งการแก้ไขที่ยังไม่ได้บันทึกหรือไม่")))return;
+    setWriting(true);
+    setError(null);
+    try {
+      const r = await writePromptStory({...writeArgs({ brief, scenes, format, figure: figureAsked, design, stageLook }), ...(useFamily?{family:true}:{})});
       if (!r.ok) { setError({ text: r.error }); return; }
-      setDraft({ id: r.id, title: r.title, caption: r.caption, scenes: r.scenes, left: REWRITES_PER_DRAFT });
+      if (r.board) showBoard(r.id, r.board);
+      else {
+        setDraft({ id: r.id, title: r.title, caption: r.caption, scenes: r.scenes, left: REWRITES_PER_DRAFT });
+        setSaved(null);
+      }
       setNotes(r.notes);
       // the server's own figure, never the page's preview: devices are checked against what the clip will use
       setWritten({ brief, scenes, figure: figureAsked, format, design, nums: r.figureNums });
@@ -264,14 +333,14 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
   }
 
   async function make() {
-    if (!draft || !written || !pressing.free()) return;
+    if (needsReview || !draft || !written || !pressing.free()) return;
     setMaking(true);
     setError(null);
     try {
       const r = await pressing.run(() => makePromptStory({
         draftId: draft.id, brief: written.brief, title: draft.title, caption: draft.caption, scenes: draft.scenes, format: written.format,
-        style, ...(styleRef && design !== "stage" ? { styleRef } : {}), painter, size: look.size, narrator: look.narrator, ...(look.voice ? { voice: look.voice } : {}), ...(look.gemini ? { gemini: look.gemini } : {}),
-        ...makeArgs(written.design, stageLook), faces: { narrator: narratorFaceFor(look.narrator) }, ...(written.figure ? { figure: written.figure } : {}),
+        style, ...(styleRef && written.design !== "stage" ? { styleRef } : {}), painter, size: board?"portrait":look.size, narrator: look.narrator, ...(look.voice ? { voice: look.voice } : {}), ...(look.gemini ? { gemini: look.gemini } : {}),
+        ...makeArgs(written.design, board?"cream":stageLook), ...(board?{familyRevision:board.revision}:{}), faces: { narrator: narratorFaceFor(look.narrator) }, ...(written.figure ? { figure: written.figure } : {}),
       }, customer));
       if (!r) return;
       if (!r.ok) {
@@ -279,6 +348,7 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
         voiceQuota().then(setQuota).catch(() => undefined);
       } else {
         // the draft is the clip's now: a second press would be refused
+        if (board) { setSaved(null); remember(""); }
         setDraft(null);
         setWritten(null);
         setItems(await myVideos("prompt", shelfSize("prompt")));
@@ -317,7 +387,11 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
           <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="หน้าตาคลิป">
             {DESIGNS.map((d) => <button key={d.id} type="button" role="radio" aria-checked={design === d.id} className={chip(design === d.id)} onClick={() => pickDesign(d.id)}>{d.name}{d.tag && <span className="ml-1.5 rounded-full bg-[var(--bot-red)] px-1.5 py-0.5 align-middle text-[11px] font-semibold leading-none text-white">{d.tag}</span>}</button>)}
           </div>
-          <StageLookChips design={design} look={stageLook} onPick={pickStageLook} />
+          {design==="stage" && <div className="flex flex-wrap gap-2">
+            <button type="button" aria-pressed={family} className={chip(family)} onClick={()=>setFamily(true)}>ลายเส้นครอบครัว · A</button>
+            <button type="button" aria-pressed={!family} className={chip(!family)} onClick={()=>setFamily(false)}>สไตล์เดิม</button>
+          </div>}
+          {useFamily?<p className="text-xs text-[var(--ct-mute)]">พ่อกับลูกสาว · เขียนบท → ยืนยันสไตล์ → AI จัดช็อต → ตรวจเวลา</p>:<StageLookChips design={design} look={stageLook} onPick={pickStageLook} />}
           <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="จำนวนฉาก">
             {SCENES.map((n) => <button key={n} type="button" role="radio" aria-checked={scenes === n} className={chip(scenes === n)} onClick={() => setScenes(n)}>{n} ฉาก</button>)}
           </div>
@@ -358,7 +432,7 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
           {withFigure && <FigurePicker value={figure} onChange={setFigure} onPremium={setPremium} />}
         </Step>
         <Step n={4} title={design === "stage" ? "เสียงและขนาด" : "หน้าตาคลิป"} summary="">
-          <LookStep look={look} pick={pickLook} customer={customer} setCustomer={setCustomer} eleven={eleven} prices={prices} />
+          <LookStep portraitOnly={useFamily||!!board} look={look} pick={pickLook} customer={customer} setCustomer={setCustomer} eleven={eleven} prices={prices} />
         </Step>
 
         {/* what it costs and the buttons: pinned to the foot of the tools, always in view */}
@@ -375,7 +449,9 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
           )}
           {draft && (
             <>
-              {stale && <p role="status" className="text-xs text-[var(--ct-warn-ink)]">{staleWords(written!.design, design)}</p>}
+              {!board && useFamily && <p role="status">กดเขียนใหม่ทั้งบทเพื่อใช้ลายเส้นครอบครัว A</p>}
+              {board && (!useFamily||stale) && <p role="status">กลับไปใช้โจทย์และลายเส้นครอบครัว A เดิม หรือเขียนบทใหม่</p>}
+              {!board && stale && <p role="status" className="text-xs text-[var(--ct-warn-ink)]">{staleWords(written!.design, design)}</p>}
               {missing !== null && <p role="status" className="text-xs text-[var(--ct-alert)]">{needPictureWords(missing + 1)}</p>}
               {gap !== null && <p role="status" className="text-xs text-[var(--ct-alert)]">{needLayoutWords(gap + 1)}</p>}
               <p className="rounded-lg bg-[var(--ct-soft)] px-3 py-2 text-sm tabular-nums">
@@ -383,7 +459,7 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
                 {cost?.kind === "wallet" && <><br /><span className="text-xs text-[var(--ct-mute)]">ยอดคงเหลือ {cost.balance}</span></>}
               </p>
               <button
-                type="button" onClick={() => void make()} disabled={making || writing || closed || voiceBlocked || Boolean(total.blocked) || missing !== null || gap !== null}
+                type="button" onClick={() => void make()} disabled={needsReview || making || writing || closed || voiceBlocked || Boolean(total.blocked) || missing !== null || gap !== null}
                 className="w-full rounded-lg bg-[var(--ct-solid)] px-5 py-2.5 text-sm font-medium text-[var(--ct-solid-ink)] hover:opacity-90 disabled:opacity-50"
               >
                 {making ? "กำลังเริ่ม…" : total.baht === "0" || total.blocked ? "สร้างคลิป" : `สร้างคลิป ฿${total.baht}`}
@@ -402,7 +478,9 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
       </aside>
 
       <section aria-label="บทและวิดีโอ" className="studio-desk min-w-0 space-y-4 rounded-xl border border-[var(--ct-hair)] p-3 lg:min-h-[70dvh] lg:self-stretch">
-        {draft && <ScriptEditor draft={draft} design={designArg(written?.design ?? design)} stageLook={stageLook} size={look.size} notes={notes} onChange={setDraft} forDevice={forDevice} tax={tax} assets={assets} startAsset={startAsset} />}
+        {resume && !board && <button className={chip(false)} disabled={writing||making} type="button" onClick={()=>void restore(resume)}>เปิดร่างลายเส้นครอบครัวล่าสุด</button>}
+        {draft && board && <FamilyEditor key={draft.id} board={board} dirty={dirty} busy={writing||making} save={save} reload={()=>void restore(draft.id)} onChange={scenes=>setDraft({...draft,scenes})}/>}
+        {draft && !board && <ScriptEditor draft={draft} design={designArg(written?.design ?? design)} stageLook={stageLook} size={look.size} notes={notes} onChange={setDraft} forDevice={forDevice} tax={tax} assets={assets} startAsset={startAsset} />}
         <ClipList board="prompt" items={items} setItems={setItems} pages={pages} />
       </section>
     </div>

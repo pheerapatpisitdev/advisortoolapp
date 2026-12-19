@@ -181,6 +181,7 @@ export function StoryClip(p: StoryClipProps) {
       <Audio src={asUrl(p.audio)} />
       {/* ละครตัวเส้น has no music (FxSound is not drawn): its ambience, with the joins' whooshes when the clip has the new look, as every clip's */}
       {stage && freeIn ? <StageSound plan={stageSounds(freeIn, p.scenes, p.total)} whooshes={p.fx ? joinCues(p.scenes) : []} scenes={p.scenes} total={p.total} fps={fps} /> : null}
+      {stage && freeIn?.familyRevision && p.fx?.music ? <FxSound music={p.fx.music} cues={[]} scenes={p.scenes} total={p.total} fps={fps} /> : null}
       {p.fx && !stage ? <FxSound music={p.fx.music} cues={joinCues(p.scenes)} scenes={p.scenes} total={p.total} fps={fps} /> : null}
     </AbsoluteFill>
   );

@@ -66,7 +66,7 @@ const replyMs = (count: number) => TIMEOUT_MS + 2_500 * Math.max(0, count - 8);
  */
 const layoutTokens = (count: number, design: PromptDesign) => (design === "stage" ? 900 + 1000 * count : Math.max(3000, 900 + 450 * count));
 const layoutMs = (count: number, design: PromptDesign) => (design === "stage" ? 60_000 + 12_000 * Math.max(0, count - 3) : 60_000 + 3_000 * Math.max(0, count - 8));
-const defaultAsk = (count: number, design?: PromptDesign): Ask => async (system, user) => {
+export const defaultAsk = (count: number, design?: PromptDesign): Ask => async (system, user) => {
   const messages = [{ role: "user" as const, content: `${system}\n\n${user}` }];
   if (!design) return (await chat({ tier: "small", task: WRITER_TASK, json: true, maxTokens: replyTokens(count), timeoutMs: replyMs(count), messages })).text;
   // the layouts (motion's and the stage's) need Sonnet 5; a miss falls to the two named, never to the video-script lane
@@ -316,7 +316,7 @@ function stageRules(count: number): string[] {
 const paintedMax = (count: number) => Math.ceil(count / 2);
 
 /** everything the model is told before the reply's shape: the brief as data, the rules, the devices, the format */
-function rules(brief: string, count: number, figure?: StoryFigure, format?: PromptFormat, design?: PromptDesign): string[] {
+function rules(brief: string, count: number, figure?: StoryFigure, format?: PromptFormat, design?: PromptDesign, direction?:string): string[] {
   // a device's figures as written, never the spoken millions (deviceAllowed)
   const nums = [...deviceAllowed(brief, figure)].sort((a, b) => a - b).slice(0, NUMBERS_SHOWN);
   return [
@@ -332,13 +332,13 @@ function rules(brief: string, count: number, figure?: StoryFigure, format?: Prom
     FORBIDDEN_LINE,
     design === "stage" ? "- picture ใส่ \"\" ทุกฉาก ระบบวาดทุกฉากเอง" : "- picture คือคำอธิบายภาพที่จะวาด ห้ามมีตัวเลขเลย ห้ามสั่งให้วาดข้อความหรือตัวอักษรในภาพ",
     "- ห้ามอีโมจิ ห้ามลิงก์",
-    figure ? "- มีตัวเลขแผนให้โชว์ได้ ให้ตั้ง showFigure เป็น true ได้อย่างมาก 1 ฉากเท่านั้น" : "- showFigure เป็น false ทุกฉาก",
+    figure && !direction ? "- มีตัวเลขแผนให้โชว์ได้ ให้ตั้ง showFigure เป็น true ได้อย่างมาก 1 ฉากเท่านั้น" : "- showFigure เป็น false ทุกฉาก",
     // ตั้งค่าส่วนตัว (owner, 2026-11-14): a figure without its monthly premium is an agent who hid that instalment
     ...(figure && !figure.monthly ? ["- ห้ามพูดถึงเบี้ยรายเดือน การแบ่งจ่ายรายเดือน หรือยอดต่อเดือน ให้พูดเป็นรายปีหรือวันละเท่านั้น"] : []),
     ...(format ? FORMAT_LINES[format] : []),
     "",
     // ละครตัวเส้น: no device and no motion; the system draws each scene from its stage layout
-    ...(design === "stage" ? [
+    ...(direction ? [direction, "เขียนเฉพาะ voice และ screen ให้เห็นเหตุและผล ผู้กำกับจะจัดช็อตภายหลัง"] : design === "stage" ? [
       ...stageRules(count),
       nums.length ? `- ตัวเลขที่ใช้ใน value ของ number ได้: ${nums.join(", ")}` : "- โจทย์ไม่มีตัวเลข ห้ามใช้ number",
     ] : [
@@ -371,10 +371,10 @@ function rules(brief: string, count: number, figure?: StoryFigure, format?: Prom
   ];
 }
 
-function system(brief: string, count: number, figure?: StoryFigure, format?: PromptFormat, design?: PromptDesign): string {
+function system(brief: string, count: number, figure?: StoryFigure, format?: PromptFormat, design?: PromptDesign, direction?:string): string {
   return [
-    ...rules(brief, count, figure, format, design),
-    `ตอบเป็น JSON object เดียว: {"onTopic": true/false, "refusal": "", "title": "ไม่เกิน ${TITLE_MAX} ตัวอักษร", "caption": "ข้อความโพสต์ 1–2 ประโยค", "scenes": [${shapeFor(design)}]}`,
+    ...rules(brief, count, figure, format, design, direction),
+    `ตอบเป็น JSON object เดียว: {"onTopic": true/false, "refusal": "", "title": "ไม่เกิน ${TITLE_MAX} ตัวอักษร", "caption": "ข้อความโพสต์ 1–2 ประโยค", "scenes": [${direction ? '{"voice":"บทพากย์","screen":"ใจความสั้น ๆ"}' : shapeFor(design)}]}`,
     `scenes ต้องมี ${count} ฉากพอดี`,
   ].join("\n");
 }
@@ -471,13 +471,17 @@ function capPainted(scenes: PromptScene[], max: number): void {
 interface Read { onTopic: boolean; refusal: string; title: string; caption: string; scenes: PromptScene[]; motionWhy: string[][] }
 
 /** `forDevice`: the figures a device may show (deviceAllowed); `tax`: a taxback's inputs (briefTax) */
-function read(text: string, count: number, forDevice: Set<number>, tax: TaxSources, figure?: StoryFigure, design?: PromptDesign, allowed?: Set<number>): Read | null {
+function read(text: string, count: number, forDevice: Set<number>, tax: TaxSources, figure?: StoryFigure, design?: PromptDesign, allowed?: Set<number>, wordsOnly=false): Read | null {
   const j = parseJsonReply<Record<string, unknown>>(text);
   if (!j || typeof j !== "object") return null;
   const raw = Array.isArray(j.scenes) ? j.scenes : [];
   let shown = false;
   const motionWhy: string[][] = [];
   const scenes = raw.slice(0, count).map((x): PromptScene => {
+    if(wordsOnly){
+      motionWhy.push([]);
+      return {voice:clean(x?.voice,400),screen:clean(x?.screen,SCREEN_MAX),picture:""};
+    }
     const { scene: s, wantsFigure, motionWhy: why } = sceneOf(x, forDevice, tax, design, allowed);
     const show = Boolean(figure) && wantsFigure && !shown;
     if (show) shown = true;
@@ -498,19 +502,19 @@ const empty = (s: PromptScene | undefined, design?: PromptDesign, layoutBad = fa
 
 export const WRITE_FAILED = "AI เขียนบทไม่สำเร็จ ลองกดเขียนใหม่ ไม่เสียเงิน";
 
-export async function writeStory(input: { brief: string; scenes: SceneCount; figure?: StoryFigure; format?: PromptFormat; design?: PromptDesign; ask?: Ask }): Promise<Written> {
+export async function writeStory(input: { direction?:string; brief: string; scenes: SceneCount; figure?: StoryFigure; format?: PromptFormat; design?: PromptDesign; ask?: Ask }): Promise<Written> {
   const { brief, figure, design } = input;
   const count = input.scenes;
   const ask = input.ask ?? defaultAsk(count, design);
   const allowed = allowedFor(brief, figure);
   const forDevice = deviceAllowed(brief, figure);
   const tax = briefTax(brief);
-  const sys = system(brief, count, figure, input.format, design);
+  const sys = system(brief, count, figure, input.format, design,input.direction);
   const user = `เขียนบทคลิป ${count} ฉากตามโจทย์ในบล็อกข้อมูล`;
 
   let first: Read | null = null;
   try {
-    first = read(await ask(sys, user), count, forDevice, tax, figure, design, allowed);
+    first = read(await ask(sys, user), count, forDevice, tax, figure, design, allowed,Boolean(input.direction));
   } catch (e) {
     console.error("prompt story not written:", e instanceof Error ? e.message : "unknown error");
   }
@@ -534,7 +538,7 @@ export async function writeStory(input: { brief: string; scenes: SceneCount; fig
   if (bad.size) {
     try {
       const why = [...bad].map(([i, r]) => `- ฉากที่ ${i + 1}: ${r.join("; ")}`).join("\n");
-      const again = read(await ask(sys, `${user}\n\nรอบก่อนฉากเหล่านี้ใช้ไม่ได้ แก้ให้ถูกตามเหตุผล:\n${why}`), count, forDevice, tax, figure, design, allowed);
+      const again = read(await ask(sys, `${user}\n\nรอบก่อนฉากเหล่านี้ใช้ไม่ได้ แก้ให้ถูกตามเหตุผล:\n${why}`), count, forDevice, tax, figure, design, allowed,Boolean(input.direction));
       if (again) for (const i of bad.keys()) if (again.scenes[i]) { scenes[i] = again.scenes[i]; motionWhy[i] = again.motionWhy[i] ?? []; }
     } catch (e) {
       console.error("prompt story retry failed:", e instanceof Error ? e.message : "unknown error");

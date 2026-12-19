@@ -1,3 +1,4 @@
+import { animate, isBeat } from "./stage/family";
 import { isUploadId } from "@/lib/scene-library/upload-rules";
 import { storyFigure, type StoryFigure } from "@/lib/quote-video/story";
 import { sizeOf } from "@/lib/quote-video/timeline";
@@ -49,6 +50,8 @@ export function checkedPromptStory(v: Record<string, unknown>, narrator: "F" | "
     figure = f;
   }
   const design = v.design === "motion" || v.design === "stage" ? v.design : undefined;
+  const family = typeof v.familyRevision === "string" && DRAFT_ID.test(v.familyRevision);
+  if (family && (design !== "stage" || v.size !== "portrait" || v.stageLook !== "cream")) return "ลายเส้นครอบครัว A ใช้แนวตั้งเท่านั้น";
   const scenes: PromptScene[] = [];
   let shown = false;
   // a device's figures as the brief and plan write them, never the spoken millions
@@ -78,9 +81,14 @@ export function checkedPromptStory(v: Record<string, unknown>, narrator: "F" | "
       const hasShots = o.shots !== undefined && o.shots !== null;
       if (hasStage && hasShots) return `ฉากที่ ${i + 1}: ใส่ได้แบบฉากหรือช็อตอย่างใดอย่างหนึ่ง ไม่ใช่ทั้งสองอย่าง`;
       if (hasShots) {
-        const sh = checkShots(o.shots, allowedFor(brief, figure), allowed);
-        if (sh.length && typeof sh[0] === "string") return `ฉากที่ ${i + 1}: ${[...new Set((sh as string[]).map(shotReason))].join(" · ")}`;
-        sc.shots = sh as NonNullable<PromptScene["shots"]>;
+        if (family) {
+          if (!Array.isArray(o.shots) || o.shots.length < 1 || o.shots.length > 2 || !o.shots.every(x => isBeat(x?.family))) return "ตรวจท่าทางและเวลาอีกครั้ง";
+          sc.shots = o.shots.map(x => animate(x.family));
+        } else {
+          const sh = checkShots(o.shots, allowedFor(brief, figure), allowed);
+          if (sh.length && typeof sh[0] === "string") return `ฉากที่ ${i + 1}: ${[...new Set((sh as string[]).map(shotReason))].join(" · ")}`;
+          sc.shots = sh as NonNullable<PromptScene["shots"]>;
+        }
       } else {
         const st = checkStage(o.stage, allowedFor(brief, figure), allowed);
         if (Array.isArray(st)) {
@@ -109,6 +117,7 @@ export function checkedPromptStory(v: Record<string, unknown>, narrator: "F" | "
   return {
     ...(design ? { design } : {}),
     ...(design === "stage" ? { stageLook: readStageLook(v.stageLook) } : {}),
+    ...(family ? {familyRevision:v.familyRevision as string}:{}),
     product: "FREESTORY", draftId: v.draftId, brief, title, caption, scenes,
     ...(isPromptFormat(v.format) ? { format: v.format } : {}),
     style: v.style as PictureStyle, painter: v.painter as PromptStoryInput["painter"],

@@ -1,3 +1,4 @@
+import { FamilyArt } from "./FamilyArt";
 import type { JSX } from "react";
 import { SIZES, type VideoSize } from "@/lib/quote-video/timeline";
 import { plainStage, type PromptScene, type StageHelp, type StageLayout, type StageLook } from "../types";
@@ -450,6 +451,9 @@ function shotsBody(scene: PromptScene, ctx: StageCtx, t: number, pal: StagePalet
   const shots = scene.shots!;
   const at = sceneShotAt(scene, ctx.dur, t);
   const shot = shots[at.index];
+  if (shot.family) return <div style={{display:"flex",width:w,height:h,opacity:at.fade}}>
+    <FamilyArt pose={shot.family.pose} u={at.u} seconds={at.dur} />
+  </div>;
   const d = shotDrawn(shot, ctx, at.u, t - at.at, pal);
   const clipT = ctx.clipT ?? t;
   return (

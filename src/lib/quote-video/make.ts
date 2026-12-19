@@ -1108,7 +1108,7 @@ export async function createPromptStory(viewer: Viewer, input: PromptStoryInput,
   if (!input.draftId) return { refusal: "เขียนบทก่อน แล้วค่อยกดสร้างคลิป" };
   // the draft is taken for this clip in one step: a second press, at once or later, finds it taken
   const id = randomUUID();
-  if (!(await claimDraft(viewer.agentId, input.draftId, id))) return { refusal: "บทนี้กดสร้างคลิปไปแล้ว ดูคลิปในรายการด้านล่าง" };
+  if (!(await claimDraft(viewer.agentId, input.draftId, id, input.familyRevision))) return { refusal: "บทนี้กดสร้างคลิปไปแล้ว ดูคลิปในรายการด้านล่าง" };
   try {
     const made = await createVideo(viewer, input, customer, id);
     if ("refusal" in made) await releaseDraft(input.draftId, id);
