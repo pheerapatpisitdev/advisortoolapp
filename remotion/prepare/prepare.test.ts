@@ -625,7 +625,7 @@ it.skipIf(Boolean(process.env.IHEALTHY))("prepares the story clip samples", asyn
 
 /**
  * A แบบปกติ sample for the ClassicClip composition (owner, 2026-10-20: "ย้ายที่เหลือเลย"): Life Protect, portrait, its
- * lead's family photo (card/family.jpg, which every แบบปกติ clip's render reads from the bundle) and its value table
+ * lead's portrait and its value table
  * with the pen notes, as props/c-lp.json. The voice is silence, a line about 9 letters a second.
  */
 it.skipIf(Boolean(process.env.IHEALTHY))("prepares the แบบปกติ sample", async () => {
@@ -633,8 +633,11 @@ it.skipIf(Boolean(process.env.IHEALTHY))("prepares the แบบปกติ sam
   const { quotePartsFor } = await import("@/lib/quote-video/make");
   const { clipLength } = await import("@/lib/quote-video/timeline");
   const { REMOTION_DRAWING } = await import("@/lib/quote-video/remotion");
-  for (const d of ["audio", "props", "card"]) mkdirSync(join(PUB, d), { recursive: true });
+  for (const d of ["audio", "props", "card", "portraits"]) mkdirSync(join(PUB, d), { recursive: true });
   copyFileSync(join(APP, "public/card/family.jpg"), join(PUB, "card/family.jpg"));
+  for (const file of readdirSync(join(ROOT, "portraits")).filter((f) => f.endsWith(".jpg"))) {
+    copyFileSync(join(ROOT, "portraits", file), join(PUB, "portraits", file));
+  }
   const input = { product: "LIFEPROTECT" as const, variant: "WLF19H", age: 35, sex: "M" as const, sumAssured: 1_000_000, style: "classic" as const, size: "portrait" as const };
   const script = quoteVideoScript(quoteVideoFacts(input, TODAY)!, "", "F", "full", {});
   const secs = script.map((s) => Math.max(2.5, [...s.voice].length / 9));

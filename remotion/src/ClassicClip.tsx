@@ -15,19 +15,17 @@ import { transitionOf } from "@/lib/quote-video/fx";
 import { classicCues } from "@/lib/quote-video/fx-cues";
 import { KeepWords } from "./KeepWords";
 import { StickClip } from "./StickClip";
+import { insuredPortrait } from "./insured-portrait";
 import { BAND_GAP, CARD_H, FigureCards, LifeRoad, ROAD_H, roadOf, spokenFigures, type Road, type SpokenFigure } from "@/lib/quote-video/classic-fill";
 
 /**
  * A แบบปกติ clip drawn by Remotion (src/lib/quote-video/remotion.ts ClassicClipProps), layer for layer as buildJob
- * lays it in ffmpeg: the scene's base; the family photo (public/card/family.jpg) cover-cut to its box and pushed in
+ * lays it in ffmpeg: the scene's base; the insured's age-group portrait or the family photo, pushed in
  * 1.00 → 1.12 as the zoompan does, or the value table in its window, moved as tableY says, with each finished pen
  * note on it from when it is done; then the overlay of the moment, each frame's state held until the next.
  */
 
 export type { ClassicClipProps };
-
-/** the photo the lead and a looping close carry (make.ts cutClip's family) */
-const FAMILY = "card/family.jpg";
 
 /** how far down the table stands at t: as the old ffmpeg cut moved it (tableY), each move eased in and out from where the last left it */
 export function tableAt(moves: TableMove[], t: number): number {
@@ -93,7 +91,7 @@ interface Measured { top: number; foot: number; spots: Spot[] }
 /**
  * Where each portrait scene's own content stands (owner, 2026-12-17: "ใช้จอแนวตั้งให้เต็ม"): every scene's still layer
  * is laid out once, unseen, and the highest and lowest text, picture or filled box under the header are found, with
- * every figure written in it. The family photo's box and the value table's window count too.
+ * every figure written in it. The photo's box and the value table's window count too.
  */
 function useMeasured(p: ClassicClipProps, ready: boolean, contexts: DrawContext[]): { measured: Measured[] | null; measure: ReactElement | null } {
   const portrait = p.size === "portrait";
@@ -257,6 +255,9 @@ function CardClip(p: ClassicClipProps) {
   if (measure) return <AbsoluteFill className="sat" style={{ background: "#000" }}><style>{SATORI_CSS}</style>{measure}</AbsoluteFill>;
   const T = frame / fps;
   const boxes = CLASSIC_BOXES[p.size];
+  const portrait = insuredPortrait(p.facts);
+  // A two-line headline overlays the bottom 190px in portrait videos. Leave room for the chin at full zoom.
+  const underHeadline = portrait && p.size === "portrait" && (p.shown.headline?.length ?? 0) > 1;
   const layers = p.scenes.map((sc, s) => {
     if (T < sc.start || T >= sc.start + sc.dur) return null;
     const t = T - sc.start;
@@ -284,7 +285,16 @@ function CardClip(p: ClassicClipProps) {
         <KeepWords>{draw("base")}</KeepWords>
         {sc.layer === "photo" ? (
           <div style={{ position: "absolute", left: boxes.photo.x, top: boxes.photo.y + dy, width: boxes.photo.w, height: boxes.photo.h, overflow: "hidden" }}>
-            <Img src={staticFile(FAMILY)} style={{ width: "100%", height: "100%", objectFit: "cover", transform: `scale(${1 + 0.12 * Math.min(1, t / sc.dur)})` }} />
+            <Img
+              src={staticFile(portrait ?? "card/family.jpg")}
+              style={{
+                width: "100%", height: underHeadline ? "86%" : "100%",
+                // Keep the hairline in frame through the zoom, even in the wide photo boxes.
+                objectFit: portrait ? "contain" : "cover",
+                transformOrigin: portrait ? "center 22%" : "center",
+                transform: `scale(${1 + 0.12 * Math.min(1, t / sc.dur)})`,
+              }}
+            />
           </div>
         ) : null}
         {sc.layer === "table" ? (

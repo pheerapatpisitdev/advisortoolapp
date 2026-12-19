@@ -31,7 +31,7 @@ import type { StickStory } from "./stick-story";
  * The version of the drawing code a clip's props are made for: the image refuses props of another
  * (remotion/src/Root.tsx). tests/quote-video/remotion-drawing.test.ts says when it must change.
  */
-export const REMOTION_DRAWING = "219ee00e897e";
+export const REMOTION_DRAWING = "456adf6f176b";
 
 /**
  * the Cloud Run job that renders them (remotion/cloudrun), started with the same key as clip-ffmpeg: one
@@ -149,7 +149,7 @@ export type FhcClipProps = FxProps & {
 
 /**
  * A แบบปกติ clip drawn by Remotion (the composition ClassicClip), as buildJob lays it in ffmpeg: each scene's base,
- * the family photo pushed in 1.00 → 1.12 or the value table moving down its window with its finished pen notes,
+ * the quote photo pushed in 1.00 → 1.12 or the value table moving down its window with its finished pen notes,
  * then the overlay frame of the moment (each held until the next, as the concat list holds it).
  */
 export type ClassicClipProps = FxProps & {

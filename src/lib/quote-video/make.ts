@@ -585,7 +585,7 @@ export function quotePartsFor(row: Pick<VideoRow, "customer_name"> & { input: Vi
     ...(pen && i === valueAt ? { table: pen.plan } : {}),
     ...(loop && i === script.length - 1 ? { tail: LOOP_TAIL } : {}),
   })));
-  // a แบบปกติ scene's layer: the family photo on the lead (and a looping clip's last scene, its opening again,
+  // a แบบปกติ scene's layer: the same quote photo on the lead (and a looping clip's last scene, its opening again,
   // owner 2026-10-13, choice ก), the value table on the value scene (ClassicClip)
   const layers = plans.map((p) => (motion ? undefined
     : p.key === "lead" || (loop && p.key === "contact") ? "photo" as const : p.key === tableKey ? "table" as const : undefined));
@@ -995,7 +995,7 @@ async function scriptFontLinks(id: string, scriptFace?: { family: string; text: 
 /**
  * A แบบปกติ clip drawn by Remotion (remotion.ts ClassicClipProps): no frame is drawn here. The narration goes up as
  * one WAV (with a script face for Chinese, Russian, Burmese), and the job gets the clip's facts, each scene's
- * overlay states as planned, its layer, and the table's moves; the family photo is in the render's image.
+ * overlay states as planned, its layer, and the table's moves. The render bundle carries the portraits and family photo.
  */
 async function cutClassicWithRemotion(
   row: VideoRow & { input: VideoInput }, classic: NonNullable<ClipParts["classic$"]>,
