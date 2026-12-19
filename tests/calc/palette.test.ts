@@ -58,6 +58,9 @@ const MAY_HOLD_LITERALS = [
   "src/app/group-insurance/theme.css", // the risk-level ramp
   "src/components/group-insurance/QuoteSheetDoc.tsx", // a fixed 794px sheet, no variables to read
   "src/app/manifest.ts", // the PWA manifest takes colours, not variables
+  // Family A is fixed SVG artwork shared with the standalone renderer. Its exact palette is checked below.
+  "src/lib/prompt-story/stage/FamilyArt.tsx",
+  "src/lib/prompt-story/stage/FamilyStroke.tsx",
   "src/lib/story/figure.tsx", // มินิมอล's people and grounds: drawn into a clip's frames, and the clothes' colours are the clip's own input
   "src/lib/shotstack/looks.ts", // ดีไซน์พิเศษ's three looks: Shotstack's timeline takes colours, not variables, and the form's thumbnails show the same
   "src/lib/line/rich-menu-image.tsx", // the LINE menu's picture: uploaded to LINE as a PNG, the app's navy and the logo's terracotta written down for a drawing that cannot read them
@@ -83,6 +86,37 @@ describe("hex literals are confined to the places that must hold them", () => {
       if (hits.length) offenders.push(`${rel}: ${[...new Set(hits)].join(", ")}`);
     }
     expect(offenders, "ย้ายสีไปไว้ใน globals.css").toEqual([]);
+  });
+});
+
+// Keep the approved illustration swatches fixed even without the application stylesheet.
+// The Studio editor itself remains subject to both palette checks above.
+describe("family A artwork", () => {
+  it("keeps the approved FamilyArt swatches", () => {
+    const source = readFileSync("src/lib/prompt-story/stage/FamilyArt.tsx", "utf8");
+    const colors = [...new Set(source.match(/#[0-9a-fA-F]{6}\b/g) ?? [])].sort();
+    expect(colors).toEqual([
+      "#052339", "#0e2031", "#102939", "#112536", "#132638", "#192d39", "#19394d", "#253951",
+      "#283d49", "#294454", "#35766d", "#449687", "#526573", "#584e41", "#603d2b", "#615144",
+      "#655544", "#66855b", "#769461", "#7d482d", "#806e4c", "#822d23", "#83b9b2", "#86492c",
+      "#865737", "#885135", "#8d9795", "#935e3a", "#95502d", "#975516", "#9d623e", "#a4724a",
+      "#a76f37", "#a7ab69", "#b97c4a", "#b98e61", "#c65532", "#cf9559", "#cfb996", "#d29351",
+      "#d58036", "#d69f62", "#d7c982", "#efa75e", "#f5cd8d", "#f9ad39", "#fece80", "#ffc572",
+      "#ffc664", "#ffda76", "#ffda92", "#ffdb83", "#ffe399", "#ffedb1", "#fff1c1", "#fff7cb",
+      "#fff9ce",
+    ]);
+  });
+  it("keeps the approved FamilyStroke swatches", () => {
+    const source = readFileSync("src/lib/prompt-story/stage/FamilyStroke.tsx", "utf8");
+    const colors = [...new Set(source.match(/#[0-9a-fA-F]{6}\b/g) ?? [])].sort();
+    expect(colors).toEqual([
+      "#302f2d", "#32746a", "#436a65", "#449687", "#665544", "#685849", "#706653", "#89542e",
+      "#8e5429", "#9d805b", "#ad7747", "#b9d6cb", "#ba8650", "#bb7e44", "#bf8d56", "#c18752",
+      "#c2c695", "#c7462c", "#c89159", "#cf9660", "#d09d68", "#d2a16b", "#daa064", "#dedbac",
+      "#e1b682", "#e2b781", "#ebc392", "#ecc28c", "#edc490", "#ee946c", "#efd5aa", "#f6ae49",
+      "#f8e0b3", "#fff0b0", "#fff1cf", "#fff2d2", "#fff5cf", "#fff6cf", "#fff6db", "#fffad8",
+      "#fffce0", "#fffef1",
+    ]);
   });
 });
 

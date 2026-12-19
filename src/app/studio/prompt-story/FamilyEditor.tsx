@@ -177,7 +177,7 @@ export function FamilyEditor({
                     onClick={() => pick(k)}
                     style={{ flex: t.dur }}
                     className={
-                      "min-h-11 min-w-14 rounded-lg " + (j === k ? "bg-teal-800 text-white" : "bg-[var(--ct-soft)]")
+                      "min-h-11 min-w-14 rounded-lg " + (j === k ? "bg-[var(--ct-solid)] text-[var(--ct-solid-ink)]" : "bg-[var(--ct-soft)]")
                     }
                   >
                     {seconds(t.dur)} วิ
