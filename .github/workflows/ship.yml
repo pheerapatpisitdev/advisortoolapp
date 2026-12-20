@@ -118,3 +118,39 @@ jobs:
       - run: remotion/cloudrun/ship.sh
         env:
           SHIP_NO_PRUNE: "1" # not main's yet: it deletes no job
+
+  # the draw service for the drawing code this push carries: at once when it runs that code, 3–5 minutes when it
+  # changed. After the tests, as on the Mac: while the service runs newer code than the live app, the app draws for itself.
+  draw:
+    name: ตัววาดภาพ
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [types, tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        id: token
+        with:
+          workload_identity_provider: projects/172913509850/locations/global/workloadIdentityPools/github/providers/advisortoolapp
+          service_account: github-ship@advisortool-video.iam.gserviceaccount.com
+          token_format: id_token
+          id_token_audience: https://advisortool-draw-33p5kshztq-as.a.run.app
+          id_token_include_email: true
+          create_credentials_file: false
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/172913509850/locations/global/workloadIdentityPools/github/providers/advisortoolapp
+          service_account: github-ship@advisortool-video.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: draw/ship.sh
+        env:
+          DRAW_ID_TOKEN: ${{ steps.token.outputs.id_token }}
