@@ -120,7 +120,7 @@ function AddPanel() {
           </div>
         </div>
       )}
-      {msg && <p className={`mt-2 text-sm ${msg.ok ? "text-[var(--bot-ok)]" : "text-red-600"}`}>{msg.text}</p>}
+      {msg && <p className={`mt-2 text-sm ${msg.ok ? "text-[var(--bot-ok)]" : "text-[var(--bot-red-ink)]"}`}>{msg.text}</p>}
     </Card>
   );
 }
@@ -146,9 +146,9 @@ function ArtCard({ row }: { row: Row }) {
       <input className={`${input} mt-2`} value={tags} onChange={(e) => setTags(e.target.value)} onBlur={() => tags !== row.tags.join(", ") && run(() => editArt(row.id, { tags }))} placeholder="หมวด" />
       <div className="mt-2 flex gap-2">
         <button type="button" className={`${btn} border px-2 py-1 text-xs`} disabled={busy} onClick={() => run(() => editArt(row.id, { enabled: !row.enabled }))}>{row.enabled ? "⏸ ปิดใช้" : "▶️ เปิดใช้"}</button>
-        <button type="button" className={`${btn} border border-red-300 px-2 py-1 text-xs text-red-600`} disabled={busy} onClick={() => confirm(`ลบ "${row.label_th}" ออกจากคลัง? ลบแล้วเอากลับไม่ได้`) && run(() => removeArt(row.id))}>🗑 ลบ</button>
+        <button type="button" className={`${btn} border border-[var(--bot-red-soft)] px-2 py-1 text-xs text-[var(--bot-red-ink)]`} disabled={busy} onClick={() => confirm(`ลบ "${row.label_th}" ออกจากคลัง? ลบแล้วเอากลับไม่ได้`) && run(() => removeArt(row.id))}>🗑 ลบ</button>
       </div>
-      {err && <p className="mt-1 text-xs text-red-600">{err}</p>}
+      {err && <p className="mt-1 text-xs text-[var(--bot-red-ink)]">{err}</p>}
     </div>
   );
 }
