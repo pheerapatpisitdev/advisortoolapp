@@ -32,7 +32,7 @@ import type { WbArt } from "./whiteboard";
  * The version of the drawing code a clip's props are made for: the image refuses props of another
  * (remotion/src/Root.tsx). tests/quote-video/remotion-drawing.test.ts says when it must change.
  */
-export const REMOTION_DRAWING = "cb955f70c355";
+export const REMOTION_DRAWING = "d2816ef2c78e";
 
 /**
  * the Cloud Run job that renders them (remotion/cloudrun), started with the same key as clip-ffmpeg: one

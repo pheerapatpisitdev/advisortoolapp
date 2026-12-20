@@ -243,7 +243,7 @@ export function Clip(p: ClipProps) {
     if (p.theme === "kinetic") {
       return (
         <AbsoluteFill key={sc.key} style={{ overflow: "hidden", ...style }}>
-          {kineticFrame({ voice: sc.voice, voiceSec: sc.voiceSec, index: s, header: p.facts.planLine, ...(sc.key === "contact" ? { contact: p.contact } : {}) }, t, w, h)}
+          {kineticFrame({ voice: sc.voice, voiceSec: sc.voiceSec, index: s, header: p.facts.planLine, ...(sc.key === "contact" ? { contact: p.contact } : {}), credit: p.contact.credit }, t, w, h)}
         </AbsoluteFill>
       );
     }
@@ -257,7 +257,7 @@ export function Clip(p: ClipProps) {
       return (
         <AbsoluteFill key={sc.key} style={{ overflow: "hidden", ...style }}>
           <KeepWords>{AdPhotoScene({
-            src: photo, t, dur: sc.dur, w, h, kind,
+            src: photo, t, dur: sc.dur, w, h, kind, credit: p.contact.credit,
             ...(kind === "hook" ? { headline: p.shown.headline } : kind === "body" ? { line: bodyFigure(p.facts, sc.key as AdBodyKey) } : { cta: ad.cta, contact, footNote: p.facts.footNote }),
           })}</KeepWords>
           {note}

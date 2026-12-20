@@ -13,6 +13,7 @@ import { drawsDust, type StageAir } from "./air";
 import { Cone, KANIT, KANIT_LETTER, type Light } from "./pieces";
 import { stagePalette } from "./palette";
 import { pillTop, SHEET, sheetBox, subBox, WHOLE } from "./sheet";
+import { creditOf } from "@/lib/quote-video/credit";
 
 /**
  * What runs over ละครตัวเส้น's scenes (owner, 2026-11-29, mockup v2's bottom third): the voice's subtitle on faint
@@ -127,7 +128,7 @@ export function stageContact({ contact, customer, narrator, size, t, clipT, air 
           {SMALL_PRINT.map((l) => <div key={l} style={box({ whiteSpace: "nowrap" })}>{l}</div>)}
         </div>
       </div>
-      <div style={abs({ left: 0, width: w, bottom: 27, justifyContent: "center", fontSize: 24, fontWeight: 500, opacity: 0.55, color: pal.contact })}>Application by www.advisortool.app</div>
+      {creditOf(contact) ? <div style={abs({ left: 0, width: w, bottom: 27, justifyContent: "center", fontSize: 24, fontWeight: 500, opacity: 0.55, color: pal.contact })}>{creditOf(contact)}</div> : null}
     </div>
   );
 }

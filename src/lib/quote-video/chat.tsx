@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { CHAT_COLORS as K } from "@/lib/card-theme";
 import type { QuoteVideoFacts } from "./script";
+import { creditOf } from "@/lib/quote-video/credit";
 
 /**
  * แชทถาม-ตอบ (owner, 2026-10-20, style 1 on https://claude.ai/artifact/1L8biGvcnTLQffH2xKhAGt, "ตามที่แนะนำ"):
@@ -16,7 +17,7 @@ export interface ChatClip {
   facts: QuoteVideoFacts;
   /** the insured, who asks: their sex sets ครับ or คะ */
   sex: "M" | "F";
-  contact: { name: string; phone: string; line?: string; photo?: string };
+  contact: { name: string; phone: string; line?: string; photo?: string; credit?: string };
   scenes: ChatScene[];
 }
 
@@ -194,7 +195,7 @@ export function chatFrame(c: ChatClip, T: number, w: number, h: number): ReactNo
           {typing ? <div style={{ display: "flex", flexShrink: 0, marginTop: Math.round(18 * u), alignSelf: "flex-start", background: K.theirs, borderRadius: Math.round(30 * u), padding: `${Math.round(22 * u)}px ${Math.round(24 * u)}px` }}>{[0, 1, 2].map(dot)}</div> : null}
         </div>
       </div>
-      <div style={{ display: "flex", position: "absolute", left: 0, width: w, bottom: Math.round((h > w ? 34 : 14) * (Math.min(w, h) / 1080)), justifyContent: "center", fontSize: Math.round(26 * (Math.min(w, h) / 1080)), color: K.mute }}>Application by www.advisortool.app</div>
+      {creditOf(c.contact) ? <div style={{ display: "flex", position: "absolute", left: 0, width: w, bottom: Math.round((h > w ? 34 : 14) * (Math.min(w, h) / 1080)), justifyContent: "center", fontSize: Math.round(26 * (Math.min(w, h) / 1080)), color: K.mute }}>{creditOf(c.contact)}</div> : null}
     </div>
   );
 }

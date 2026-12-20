@@ -25,7 +25,7 @@ const PAPER = "#fbfaf6";
 /** a picture of the library as a clip has it: its link, its strokes' link once fetched, what it tells */
 export interface WbArt { id: string; kind: "person" | "prop"; fits: string[]; plans: string[]; w: number; h: number; url: string; strokesUrl: string }
 export interface WbStrokes { [id: string]: Stroke[] }
-export interface WbContact { name: string; phone: string; line?: string }
+export interface WbContact { name: string; phone: string; line?: string; credit?: string }
 
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 const ease = (x: number) => { const t = clamp01(x); return t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2; };
@@ -357,7 +357,7 @@ export function WhiteboardFrame({ pages, strokes, contact, T, hands }: { pages: 
       {prev && move < 1 ? page(prev, -W * move) : null}
       {page(cur, prev ? W * (1 - move) : 0)}
       <div style={{ position: "absolute", left: (W - 640) / 2, top: 1800, width: 640, textAlign: "center", fontFamily: FONT, fontSize: 30, color: "#77746c" }}>
-        {`${contact.name}${contact.line ? ` · LINE ${contact.line}` : contact.phone ? ` · ${contact.phone}` : ""}`}
+        {contact.credit?.trim() || `${contact.name}${contact.line ? ` · LINE ${contact.line}` : contact.phone ? ` · ${contact.phone}` : ""}`}
       </div>
       {hand ? <Hand x={hand.x} y={hand.y} ink={hand.ink} hands={hands} /> : null}
     </div>

@@ -20,6 +20,7 @@ import { noteInWindow } from "./table-pen";
 import { captionShown } from "./caption";
 import { countAt, SIZES, type OverlayState, type VideoSize } from "./timeline";
 import { preparedLine, wordsOf } from "./video-words";
+import { creditOf } from "@/lib/quote-video/credit";
 
 /**
  * The classic style in a square (1080×1080) or landscape (1920×1080) frame (owner, 2026-10-13:
@@ -95,10 +96,12 @@ function Subtitle({ g, words, word }: { g: Geo; words: string[]; word: number })
   );
 }
 
-function Footer({ g, layer }: { g: Geo; layer: Layer }) {
+/** the agent's own credit line (draw.tsx Footer); nothing when they set none */
+function Footer({ g, layer, credit }: { g: Geo; layer: Layer; credit: string | null }) {
+  if (!credit) return null;
   return (
     <On layer={layer} own="base" style={{ position: "absolute", left: 0, width: g.w, bottom: 16, justifyContent: "center", fontSize: 20, color: P.mute }}>
-      Application by www.advisortool.app
+      {credit}
     </On>
   );
 }
@@ -918,7 +921,7 @@ export function wideSceneLayer(key: SceneKey, c: DrawContext, layer: Layer, size
         </On>
       ) : null}
       {layer === "over" && <Subtitle g={g} words={c.words} word={state.word} />}
-      <Footer g={g} layer={layer} />
+      <Footer g={g} layer={layer} credit={creditOf(c.contact)} />
     </div>
   );
 }
