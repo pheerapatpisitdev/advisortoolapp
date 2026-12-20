@@ -4,6 +4,10 @@
 #
 # Turned on per clone with:  git config core.hooksPath .githooks
 # An emergency push past it:  git push --no-verify
+#
+# The usual way to the live site is scripts/ship.sh (owner, 2026-12-20): GitHub does these same checks and moves main
+# (.github/workflows/ship.yml). This hook is the way from the Mac, for when GitHub is down or a commit changes
+# .github/workflows. A check added here goes there too.
 
 to_main=no
 while read -r _local_ref _local_sha remote_ref _remote_sha; do
