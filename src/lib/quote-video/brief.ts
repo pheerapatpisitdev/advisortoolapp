@@ -318,6 +318,8 @@ export function lineProblem(text: string, f: QuoteVideoFacts, max: number, note 
   for (const x of FORBIDDEN) if (x.re.test(t)) return x.why;
   // iShield's cover waits 90 days for an illness: nothing written may promise otherwise (owner, 2026-10-11)
   if (f.product === "ISHIELD" && /รับเลย|ได้เลยตั้งแต่วันแรก/.test(t)) return "สัญญาว่ารับได้ตั้งแต่วันแรก";
+  // fifteen or twenty years are never "ไม่กี่ปี" (owner, 2026-12-20, iShield's table)
+  if (f.product === "ISHIELD" && (f.payYears ?? 0) > 10 && /ไม่กี่ปี|ออมสั้น/.test(t)) return "พูดว่าออมไม่กี่ปี (แผนนี้ออมนานกว่านั้น)";
   // มรดก is mostly a critical-illness rider that builds no value: what is paid is ค่าใช้จ่าย, never ออม (owner, 2026-10-14)
   if (f.product === "LEGACY" && /ออม|เงินคืน|ขอคืน/.test(t)) return "ใช้คำว่า ออม หรือเงินคืน (แบบนี้ใช้คำว่า ค่าใช้จ่าย)";
   // Protection Life builds no value either, its waiting period is unconfirmed, and only its 10–15-year terms are said to cut tax (owner, 2026-10-14)
@@ -396,7 +398,7 @@ export function writtenProblems(w: Partial<WrittenLines>, f: QuoteVideoFacts, ne
   const ctx = { audience: need.audience, note };
   const problem = (text: string, max: number) => lineProblem(text, f, max, note) ?? (stage ? stageProblem(text, stage, ctx) : null);
   // a spoken sentence says whose a large sum is; the few words on screen stand beside the voice that does
-  const spoken = (text: string, max: number) => problem(text, max) ?? (stage ? sumProblem(text) : null);
+  const spoken = (text: string, max: number) => problem(text, max) ?? (stage ? sumProblem(text, stage) : null);
   const hook = spoken(w.hook ?? "", LIMIT.hook);
   if (hook) out.hook = hook;
   const head = w.headline ?? [];
@@ -452,6 +454,8 @@ export function whyProblem(text: string, f: QuoteVideoFacts, scene: Mid, note = 
   const base = lineProblem(text, f, LIMIT.why, note);
   if (base) return base;
   if (/\d/.test(text)) return "มีตัวเลข (ประโยคตัวเลขของฉากจะพูดต่อเอง)";
+  // "ออมแค่สิบปีก็จบ" (a real reply, 2026-12-20): a figure in words is a figure too
+  if (/(สอง|สาม|สี่|ห้า|หก|เจ็ด|แปด|เก้า|สิบ|ยี่สิบ)\s*(ปี|บาท|โรค)/.test(text)) return "มีตัวเลข (ประโยคตัวเลขของฉากจะพูดต่อเอง)";
   if (!SENTENCE_END.test(text)) return "ต้องเป็นประโยคเต็ม ลงท้ายด้วย ค่ะ หรือ คะ";
   if (INVITE.test(text)) return "ซ้ำกับคำชวนทักแชท";
   if (f.riders?.rises && /เท่าเดิม|ไม่ขยับ|ไม่ขึ้น|คงที่/.test(text)) return "พูดว่ายอดออมเท่าเดิม (สัญญาเพิ่มเติมปรับตามอายุ)";

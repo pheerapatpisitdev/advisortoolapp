@@ -1,5 +1,5 @@
 import type { Audience, HookKind, VideoBrief } from "./brief";
-import type { QuoteVideoFacts } from "./script";
+import type { Product, QuoteVideoFacts } from "./script";
 
 /**
  * อ่านลูกค้า, the first of the four roles that write a วิดีโอนำเสนอ clip (owner, 2026-12-20, choice ข, mockup
@@ -11,8 +11,9 @@ import type { QuoteVideoFacts } from "./script";
  * choose and write only inside this; the fixed lines (life-stage-lines.ts) are each stage's own, so a child's clip
  * tells no breadwinner's story with the model down either.
  *
- * Life Protect only for now (owner: "ตารางโอเค", the other plans' tables are shown to him one by one). Sex sets the
- * word a person is called by and nothing else: no household role is guessed from it. Browser-safe and pure.
+ * A plan is told this way once the owner has seen its table (each is shown to him as a mockup, one by one): Life
+ * Protect ("ตารางโอเค") and iShield (2026-12-20, https://claude.ai/artifact/W12ZCCy3L9k93EYQanuHPz: "แบบ ก ตามที่แนะนำ ตารางโอเค").
+ * Sex sets the word a person is called by and nothing else: no household role is guessed from it. Browser-safe and pure.
  */
 
 export type StageKey = "child" | "starter" | "family" | "settled" | "preretire" | "senior";
@@ -59,6 +60,10 @@ export interface LifeStage {
   audiences: Audience[];
   /** the middle scenes' standing order */
   order: Mid[];
+  /** the words a large sum is said with in this plan (sumProblem); a life plan's where left out */
+  whose?: RegExp;
+  /** what the reviewer looks for that is this plan's own; a life plan's where left out (team.ts) */
+  review?: string;
 }
 
 const ends = (f: QuoteVideoFacts) => !f.payToEnd;
@@ -161,11 +166,153 @@ export const LIFE_PROTECT_STAGES: LifeStage[] = [
   },
 ];
 
+// ── iShield ────────────────────────────────────────────────────────────────
+
+/** an illness plan's lump sum is the insured's own: said with the illness, the cover, or the value that can be asked back */
+const CI_WHOSE = /คุ้มครอง|ทุน|โรค|ป่วย|รักษา|ระยะ|ขอคืน|รับคืน|เงินก้อนคืน|มูลค่า|ครบสัญญา|ครบอายุ/;
+// what the reviewer is told is not a fault comes from real replies (2026-12-20): it refused "เริ่มออม", "ไม่ป่วยก็ได้เงินคืน",
+// a line that did not state the 90 days, and money "ไว้ใช้ตอนรักษาตัว"
+const CI_REVIEW = [
+  "พูดผิดจากแบบโรคร้ายแรงนี้:",
+  "บอกว่าคุ้มครองหรือได้เงินตั้งแต่วันแรก หรือไม่มีระยะรอ (บทไม่ต้องพูดถึงระยะรอ ผิดเฉพาะเมื่อพูดว่าไม่มี)",
+  "บอกว่าระยะเริ่มต้นกับระยะรุนแรงได้เงินซ้อนกันเกินทุน",
+  "บอกว่าแผนนี้จ่ายค่ารักษาพยาบาลให้ (พูดว่าเอาเงินก้อนไปใช้ตอนรักษาตัว ไม่ผิด)",
+  "บอกว่ามีโรคอยู่แล้วก็ทำได้ อ้างสถิติโรคหรือผลการรักษา",
+  "หรือเล่าว่าเงินออมจะโตเป็นเงินก้อนใหญ่ (คำว่า ออม หมายถึงเงินที่จ่ายเข้าแผน ใช้ได้ และพูดว่าไม่ป่วยก็ได้เงินคืนเมื่ออยู่ครบสัญญา ไม่ผิด)",
+].join(" ");
+/** iShield's own rules, the same at every age (owner, 2026-10-11 and the 2026-12-20 mockup's "ห้ามเล่าทุกช่วงวัย") */
+const CI_AVOID = [
+  "โรคร้ายแรงเริ่มคุ้มครองหลัง 90 วัน ห้ามพูดว่าคุ้มครองตั้งแต่วันแรก หรือไม่มีระยะรอ",
+  "ระยะรุนแรงจ่ายสูงสุดเต็มทุน หักส่วนที่รับไปแล้วจากระยะเริ่มต้น ห้ามพูดว่าสองระยะได้เงินซ้อนกัน",
+  "แผนนี้จ่ายเป็นเงินก้อน ห้ามพูดว่าจ่ายค่ารักษาให้",
+  "ห้ามพูดว่ามีโรคอยู่แล้วก็ทำได้ ห้ามรับรองว่าผ่านการพิจารณา",
+  "ห้ามอ้างสถิติโรค ค่ารักษา หรือตัวเลขใดที่ไม่อยู่ในข้อมูลของแผน",
+  "แผนนี้คือความคุ้มครองโรคร้ายแรง ห้ามเล่าว่าเงินออมจะโตเป็นเงินก้อนใหญ่",
+  "ห้ามพูดถึงผลการรักษา เช่น รักษาง่าย หรือมีโอกาสหาย",
+];
+const CI_NEVER: Ban[] = [
+  // "ยอดออมล็อกตั้งแต่วันแรก" is the premium, and true: only a cover or a payout from the first day is refused
+  { re: /(คุ้มครอง|ดูแล|เคลม|จ่าย|รับเงิน|ได้เงิน)[^ ]{0,16}ตั้งแต่วัน(แรก|นี้)|ไม่มีระยะ(เวลา)?รอ|รับเลย/, why: "สัญญาว่าคุ้มครองตั้งแต่วันแรก (โรคร้ายแรงเริ่มคุ้มครองหลัง 90 วัน)" },
+  { re: /ซ้อนกัน|ซ้ำซ้อน|อีกเต็มทุน|เต็มทุนอีก(ครั้ง|รอบ)|(สอง|2)\s*เด้ง|(สอง|2)\s*ระยะ(รวมกัน|ก็ได้|ได้เงิน|รับเงิน)/, why: "บอกว่าระยะเริ่มต้นกับระยะรุนแรงได้เงินซ้อนกัน (ระยะรุนแรงจ่ายสูงสุดเต็มทุน หักส่วนที่รับไปแล้ว)" },
+  { re: /(จ่าย|เบิก|ออก|เคลม|คุ้มครอง|รับผิดชอบ)ค่ารักษา|เหมาจ่าย|ค่ารักษา(พยาบาล)?(ฟรี|ทั้งหมด|ทุกบาท)/, why: "บอกว่าแผนนี้จ่ายค่ารักษา (แผนนี้จ่ายเป็นเงินก้อน)" },
+  { re: /มีโรค(ประจำตัว)?(อยู่แล้ว)?ก็(ยัง)?(ทำ|ซื้อ|สมัคร)ได้|ไม่ต้องตรวจสุขภาพ|ไม่ถามสุขภาพ|อนุมัติ(แน่นอน|ทุกราย|ง่าย)|รับทุกคน|(ใคร|ทุกคน)ก็?ทำได้/, why: "บอกว่ามีโรคอยู่แล้วก็ทำได้ หรือรับรองว่าผ่านการพิจารณา" },
+  // "จัดการเงินออมให้กลายเป็นเงินก้อนใหญ่" (a real reply, 2026-12-20): an illness cover, never a way to grow money
+  { re: /กลายเป็นเงินก้อน|เป็นเงินก้อนใหญ่|งอกเงย|เงินงอก|ทบต้น|ต่อยอดเงิน/, why: "เล่าเงินออมเหมือนการลงทุนที่โตเป็นเงินก้อนใหญ่ (แผนนี้คือความคุ้มครองโรคร้ายแรง)" },
+  // "ตรวจเจอตอนเพิ่งเริ่มรักษาได้ง่ายขึ้น" (a real reply, 2026-12-20): the plan pays a sum, it promises no recovery
+  { re: /รักษา(ได้)?ง่าย|หายขาด|โอกาสหาย|รักษา(ให้)?หาย|หายได้/, why: "อ้างผลการรักษา (ไม่มีในข้อมูลของแผน)" },
+  { re: /สถิติ|ผลสำรวจ|งานวิจัย|คนไทย[^ ]{0,14}(ป่วย|เป็นโรค|เป็นมะเร็ง)|\d+\s*ใน\s*\d+\s*คน|อันดับ\s*(1|หนึ่ง)/, why: "อ้างสถิติโรคที่ไม่มีในใบเสนอ" },
+];
+const matures = (f: QuoteVideoFacts) => f.cover.some((r) => /ครบสัญญา/.test(r.label));
+/** the agent said where the customer works: the writer may speak of what an employer gives */
+const worksSaid = (c: StageCtx) => c.audience === "employee" || /สวัสดิการ|ประกันกลุ่ม|ประกันสังคม|บริษัท/.test(c.note ?? "");
+const CI_EARLY: StageReason = {
+  key: "early", name: "เจอเร็ว รับก่อน", hooks: ["myth", "question"],
+  about: "ตรวจเจอโรคร้ายแรงระยะเริ่มต้นก็ได้เงินก้อนแล้ว ไม่ต้องรอให้ถึงระยะรุนแรง",
+};
+const CI_MATURITY: StageReason = {
+  key: "maturity", name: "ไม่ป่วยก็ได้คืน", hooks: ["myth", "list"], when: matures,
+  about: "ถ้าไม่ป่วยเลย เงินที่ออมไม่หายไปไหน อยู่ครบสัญญาก็รับเงินคืน",
+};
+
+/**
+ * iShield's table (owner, 2026-12-20: "แบบ ก ตามที่แนะนำ ตารางโอเค"). Four stages: the plan is sold to age 51–56 by
+ * its term. A child's clip speaks of the child's illness softly, through the parents (choice ก): no frightening
+ * word, no illness named, no figure about children.
+ */
+export const ISHIELD_STAGES: LifeStage[] = [
+  {
+    key: "child", name: "เด็ก", from: 0, to: 19, speaksTo: "parents", audiences: [], order: ["price", "cover", "value"], whose: CI_WHOSE, review: CI_REVIEW,
+    reasons: [
+      { key: "kidlock", name: "ล็อกยอดออมตั้งแต่ลูกยังเล็ก", hooks: ["shock", "myth"], about: "เริ่มตอนลูกอายุยังน้อย ยอดออมต่ำกว่าเริ่มตอนโต และเท่าเดิมทุกปี ไม่ขึ้นตามอายุ" },
+      { key: "kidpaid", name: "ออมครบก่อนลูกโต คุ้มครองยาวถึง 85", hooks: ["list", "shock"], when: paidBy(30), about: "พ่อแม่ออมให้ครบตั้งแต่ลูกยังไม่เริ่มทำงาน พอลูกโตไม่ต้องออมต่อเอง แต่ความคุ้มครองโรคร้ายแรงยังอยู่ยาวถึงอายุ 85" },
+      { key: "kidbeside", name: "พ่อแม่ได้อยู่ดูแลลูกเต็มที่", hooks: ["story", "question"], about: "ถ้าวันหนึ่งลูกต้องรักษาตัวยาว เงินก้อนนี้ให้พ่อแม่ได้อยู่ข้างลูกเต็มที่ ไม่ต้องห่วงเรื่องค่าใช้จ่าย" },
+      { key: "kidown", name: "ไม่ป่วยก็เป็นเงินก้อนของลูก", hooks: ["myth", "question"], when: (f) => matures(f) || cashBack(f), about: "ถ้าลูกแข็งแรงดีตลอด เงินที่พ่อแม่ออมไว้ไม่หายไปไหน ยังเป็นเงินก้อนของลูก" },
+    ],
+    avoid: [
+      "ผู้เอาประกันเป็นเด็ก ห้ามเล่าเรื่องรายได้หาย ทำงานไม่ได้ เสาหลักของบ้าน ภาระ หนี้ และภาษี",
+      "ห้ามพูดกับผู้ฟังเหมือนผู้ฟังเป็นคนป่วย ให้พูดกับพ่อแม่ และเรียกผู้เอาประกันว่า ลูก",
+      "พูดถึงการเจ็บป่วยของลูกแบบเบาๆ ผ่านมุมของพ่อแม่ เช่น ถ้าวันหนึ่งลูกต้องรักษาตัวยาว ห้ามใช้คำน่ากลัว ห้ามเอ่ยชื่อโรค ห้ามพูดถึงการสูญเสียลูก",
+      ...CI_AVOID,
+    ],
+    banned: [
+      { re: /รายได้(หาย|หยุด|สะดุด|ขาด|หลัก)|ขาดรายได้|ทำงานไม่ได้|แทนรายได้|เสาหลัก|หัวหน้าครอบครัว|พึ่งพา/, why: "เล่าเรื่องรายได้หายหรือเสาหลักของบ้าน (ผู้เอาประกันเป็นเด็ก)" },
+      { re: /คุณ(ไม่อยู่|เป็นอะไร|ป่วย|ต้องรักษา|เป็นโรค|ตรวจเจอ|มีเงินก้อน)|หมอบอกคุณ|รักษาตัวเอง/, why: "พูดเหมือนผู้ฟังเป็นคนป่วย (ผู้เอาประกันเป็นเด็ก ให้พูดกับพ่อแม่)" },
+      { re: /ภาระ|หนี้|ผ่อน/, why: "พูดเรื่องภาระหรือหนี้ในคลิปของเด็ก" },
+      { re: /ภาษี|ลดหย่อน/, why: "พูดเรื่องภาษีในคลิปของเด็ก" },
+      { re: /เป็นอะไรไป|จากไป|ไม่อยู่แล้ว|สูญเสีย/, why: "พูดถึงการสูญเสียลูก" },
+      { re: /คุณผู้ชาย|คุณผู้หญิง/, why: "เรียกเด็กว่าคุณผู้ชายหรือคุณผู้หญิง (ใช้ ลูก)" },
+      {
+        re: /มะเร็ง|ลูคีเมีย|เนื้องอก|โรคหัวใจ|ไตวาย|อัมพาต|หลอดเลือด|น่ากลัว|ทรมาน|รักษาไม่หาย|คร่าชีวิต|ถึงชีวิต|หมดตัว|ล้มละลาย|เด็ก(ไทย|หลายคน|จำนวนมาก|สมัยนี้)|พบ(มาก|บ่อย)ในเด็ก/,
+        why: "ใช้คำน่ากลัว เอ่ยชื่อโรค หรืออ้างเรื่องโรคในเด็ก (พูดเบาๆ ผ่านมุมพ่อแม่ เช่น ถ้าวันหนึ่งลูกต้องรักษาตัวยาว)",
+      },
+      ...CI_NEVER,
+    ],
+  },
+  {
+    key: "starter", name: "เริ่มทำงาน", from: 20, to: 30, speaksTo: "self", audiences: ["owner", "employee", "single"], order: ["cover", "price", "value"], whose: CI_WHOSE, review: CI_REVIEW,
+    reasons: [
+      { key: "younglock", name: "เริ่มตอนอายุน้อย ยอดออมต่ำและล็อกไว้", hooks: ["shock", "myth"], about: "เริ่มตอนอายุยังน้อย ยอดออมต่ำกว่าเริ่มทีหลัง และเท่าเดิมทุกปี ไม่ขึ้นตามอายุ" },
+      { key: "income", name: "เงินก้อนแทนรายได้ตอนรักษาตัว", hooks: ["story", "question"], about: "ถ้าต้องหยุดงานรักษาตัว รายได้สะดุด เงินก้อนนี้ใช้จ่ายแทนรายได้ช่วงนั้น" },
+      { key: "ownway", name: "ป่วยแล้วไม่ต้องรบกวนเงินที่บ้าน", hooks: ["question", "story"], about: "ถ้าป่วยหนัก มีเงินก้อนของตัวเองไว้ดูแลตัวเอง ไม่ต้องรบกวนเงินของที่บ้าน" },
+      CI_MATURITY,
+    ],
+    avoid: [
+      "ห้ามเดาว่าลูกค้ามีลูก มีคู่สมรส หรือมีบ้านที่ยังผ่อน ถ้าตัวแทนไม่ได้บอก",
+      "ห้ามพูดว่าสวัสดิการที่ทำงานไม่พอ ถ้าตัวแทนไม่ได้บอกว่าลูกค้าเป็นพนักงานประจำ",
+      ...CI_AVOID,
+    ],
+    banned: [
+      { re: new RegExp(`${SMALL_CHILD.source}|${HOME_LOAN.source}|ลูกของคุณ|สามี|ภรรยา|แต่งงาน|คู่ชีวิต`), why: "เดาว่าลูกค้ามีคู่ มีลูก หรือบ้านที่ผ่อนอยู่ (ตัวแทนไม่ได้เลือก)", unless: agentSaid },
+      { re: /สวัสดิการ|ประกันกลุ่ม|ประกันสังคม/, why: "พูดเรื่องสวัสดิการที่ทำงาน (ตัวแทนไม่ได้เลือก พนักงานประจำ)", unless: worksSaid },
+      ...CI_NEVER,
+    ],
+  },
+  {
+    key: "family", name: "สร้างครอบครัว", from: 31, to: 45, speaksTo: "self", audiences: ["parents", "owner", "employee", "single"], order: ["cover", "price", "value"], whose: CI_WHOSE, review: CI_REVIEW,
+    reasons: [
+      { key: "bills", name: "ป่วยหนักรายได้หยุด แต่ค่าใช้จ่ายยังเดิน", hooks: ["question", "story"], about: "ถ้าป่วยหนักต้องหยุดงาน รายได้หยุด แต่ค่าใช้จ่ายทุกเดือนยังเดินต่อ เงินก้อนนี้ใช้แทนรายได้ช่วงรักษาตัว" },
+      CI_EARLY,
+      { key: "nestegg", name: "เงินเก็บไม่ต้องหมดไปกับการรักษา", hooks: ["question", "shock"], about: "ถ้าป่วยหนัก มีเงินก้อนนี้ออกหน้าแทน เงินเก็บที่สะสมมาไม่ต้องหมดไปกับการรักษาตัว" },
+      { key: "beforeretire", name: "ออมครบก่อนเกษียณ", hooks: ["list", "shock"], when: paidBy(60), about: "ออมจบก่อนวัยเกษียณ ไม่ต้องส่งต่อในวันที่รายได้ลดลง แต่คุ้มครองยาวถึงอายุ 85" },
+      CI_MATURITY,
+    ],
+    avoid: ["ห้ามเดาสถานะครอบครัวของลูกค้าเอง เช่น มีลูก แต่งงานแล้ว หรือมีบ้านที่ยังผ่อน ถ้าตัวแทนไม่ได้บอก", ...CI_AVOID],
+    banned: [
+      { re: new RegExp(`${SMALL_CHILD.source}|${HOME_LOAN.source}|ลูกของคุณ|สามี|ภรรยา|แต่งงาน|คู่ชีวิต`), why: "เดาสถานะครอบครัวของลูกค้าเอง (ตัวแทนไม่ได้เลือก)", unless: agentSaid },
+      ...CI_NEVER,
+    ],
+  },
+  {
+    // the plan takes no one past 56; the stage has no upper end so an age the form lets through is still told by it
+    key: "settled", name: "มั่นคง", from: 46, to: 200, speaksTo: "self", audiences: ["owner", "employee", "retiring"], order: ["cover", "price", "value"], whose: CI_WHOSE, review: CI_REVIEW,
+    reasons: [
+      { key: "retirefund", name: "เงินเก็บเกษียณไม่ต้องหมดไปกับการรักษา", hooks: ["question", "story"], about: "เงินเก็บที่ตั้งใจไว้ใช้ตอนเกษียณ ถ้าป่วยหนักมีเงินก้อนนี้ออกหน้าแทน ไม่ต้องเอาเงินเกษียณมารักษาตัว" },
+      CI_EARLY,
+      { key: "locked", name: "ยอดออมล็อกไว้ ไม่ขึ้นตามอายุ", hooks: ["myth", "list"], about: "ยอดออมเท่าเดิมทุกปีตั้งแต่วันที่เริ่ม ไม่ขยับขึ้นตามอายุที่มากขึ้น" },
+      { key: "selfcare", name: "ป่วยแล้วไม่เป็นภาระคนในบ้าน", hooks: ["story", "question"], about: "ถ้าป่วยหนัก มีเงินก้อนของตัวเองไว้ดูแลตัวเอง คนในบ้านไม่ต้องรับภาระแทน" },
+    ],
+    avoid: [
+      "วัยนี้ห้ามเล่าว่าลูกยังเล็ก",
+      "ห้ามชูการขอเงินคืนเป็นจุดขาย เพราะวัยนี้กว่ามูลค่าจะมากกว่าที่ออมใช้เวลานานมาก",
+      "ห้ามเร่งว่าเป็นโอกาสสุดท้ายที่ทำได้ หรือต้องรีบทำ",
+      ...CI_AVOID,
+    ],
+    banned: [
+      { re: SMALL_CHILD, why: "เล่าว่าลูกยังเล็ก (ไม่เข้ากับวัยนี้)" },
+      { re: /ขอคืน|เงินคืน|ได้คืน|รับคืน|คืนทุน/, why: "ชูการขอเงินคืนเป็นจุดขาย (วัยนี้กว่ามูลค่าจะมากกว่าที่ออมใช้เวลานาน)" },
+      { re: /โอกาสสุดท้าย|ก่อนจะสาย|ก่อนสาย|สายเกินไป|ปีสุดท้าย|รีบ(ทำ|ตัดสินใจ|สมัคร|ซื้อ)|(ทำ|สมัคร|ซื้อ)ไม่ได้แล้ว|ช้ากว่านี้/, why: "เร่งว่าเป็นโอกาสสุดท้ายที่ทำได้" },
+      ...CI_NEVER,
+    ],
+  },
+];
+
+const TABLES: Partial<Record<Product, LifeStage[]>> = { LIFEPROTECT: LIFE_PROTECT_STAGES, ISHIELD: ISHIELD_STAGES };
+
 /** The insured's life stage, where the plan has a table of them; undefined tells the clip as it always was. */
 export function stageOf(f: QuoteVideoFacts): LifeStage | undefined {
   // the 4-plan clip and another language have their own fixed lines; a plan priced by plan alone names no one
-  if (f.product !== "LIFEPROTECT" || !f.sex || f.allPlans || (f.lang && f.lang !== "th")) return undefined;
-  return LIFE_PROTECT_STAGES.find((s) => f.age >= s.from && f.age <= s.to);
+  if (!f.sex || f.allPlans || (f.lang && f.lang !== "th")) return undefined;
+  return TABLES[f.product]?.find((s) => f.age >= s.from && f.age <= s.to);
 }
 
 export const isChild = (f: QuoteVideoFacts): boolean => stageOf(f)?.key === "child";
@@ -219,8 +366,11 @@ export function stageProblem(text: string, stage: LifeStage, ctx: StageCtx = {})
  */
 const BIG_SUM = /\d{1,3}(?:,\d{3}){2,}|[1-9]\d{2},\d{3}|\d+(?:\.\d+)?\s*(ล้าน|แสน)/;
 const WHOSE_SUM = /คุ้มครอง|ครอบครัว|คนข้างหลัง|ลูกหลาน|คนที่(คุณ)?รัก|มรดก|ส่งต่อ|ทุน|ขอคืน|เงินก้อนคืน|มูลค่า/;
-export function sumProblem(text: string): string | null {
-  return BIG_SUM.test(text) && !WHOSE_SUM.test(text) ? "พูดเงินก้อนใหญ่โดยไม่บอกว่าเป็นความคุ้มครองชีวิตหรือเงินที่ครอบครัวได้ (ฟังเหมือนเงินออมโตเป็นก้อนนั้น)" : null;
+export function sumProblem(text: string, stage?: LifeStage): string | null {
+  if (!BIG_SUM.test(text)) return null;
+  // an illness plan's lump sum is paid for an illness: said with it, the cover, or the value (ISHIELD_STAGES)
+  if (stage?.whose) return stage.whose.test(text) ? null : "พูดเงินก้อนใหญ่โดยไม่บอกว่าเป็นเงินที่ได้เมื่อป่วยหรือความคุ้มครอง (ฟังเหมือนเงินออมโตเป็นก้อนนั้น)";
+  return WHOSE_SUM.test(text) ? null : "พูดเงินก้อนใหญ่โดยไม่บอกว่าเป็นความคุ้มครองชีวิตหรือเงินที่ครอบครัวได้ (ฟังเหมือนเงินออมโตเป็นก้อนนั้น)";
 }
 const OTHERS_CHOSE = /หลาย(คน|ครอบครัว|บ้าน)(จึง|ก็|เลย)?(เลือก|ซื้อ|ทำ|ออม|นิยม)|ยอดนิยม|ขายดี|ใครๆ\s*ก็(เลือก|ทำ|ซื้อ)/;
 

@@ -7,7 +7,7 @@ import type { QuoteVideoFacts } from "./script";
  * a clip says when the writing team is down or what it wrote was refused twice. A child's clip speaks to the parents
  * about ลูก here too, so no failure brings the breadwinner's story back.
  *
- * `why` is the reason said before each scene's figures. Every line states only what the quote backs: a premium that
+ * `own` is Life Protect's, `shieldOwn` iShield's. `why` is the reason said before each scene's figures. Every line states only what the quote backs: a premium that
  * rises is never "เท่าเดิม", nineteen years are never "ไม่กี่ปี". Female endings (script.ts spokenBy). Pure.
  */
 
@@ -141,12 +141,92 @@ function own(f: QuoteVideoFacts, stage: LifeStage, reason: string, base: StageBa
 }
 
 /**
+ * iShield's (owner, 2026-12-20, mockup https://claude.ai/artifact/W12ZCCy3L9k93EYQanuHPz, choice ก): a child's clip
+ * speaks of the child's illness softly, through the parents — "ถ้าวันหนึ่งลูกต้องรักษาตัวยาว" — and never of income.
+ * The adult stages keep the plan's own openings (brief.ts), which fit any adult; their reasons, closings and stories
+ * are the stage's. Past 45 the money back is never the reason: the value scene's reason is only that it has a value.
+ */
+function shieldOwn(f: QuoteVideoFacts, stage: LifeStage, reason: string, base: StageBase): Own {
+  const { lead, audScene } = base;
+  const perDay = f.perDayAmount;
+  const young = f.age <= 12 ? "ลูกยังเล็ก" : "ลูกอายุยังน้อย";
+  const back = f.cover.some((r) => /ครบสัญญา/.test(r.label)) || Boolean(f.breakEven);
+  const mine = back ? "ถ้าไม่ป่วยเลย เงินก้อนนี้ก็ยังกลับมาเป็นของคุณค่ะ" : "เงินที่ออมไว้ ก็ไม่หายไปไหนค่ะ";
+  const paidBy = (age: number) => (f.lastPayAge ?? 999) <= age;
+
+  switch (stage.key) {
+    case "child":
+      return {
+        hooks: {
+          question: { hook: "ถ้าวันหนึ่งลูกต้องรักษาตัวยาว พ่อแม่มีเงินก้อนพร้อมอยู่ข้างลูกหรือยังคะ", headline: ["ถ้าลูกต้องรักษาตัวยาว", "มีเงินก้อนพร้อมไหม?"] },
+          shock: perDay
+            ? { hook: `วันละ ${perDay} บาท ให้ลูกมีความคุ้มครองโรคร้ายแรงถึง ${lead}`, headline: [`วันละ ${perDay} บาท`, `คุ้มครองลูก ${lead}`] }
+            : { hook: `ให้ลูกมีความคุ้มครองโรคร้ายแรงถึง ${lead}`, headline: [`คุ้มครองลูก ${lead}`] },
+          myth: { hook: `หลายคนคิดว่าประกันโรคร้ายแรงไว้ทำตอนโต แต่เริ่มตอน${young} ยอดออมต่ำกว่า และเท่าเดิมทุกปีค่ะ`, headline: ["ประกันโรคร้ายแรง", "รอให้โตก่อน จริงไหม?"] },
+          story: { hook: "ลองนึกภาพนะคะ ถ้าวันหนึ่งลูกต้องรักษาตัวยาว สิ่งที่พ่อแม่อยากทำที่สุดคืออยู่ข้างลูกค่ะ", headline: ["ถ้าลูกต้องรักษาตัวยาว", "พ่อแม่อยากอยู่ข้างลูก"] },
+          list: { hook: `แผนนี้มี 3 อย่างที่พ่อแม่ชอบค่ะ หนึ่ง ออม ${f.payYears} ปีครบ สอง คุ้มครองลูกยาวถึงอายุ ${f.coverToAge} สาม ยอดออมเท่าเดิมทุกปี`, headline: ["3 อย่างที่พ่อแม่ชอบ", "ในแผนนี้"] },
+        },
+        why: {
+          price: `เริ่มตอน${young} ยอดออมจะล็อกไว้เท่านี้ ไม่ขยับขึ้นตามอายุค่ะ`,
+          cover: "ถ้าวันหนึ่งลูกต้องรักษาตัวยาว เงินก้อนนี้ให้พ่อแม่ได้อยู่ข้างลูกเต็มที่ค่ะ",
+          value: back ? "ถ้าลูกแข็งแรงดีตลอด เงินที่พ่อแม่ออมไว้ก็ยังเป็นของลูกค่ะ" : "เงินที่พ่อแม่ออมให้ ก็ไม่หายไปไหนค่ะ",
+        },
+        close: "ยินดีช่วยดูแผนให้ลูกค่ะ",
+        story: "ลองนึกภาพนะคะ ถ้าวันหนึ่งลูกต้องรักษาตัวยาว สิ่งที่พ่อแม่อยากทำที่สุดคืออยู่ข้างลูก แผนนี้คือเงินก้อนที่ให้พ่อแม่ทำแบบนั้นได้ค่ะ",
+        points: ["เริ่มเร็ว ยอดออมล็อกไว้", "พ่อแม่ได้อยู่ข้างลูก", back ? "ไม่ป่วยก็เป็นเงินของลูก" : "เงินออมไม่หาย"],
+      };
+    case "starter":
+      return {
+        hooks: {},
+        why: {
+          price: "เริ่มตอนอายุยังน้อย ยอดออมจะต่ำ และล็อกไว้เท่านี้ตลอดค่ะ",
+          cover: "ถ้าต้องหยุดงานรักษาตัว เงินก้อนนี้ใช้แทนรายได้ช่วงนั้นได้ค่ะ",
+          value: mine,
+        },
+        close: reason === "ownway" ? "ยินดีช่วยดูแผนให้คุณดูแลตัวเองได้ค่ะ" : "ยินดีช่วยวางหลักประกันก้อนแรกให้ค่ะ",
+        ...(audScene ? {} : {
+          story: "ลองนึกภาพนะคะ เพิ่งเริ่มทำงาน แล้ววันหนึ่งต้องหยุดงานรักษาตัวยาว แผนนี้คือเงินก้อนที่ให้คุณดูแลตัวเองได้ ไม่ต้องรบกวนที่บ้านค่ะ",
+          points: ["เริ่มเร็ว ยอดออมล็อกไว้", "เงินก้อนแทนรายได้", "ไม่รบกวนที่บ้าน"],
+        }),
+      };
+    case "family":
+      return {
+        hooks: {},
+        why: {
+          price: paidBy(60) ? "ออมจบตั้งแต่ยังทำงานไหว ไม่ต้องส่งต่อตอนเกษียณค่ะ" : "ยอดออมเท่าเดิมทุกปี วางแผนรายจ่ายได้ง่ายค่ะ",
+          cover: "ตรวจเจอเร็วก็ได้เงินก้อนมาใช้ก่อน รายได้หยุดแต่ชีวิตเดินต่อได้ค่ะ",
+          value: mine,
+        },
+        close: "ยินดีช่วยดูแผนให้คุณมีเงินก้อนพร้อมไว้ค่ะ",
+        ...(audScene ? {} : {
+          story: "ลองนึกภาพนะคะ ชีวิตกำลังไปได้ดี แล้ววันหนึ่งหมอบอกว่าต้องรักษาตัวยาว รายได้หยุด แต่ค่าใช้จ่ายยังเดิน แผนนี้คือเงินก้อนที่ใช้แทนรายได้ช่วงนั้นค่ะ",
+          points: ["รายได้หยุดตอนรักษาตัว", "ค่าใช้จ่ายยังเดิน", "เงินก้อนแทนรายได้"],
+        }),
+      };
+    default:
+      return {
+        hooks: {},
+        why: {
+          price: paidBy(60) ? "ยอดออมล็อกตั้งแต่วันนี้ และจบก่อนถึงวัยเกษียณค่ะ" : "ยอดออมล็อกไว้ตั้งแต่วันนี้ ไม่ขยับขึ้นตามอายุค่ะ",
+          cover: "ถ้าตรวจเจอ เงินก้อนนี้ออกหน้าแทนเงินเก็บของคุณค่ะ",
+          value: "ระหว่างทาง เงินที่ออมก็ยังมีมูลค่าอยู่ในกรมธรรม์ค่ะ",
+        },
+        close: reason === "selfcare" ? "ยินดีช่วยดูแผนให้คุณดูแลตัวเองได้ค่ะ" : "ยินดีช่วยวางแผนไม่ให้กระทบเงินเกษียณของคุณค่ะ",
+        ...(audScene ? {} : {
+          story: "ลองนึกภาพนะคะ เงินเก็บที่ตั้งใจไว้ใช้ตอนเกษียณ ถ้าวันหนึ่งต้องเอามารักษาตัว แผนที่วางไว้ก็สะดุด แผนนี้คือเงินก้อนที่ออกหน้าแทนเงินเก็บของคุณค่ะ",
+          points: ["เงินเก็บเกษียณยังอยู่", "เจอเร็ว รับก่อน", "ยอดออมล็อกไว้"],
+        }),
+      };
+  }
+}
+
+/**
  * The fixed lines of a stage's clip, laid out to `plan` (the rules' own where none is given): the stage's opening
  * for the technique, the reason before each scene, its closing and story; the product's own line where the stage
  * has nothing of its own to say.
  */
 export function stageLines(f: QuoteVideoFacts, stage: LifeStage, b: VideoBrief, seed: number, base: StageBase, plan: StoryPlan = rulePlan(f, stage, b, seed)): WrittenLines {
-  const o = own(f, stage, plan.reason.key, base);
+  const o = (f.product === "ISHIELD" ? shieldOwn : own)(f, stage, plan.reason.key, base);
   const kind = plan.kind;
   const opening = o.hooks[kind];
   return {

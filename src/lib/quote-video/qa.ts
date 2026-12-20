@@ -192,6 +192,10 @@ const FIRST: Record<string, string[]> = {
   gift: ["waiting", "checkup"], paidup: ["monthly", "checkup"], capital: ["monthly", "waiting"],
   parentscare: ["causes", "checkup"], paidyoung: ["monthly", "tax"], depend: ["causes", "checkup"], beforeretire: ["monthly", "tax"],
   gap: ["causes", "checkup"], beforeincome: ["monthly", "tax"], known: ["causes", "waiting"], value: ["tax", "monthly"], noburden: ["causes", "waiting"],
+  // iShield's life-stage reasons; "early", "income", "maturity" and "beforeretire" are above (iShield has no "monthly" or "tax")
+  kidlock: ["level", "waiting"], kidpaid: ["level", "maturity"], kidbeside: ["lump", "waiting"], kidown: ["maturity", "level"],
+  younglock: ["level", "waiting"], ownway: ["lump", "waiting"], bills: ["lump", "waiting"], nestegg: ["lump", "again"],
+  retirefund: ["lump", "waiting"], locked: ["level", "again"], selfcare: ["lump", "again"],
 };
 
 /** the two questions a clip answers, for its product and story */

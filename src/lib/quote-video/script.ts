@@ -1218,7 +1218,8 @@ function shortScript(f: QuoteVideoFacts): SceneScript[] {
   if (f.product === "ISHIELD") {
     const total = f.illness?.total;
     return [
-      { key: "lead", voice: `${budgetLead(f, "ถ้าออม")}คุ้มครองโรคร้ายแรง${total ? ` ${total} โรค` : ""} รับเงินก้อนสูงสุด ${spokenWithBaht(f.lead.baht)} ตั้งแต่ระยะเริ่มต้นค่ะ` },
+      // a child's clip says whose cover it is: the parents are the ones listening (owner, 2026-12-20)
+      { key: "lead", voice: `${budgetLead(f, "ถ้าออม")}${isChild(f) ? `${childSaid(f)} ` : ""}คุ้มครองโรคร้ายแรง${total ? ` ${total} โรค` : ""} รับเงินก้อนสูงสุด ${spokenWithBaht(f.lead.baht)} ตั้งแต่ระยะเริ่มต้นค่ะ` },
       { key: "price", voice: `ออมแค่วันละ ${f.perDayAmount} บาท ${years} คุ้มครองถึงอายุ ${f.coverToAge} ค่ะ` },
       { key: "contact", voice: ask },
     ];
@@ -1286,7 +1287,10 @@ function femaleScript(f: QuoteVideoFacts, customer?: string): SceneScript[] {
     const parts = [
       early && `เจอระยะเริ่มต้น${ill ? ` ${ill.early} โรค` : ""} รับก่อนเลยโรคละ ${spokenBaht(digits(early.amount))} เป็นคนละโรคก็เคลมได้อีก`,
       major && `ถ้าถึงระยะรุนแรง${ill ? ` ${ill.major} โรค` : ""} รับรวมสูงสุด ${spokenBaht(digits(major.amount))}`,
-      death && `ถ้าไม่ได้เคลมเลย เป็นอะไรไปครอบครัวได้ ${spokenBaht(digits(death.amount))}`,
+      // a child's parents hear it as the child's own cover, never "เป็นอะไรไป" (owner, 2026-12-20)
+      death && (isChild(f)
+        ? `ถ้าไม่ได้เคลมเลย คุ้มครองชีวิต ${spokenBaht(digits(death.amount))}`
+        : `ถ้าไม่ได้เคลมเลย เป็นอะไรไปครอบครัวได้ ${spokenBaht(digits(death.amount))}`),
       maturity && `อยู่ครบอายุ ${f.coverToAge} ก็รับคืน ${spokenBaht(digits(maturity.amount))}`,
     ].filter(Boolean);
     return [

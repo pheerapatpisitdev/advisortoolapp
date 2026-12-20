@@ -35,7 +35,7 @@ export function factLines(f: QuoteVideoFacts): string[] {
     `${f.sex ? "ผู้เอาประกัน" : "ราคาตาม"}: ${f.insuredWho}`,
     `${f.lead.label}: ${f.lead.amount} ${f.lead.unit ?? "บาท"}${f.lead.note ? ` (${f.lead.note})` : ""}`,
     ...(f.perDayAmount ? [`ตกวันละ: ${f.perDayAmount} บาท`] : []),
-    `${f.product === "LEGACY" ? "ค่าใช้จ่าย (ปีแรก)" : f.product === "PLB" ? "ค่าใช้จ่าย (เท่าเดิมทุกปี)" : f.product === "PA" ? "ค่าใช้จ่าย (เท่ากันทุกอายุ)" : f.product === "GROUP" ? "ค่าสวัสดิการ (ต่อปี)" : `ยอดออม${f.product === "IHEALTHY" ? " (ปีแรก)" : ""}`}: ${f.prices.map((p) => `${p.label} ${p.amount} บาท`).join(" · ")}`,
+    `${f.product === "LEGACY" ? "ค่าใช้จ่าย (ปีแรก)" : f.product === "PLB" ? "ค่าใช้จ่าย (เท่าเดิมทุกปี)" : f.product === "PA" ? "ค่าใช้จ่าย (เท่ากันทุกอายุ)" : f.product === "GROUP" ? "ค่าสวัสดิการ (ต่อปี)" : `ยอดออม${f.product === "IHEALTHY" ? " (ปีแรก)" : f.product === "ISHIELD" ? " (เท่าเดิมทุกปี ล็อกตามอายุวันที่เริ่ม ไม่ขึ้นตามอายุ)" : ""}`}: ${f.prices.map((p) => `${p.label} ${p.amount} บาท`).join(" · ")}`,
     ...(f.payYears && !f.payToEnd ? [`ออม ${f.payYears} ปี ครบตอนอายุ ${f.lastPayAge}`] : []),
     ...(f.payToEnd ? [`ออมถึงอายุ ${f.coverToAge} ${f.riders?.rises ? "ยอดออมสัญญาหลักเท่าเดิมตลอด" : "ยอดเท่าเดิมตลอด"}`] : []),
     ...(f.riders ? [`ยอดออมรวม${f.riders.said}ไว้แล้ว${f.riders.rises ? ` ${f.riders.rises}ปรับตามอายุ` : ""}`] : []),

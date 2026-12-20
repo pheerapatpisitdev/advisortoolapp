@@ -37,10 +37,11 @@ describe("อ่านลูกค้า: the life stage", () => {
       .toEqual(["child", "starter", "starter", "family", "family", "settled", "settled", "preretire", "preretire", "senior"]);
   });
 
-  it("is Life Protect's alone for now: every other plan is told as it was", () => {
-    const ishield = quoteVideoFacts({ product: "ISHIELD", variant: "WLCI10", age: 10, sex: "M", sumAssured: 1_000_000 } as VideoInput)!;
-    expect(stageOf(ishield)).toBeUndefined();
-    expect(fallbackLines(ishield, { hook: "question" }).why).toBeUndefined();
+  it("is a plan's only once the owner has seen its table: every other plan is told as it was", () => {
+    // iShield's table is its own (life-stage-ishield.test.ts)
+    const plb = quoteVideoFacts({ product: "PLB", variant: "PLB12", age: 35, sex: "M", sumAssured: 1_000_000 } as VideoInput)!;
+    expect(stageOf(plb)).toBeUndefined();
+    expect(fallbackLines(plb, { hook: "question" }).why).toBeUndefined();
   });
 
   it("a child's clip speaks to the parents and calls the insured ลูก", () => {
@@ -275,7 +276,7 @@ describe("the form's lines, sent back", () => {
 
   it("drop a story another plan cannot have", () => {
     const lines = { ...fallbackLines(boy, { hook: "question" }), order: ["cover", "value", "price"], reason: "capital" };
-    const c = checked({ product: "ISHIELD", variant: "WLCI10", age: 35, sex: "M", sumAssured: 1_000_000, style: "classic", size: "portrait", length: "full", narrator: "F", brief: { hook: "question" }, lines: { ...fallbackLines(quoteVideoFacts({ product: "ISHIELD", variant: "WLCI10", age: 35, sex: "M", sumAssured: 1_000_000 } as VideoInput)!, { hook: "question" }), why: lines.why, order: lines.order, reason: lines.reason } } as never);
+    const c = checked({ product: "PLB", variant: "PLB12", age: 35, sex: "M", sumAssured: 1_000_000, style: "classic", size: "portrait", length: "full", narrator: "F", brief: { hook: "question" }, lines: { ...fallbackLines(quoteVideoFacts({ product: "PLB", variant: "PLB12", age: 35, sex: "M", sumAssured: 1_000_000 } as VideoInput)!, { hook: "question" }), why: lines.why, order: lines.order, reason: lines.reason } } as never);
     if (typeof c === "string") throw new Error(c);
     expect(c.lines?.why).toBeUndefined();
     expect(c.lines?.order).toBeUndefined();

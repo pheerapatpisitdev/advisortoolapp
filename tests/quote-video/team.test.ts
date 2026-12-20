@@ -239,9 +239,10 @@ describe("the team, when a model is down", () => {
 
 describe("the other plans and ages", () => {
   it("an unstaged plan is written by the one writer, in one call", async () => {
-    const ishield = quoteVideoFacts({ product: "ISHIELD", variant: "WLCI10", age: 35, sex: "M", sumAssured: 1_000_000 } as VideoInput)!;
-    replies.write.push(JSON.stringify({ hook: "ถ้าวันหนึ่งหมอบอกว่าต้องรักษาตัวยาว จะเอาเงินจากไหนคะ", headline: ["ถ้าต้องรักษาตัวยาว", "เงินจากไหน?"], close: "ยินดีช่วยดูแผนให้ค่ะ" }));
-    const w = await writeStory(ishield, { hook: "question" }, "full", 0);
+    // Protection Life has no table of life stages yet (iShield's is in life-stage-ishield.test.ts)
+    const plb = quoteVideoFacts({ product: "PLB", variant: "PLB12", age: 35, sex: "M", sumAssured: 1_000_000 } as VideoInput)!;
+    replies.write.push(JSON.stringify({ hook: "ถ้าพรุ่งนี้คุณไม่อยู่ ภาระที่ยังเหลือ ใครจะดูแลต่อคะ", headline: ["ถ้าพรุ่งนี้คุณไม่อยู่", "ใครดูแลต่อ?"], close: "ยินดีช่วยดูแผนให้ค่ะ" }));
+    const w = await writeStory(plb, { hook: "question" }, "full", 0);
     expect(roles()).toEqual(["write"]);
     expect(w.lines.why).toBeUndefined();
   });

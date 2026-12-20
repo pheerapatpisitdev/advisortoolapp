@@ -605,7 +605,10 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
     const n = ++seq.current;
     if (kind === "fhc") return;
     const t = setTimeout(() => {
-      previewQuote(input()).then((p) => { if (n === seq.current) setPreview(p); }).catch(() => undefined);
+      // the figures need no script: the lines shown were written for what the form held before this change, and a
+      // child's lines sent with an adult's age are refused (found 2026-12-20: age 10 → ดูสคริปต์ → age 50 showed the
+      // refusal where the price belongs, and no stories)
+      previewQuote({ ...input(), lines: undefined }).then((p) => { if (n === seq.current) setPreview(p); }).catch(() => undefined);
     }, 400);
     return () => clearTimeout(t);
     // style, length and voice too: the price under the button is the clip's whole (clipSatang), and a recipe changes the length
