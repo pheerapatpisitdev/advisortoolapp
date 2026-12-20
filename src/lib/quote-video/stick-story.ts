@@ -177,7 +177,7 @@ export function cleanCaption(v: unknown): string | undefined {
 /** who the figure lives with, from the brief's customer, else the plan */
 export function castOf(product: Product, audience: Audience | undefined, r: () => number): Cast {
   if (product === "GROUP") return "team";
-  const by: Partial<Record<Audience, Cast>> = { parents: "family", owner: "team", employee: "partner", single: "parents", retiring: "partner" };
+  const by: Partial<Record<Audience, Cast>> = { parents: "family", owner: "team", employee: "partner", single: "parents", retiring: "partner", forparent: "parents" };
   if (audience && by[audience]) return by[audience]!;
   return pickOf(r, product === "PENSION" ? ["partner", "family"] as Cast[] : ["family", "partner", "kid", "parents"] as Cast[]);
 }

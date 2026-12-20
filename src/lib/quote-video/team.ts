@@ -1,12 +1,12 @@
 import { chat } from "@/lib/ai/client";
 import { parseJsonReply } from "@/lib/ai/json-reply";
 import {
-  AUDIENCES, fallbackLines, HEADLINE_MAX, HOOKS, WRITTEN_HOOKS, writtenProblems,
+  audienceOf, fallbackLines, HEADLINE_MAX, HOOKS, WRITTEN_HOOKS, writtenProblems,
   type VideoBrief, type WhyField, type WrittenLines, type WrittenNeed, type WrittenProblems,
 } from "./brief";
 import { unsupported } from "./fact-check";
 import {
-  AUTO_STORY, cleanOrder, MIDS, reasonsFor, rulePlan, stageBrief, stageOf,
+  AUTO_STORY, cleanOrder, factsFor, MIDS, reasonsFor, rulePlan, stageBrief, stageOf,
   type LifeStage, type Mid, type StoryPlan,
 } from "./life-stage";
 import { quoteVideoScript, type QuoteVideoFacts, type VideoLength } from "./script";
@@ -35,7 +35,8 @@ const WRITE_TIMEOUT_MS = 20_000;
 const REVIEW_TIMEOUT_MS = 12_000;
 
 /** the lines a clip is told to its brief with: a staged plan's by the team, any other by the one writer */
-export async function writeStory(f: QuoteVideoFacts, b: VideoBrief, length: VideoLength, seed = 0): Promise<Written> {
+export async function writeStory(quote: QuoteVideoFacts, b: VideoBrief, length: VideoLength, seed = 0): Promise<Written> {
+  const f = factsFor(quote, b.audience);
   const stage = stageOf(f);
   return stage ? writeStaged(f, stage, b, length, seed) : writeLines(f, b, length, seed);
 }
@@ -43,10 +44,12 @@ export async function writeStory(f: QuoteVideoFacts, b: VideoBrief, length: Vide
 // ── 2. วางโครงเรื่อง ────────────────────────────────────────────────────────
 
 const MID_WORD: Record<Mid, string> = { price: "ยอดออม", cover: "ความคุ้มครอง", value: "มูลค่าของเงินที่ออม" };
+/** what goes into a health plan is never called ออม (life-stage.ts HEALTH_NEVER) */
+const midWord = (f: QuoteVideoFacts, k: Mid) => (f.product === "IHEALTHY" && k === "price" ? "ค่าใช้จ่าย" : MID_WORD[k]);
 const hookName = (k: string) => HOOKS.find((h) => h.kind === k)?.name ?? k;
 
 function customerLines(f: QuoteVideoFacts, stage: LifeStage, b: VideoBrief): string[] {
-  const aud = AUDIENCES.find((a) => a.key === b.audience);
+  const aud = audienceOf(b.audience);
   return [
     ...stageBrief(f, stage).map((l) => `- ${l}`),
     ...(aud ? [`- ตัวแทนบอกว่าลูกค้าเป็น: ${aud.name} (${aud.scene})`] : []),
@@ -55,7 +58,7 @@ function customerLines(f: QuoteVideoFacts, stage: LifeStage, b: VideoBrief): str
 }
 
 function planPrompt(f: QuoteVideoFacts, stage: LifeStage, b: VideoBrief, start: StoryPlan, picked: { story: boolean; hook: boolean }): string {
-  const offered = reasonsFor(f, stage);
+  const offered = reasonsFor(f, stage, b.audience);
   return [
     "คุณเป็นคนวางโครงเรื่องคลิปนำเสนอประกันให้ตัวแทน วางโครงให้เข้ากับลูกค้าคนนี้ ยังไม่ต้องเขียนบท",
     "",
@@ -75,12 +78,12 @@ function planPrompt(f: QuoteVideoFacts, stage: LifeStage, b: VideoBrief, start: 
     picked.hook
       ? `เทคนิคเปิดคลิป ตัวแทนเลือกไว้แล้ว ห้ามเปลี่ยน: ${start.kind} (${hookName(start.kind)})`
       : `เทคนิคเปิดคลิป เลือก 1 อย่าง ตอบเป็น key: ${WRITTEN_HOOKS.map((k) => `${k} (${hookName(k)})`).join(" · ")}`,
-    `ฉากกลางเรื่องมี ${MIDS.map((k) => `${k} (${MID_WORD[k]})`).join(" · ")} เรียงลำดับให้ฉากที่ตอบเหตุผลหลักมาก่อน`,
+    `ฉากกลางเรื่องมี ${MIDS.filter((k) => stage.order.includes(k)).map((k) => `${k} (${midWord(f, k)})`).join(" · ")} เรียงลำดับให้ฉากที่ตอบเหตุผลหลักมาก่อน`,
     "",
     `ข้อเสนอของรอบนี้: เหตุผลหลัก ${start.reason.key} · เปิดด้วย ${start.kind} · ลำดับ ${start.order.join(", ")}`,
     "ยึดข้อเสนอนี้เป็นหลัก เปลี่ยนได้เฉพาะเมื่อข้อเสนอขัดกับข้อมูลของแผนหรือไม่เข้ากับลูกค้าคนนี้",
     "",
-    'ตอบเป็น JSON object เดียว: {"reason": "key", "hook": "key", "order": ["price", "cover", "value"], "angle": "มุมเปิดเรื่อง 1 ประโยคสั้นๆ ว่าคลิปจะเปิดด้วยภาพหรือความคิดอะไร ไม่มีตัวเลข"}',
+    `ตอบเป็น JSON object เดียว: {"reason": "key", "hook": "key", "order": ${JSON.stringify(MIDS.filter((k) => stage.order.includes(k))).replace(/,/g, ", ")}, "angle": "มุมเปิดเรื่อง 1 ประโยคสั้นๆ ว่าคลิปจะเปิดด้วยภาพหรือความคิดอะไร ไม่มีตัวเลข"}`,
   ].join("\n");
 }
 
@@ -88,7 +91,7 @@ function planPrompt(f: QuoteVideoFacts, stage: LifeStage, b: VideoBrief, start: 
 async function planStory(f: QuoteVideoFacts, stage: LifeStage, b: VideoBrief, seed: number): Promise<{ plan: StoryPlan; model?: string }> {
   const start = rulePlan(f, stage, b, seed);
   const picked = {
-    story: Boolean(b.story && b.story !== AUTO_STORY && reasonsFor(f, stage).some((r) => r.key === b.story)),
+    story: Boolean(b.story && b.story !== AUTO_STORY && reasonsFor(f, stage, b.audience).some((r) => r.key === b.story)),
     hook: b.hook !== "auto" && b.hook !== "plain",
   };
   try {
@@ -97,11 +100,11 @@ async function planStory(f: QuoteVideoFacts, stage: LifeStage, b: VideoBrief, se
       messages: [{ role: "user", content: planPrompt(f, stage, b, start, picked) }],
     });
     const j = parseJsonReply<Record<string, unknown>>(r.text) ?? {};
-    const reason = picked.story ? start.reason : reasonsFor(f, stage).find((x) => x.key === j.reason) ?? start.reason;
+    const reason = picked.story ? start.reason : reasonsFor(f, stage, b.audience).find((x) => x.key === j.reason) ?? start.reason;
     const kind = picked.hook ? start.kind : WRITTEN_HOOKS.find((k) => k === j.hook) ?? start.kind;
     const angle = tidy(j.angle, 160);
     return {
-      plan: { reason, kind, order: cleanOrder(j.order) ?? start.order, ...(angle && !/\d/.test(angle) ? { angle } : {}) },
+      plan: { reason, kind, order: cleanOrder(j.order, stage.order) ?? start.order, ...(angle && !/\d/.test(angle) ? { angle } : {}) },
       model: r.model,
     };
   } catch (e) {
@@ -148,9 +151,9 @@ function fieldLines(job: Job, only?: Set<Field>): string[] {
   if (whys.length) {
     out.push(
       `- why: object มีช่อง ${whys.join(", ")} ช่องละ 1 ประโยคสั้น ไม่เกิน 70 ตัวอักษร ลงท้าย ค่ะ บอกว่าทำไมฉากนั้นสำคัญกับลูกค้าคนนี้ ห้ามมีตัวเลข ห้ามชวนทัก`,
-      "  เป็นภาษาพูดเหมือนเล่าให้เพื่อนฟัง ห้ามขึ้นต้นด้วย การ หรือ ความ ห้ามใช้ภาษาโฆษณาหรือภาษาทางการ",
+      "  เป็นภาษาพูดเหมือนเล่าให้เพื่อนฟัง ห้ามขึ้นต้นด้วย การ หรือ ความ ห้ามใช้ภาษาโฆษณาหรือภาษาทางการ เช่น จัดสรร บริหารจัดการ ออกแบบแผน ถ้ายาวเกินให้ตัดเหลือใจความเดียว",
       "  คลิปจะพูดประโยคตัวเลขของฉากต่อจากประโยคนี้เอง จึงต้องอ่านต่อกันได้ และห้ามพูดซ้ำสิ่งที่ประโยคตัวเลขบอกแล้ว:",
-      ...whys.map((k) => `  · ${k} (${MID_WORD[k]}) ตามด้วย: ${job.figures[k] ?? ""}${job.sample.why?.[k] ? `\n    ตัวอย่างความยาวและน้ำเสียง (เขียนใหม่ด้วยคำของตัวเอง ห้ามลอก): ${job.sample.why[k]}` : ""}`),
+      ...whys.map((k) => `  · ${k} (${midWord(job.f, k)}) ตามด้วย: ${job.figures[k] ?? ""}${job.sample.why?.[k] ? `\n    ตัวอย่างความยาวและน้ำเสียง (เขียนใหม่ด้วยคำของตัวเอง ห้ามลอก): ${job.sample.why[k]}` : ""}`),
     );
   }
   if (need.story && (want("story") || want("points"))) {

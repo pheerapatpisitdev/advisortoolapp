@@ -40,8 +40,8 @@ import { getCustomer, listCustomers } from "@/lib/fhc/customers";
 import { MONTHLY_FACTOR_FIRST } from "@/calc/pension/engine";
 import { gsPlanName, gsPlanOf, rateLabel } from "@/lib/quote-video/gsaving";
 import { GAP_WORD } from "@/lib/fhc/gaps";
-import { storiesFor, writes, type Audience, type WrittenLines } from "@/lib/quote-video/brief";
-import { stageAudiences, stageNote, stageOf } from "@/lib/quote-video/life-stage";
+import { formStories, writes, type Audience, type WrittenLines } from "@/lib/quote-video/brief";
+import { factsFor, parentSaid, stageAudiences, stageNote, stageOf } from "@/lib/quote-video/life-stage";
 import { readVideoLang } from "@/lib/quote-video/video-words";
 import { LANG_NAME } from "@/lib/ihealthy-lang";
 import { arcOf, readLength } from "@/lib/quote-video/told";
@@ -73,10 +73,10 @@ const NAMES: Record<Product, string> = { LIFEPROTECT: "Life Protect", ISHIELD: "
 
 export interface Preview {
   lead: { label: string; amount: string }; mark: string; prices: { label: string; amount: string; main: boolean }[];
-  /** the stories this quote backs, for โจทย์การเล่า (brief.ts storiesFor) */
-  stories: { key: string; name: string }[];
+  /** the stories this quote backs, for โจทย์การเล่า (brief.ts formStories) */
+  stories: { key: string; name: string; needs?: Audience }[];
   /** the insured's life stage, where the plan is told by one (life-stage.ts): what step 4 says and offers */
-  stage?: { note: string; keys: Audience[]; locked?: string };
+  stage?: { note: string; keys: Audience[]; locked?: string; forParent?: { note: string; said: string } };
   /** the สูตรคลิป this quote can be told as, for การเล่า (owner, 2026-11-12, ก ก): none where none fits */
   recipes: RecipeKey[];
   /** what the form asked for settled into: the sum, or iHealthy's plan (a budget works these out); บำนาญ 95's monthly pension too; มรดก's tier */
@@ -365,10 +365,13 @@ export async function previewQuote(v: VideoInput): Promise<Preview | { error: st
   const f = quoteVideoFacts(c);
   if (!f) return { error: NOT_PRICED };
   const stage = stageOf(f);
+  // "ลูกทำให้พ่อแม่", where the stage offers it: what the form says once it is pressed
+  const parent = factsFor(f, "forparent");
+  const said = parentSaid(parent);
   return {
     lead: { label: f.lead.label, amount: f.lead.amount }, mark: f.leadMark, prices: f.prices,
-    stories: storiesFor(f).map((x) => ({ key: x.key, name: x.name })),
-    ...(stage ? { stage: { note: stageNote(f, stage), ...stageAudiences(stage) } } : {}),
+    stories: formStories(f).map((x) => ({ key: x.key, name: x.name, ...(x.needs ? { needs: x.needs } : {}) })),
+    ...(stage ? { stage: { note: stageNote(f, stage), ...stageAudiences(stage), ...(said ? { forParent: { note: stageNote(parent, stage), said } } : {}) } } : {}),
     recipes: recipesFor(f),
     resolved: c.product === "IHEALTHY" ? { plan: c.plan }
       : c.product === "PENSION" ? { sum: c.sumAssured, monthly: f.lead.baht }

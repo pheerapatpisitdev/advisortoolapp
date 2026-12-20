@@ -12,7 +12,8 @@ import type { Product, QuoteVideoFacts } from "./script";
  * tells no breadwinner's story with the model down either.
  *
  * A plan is told this way once the owner has seen its table (each is shown to him as a mockup, one by one): Life
- * Protect ("ตารางโอเค") and iShield (2026-12-20, https://claude.ai/artifact/W12ZCCy3L9k93EYQanuHPz: "แบบ ก ตามที่แนะนำ ตารางโอเค").
+ * Protect ("ตารางโอเค"), iShield (2026-12-20, https://claude.ai/artifact/W12ZCCy3L9k93EYQanuHPz: "แบบ ก ตามที่แนะนำ ตารางโอเค")
+ * and iHealthy Ultra (2026-12-20, https://claude.ai/artifact/Sj1TZcfBuEXLrd9gmaTgSf: "เพิ่มปุ่ม ลูกทำให้พ่อแม่ ตามที่แนะนำ ตารางโอเค").
  * Sex sets the word a person is called by and nothing else: no household role is guessed from it. Browser-safe and pure.
  */
 
@@ -37,10 +38,12 @@ export interface StageReason {
   hooks: [Technique, Technique];
   /** offered only where the quote backs it */
   when?: (f: QuoteVideoFacts) => boolean;
+  /** offered only while the agent has this customer picked: what it tells is a guess otherwise */
+  needs?: Audience;
 }
 
 /** what the agent chose that lets a stage's guess through ("ถ้าตัวแทนไม่ได้เลือก") */
-export interface StageCtx { audience?: Audience; note?: string }
+export interface StageCtx { audience?: Audience; note?: string; sex?: "M" | "F" }
 
 interface Ban { re: RegExp; why: string; unless?: (c: StageCtx) => boolean }
 
@@ -49,8 +52,8 @@ export interface LifeStage {
   name: string;
   from: number;
   to: number;
-  /** who buys, and so who the clip speaks to: a child's clip is its parents' */
-  speaksTo: "parents" | "self";
+  /** who buys, and so who the clip speaks to: a child's clip is its parents', "ลูกทำให้พ่อแม่" the grown child's */
+  speaksTo: "parents" | "self" | "offspring";
   reasons: StageReason[];
   /** what the story must not be, as the writer and the reviewer are told it */
   avoid: string[];
@@ -62,6 +65,8 @@ export interface LifeStage {
   order: Mid[];
   /** the words a large sum is said with in this plan (sumProblem); a life plan's where left out */
   whose?: RegExp;
+  /** what a large sum said without them sounds like, for the refusal; an illness plan's where left out */
+  whoseWhy?: string;
   /** what the reviewer looks for that is this plan's own; a life plan's where left out (team.ts) */
   review?: string;
 }
@@ -214,6 +219,20 @@ const CI_MATURITY: StageReason = {
   about: "ถ้าไม่ป่วยเลย เงินที่ออมไม่หายไปไหน อยู่ครบสัญญาก็รับเงินคืน",
 };
 
+/** a child's clip of a plan about illness: told softly, through the parents (iShield's choice ก), the same in both plans */
+const SICK_CHILD: Ban[] = [
+  { re: /รายได้(หาย|หยุด|สะดุด|ขาด|หลัก)|ขาดรายได้|ทำงานไม่ได้|แทนรายได้|เสาหลัก|หัวหน้าครอบครัว|พึ่งพา/, why: "เล่าเรื่องรายได้หายหรือเสาหลักของบ้าน (ผู้เอาประกันเป็นเด็ก)" },
+  { re: /คุณ(ไม่อยู่|เป็นอะไร|ป่วย|ต้องรักษา|เป็นโรค|ตรวจเจอ|มีเงินก้อน)|หมอบอกคุณ|รักษาตัวเอง/, why: "พูดเหมือนผู้ฟังเป็นคนป่วย (ผู้เอาประกันเป็นเด็ก ให้พูดกับพ่อแม่)" },
+  { re: /ภาระ|หนี้|ผ่อน/, why: "พูดเรื่องภาระหรือหนี้ในคลิปของเด็ก" },
+  { re: /ภาษี|ลดหย่อน/, why: "พูดเรื่องภาษีในคลิปของเด็ก" },
+  { re: /เป็นอะไรไป|จากไป|ไม่อยู่แล้ว|สูญเสีย/, why: "พูดถึงการสูญเสียลูก" },
+  { re: /คุณผู้ชาย|คุณผู้หญิง/, why: "เรียกเด็กว่าคุณผู้ชายหรือคุณผู้หญิง (ใช้ ลูก)" },
+  {
+    re: /มะเร็ง|ลูคีเมีย|เนื้องอก|โรคหัวใจ|ไตวาย|อัมพาต|หลอดเลือด|น่ากลัว|ทรมาน|รักษาไม่หาย|คร่าชีวิต|ถึงชีวิต|หมดตัว|ล้มละลาย|เด็ก(ไทย|หลายคน|จำนวนมาก|สมัยนี้)|พบ(มาก|บ่อย)ในเด็ก/,
+    why: "ใช้คำน่ากลัว เอ่ยชื่อโรค หรืออ้างเรื่องโรคในเด็ก (พูดเบาๆ ผ่านมุมพ่อแม่ เช่น ถ้าวันหนึ่งลูกต้องรักษาตัวยาว)",
+  },
+];
+
 /**
  * iShield's table (owner, 2026-12-20: "แบบ ก ตามที่แนะนำ ตารางโอเค"). Four stages: the plan is sold to age 51–56 by
  * its term. A child's clip speaks of the child's illness softly, through the parents (choice ก): no frightening
@@ -235,16 +254,7 @@ export const ISHIELD_STAGES: LifeStage[] = [
       ...CI_AVOID,
     ],
     banned: [
-      { re: /รายได้(หาย|หยุด|สะดุด|ขาด|หลัก)|ขาดรายได้|ทำงานไม่ได้|แทนรายได้|เสาหลัก|หัวหน้าครอบครัว|พึ่งพา/, why: "เล่าเรื่องรายได้หายหรือเสาหลักของบ้าน (ผู้เอาประกันเป็นเด็ก)" },
-      { re: /คุณ(ไม่อยู่|เป็นอะไร|ป่วย|ต้องรักษา|เป็นโรค|ตรวจเจอ|มีเงินก้อน)|หมอบอกคุณ|รักษาตัวเอง/, why: "พูดเหมือนผู้ฟังเป็นคนป่วย (ผู้เอาประกันเป็นเด็ก ให้พูดกับพ่อแม่)" },
-      { re: /ภาระ|หนี้|ผ่อน/, why: "พูดเรื่องภาระหรือหนี้ในคลิปของเด็ก" },
-      { re: /ภาษี|ลดหย่อน/, why: "พูดเรื่องภาษีในคลิปของเด็ก" },
-      { re: /เป็นอะไรไป|จากไป|ไม่อยู่แล้ว|สูญเสีย/, why: "พูดถึงการสูญเสียลูก" },
-      { re: /คุณผู้ชาย|คุณผู้หญิง/, why: "เรียกเด็กว่าคุณผู้ชายหรือคุณผู้หญิง (ใช้ ลูก)" },
-      {
-        re: /มะเร็ง|ลูคีเมีย|เนื้องอก|โรคหัวใจ|ไตวาย|อัมพาต|หลอดเลือด|น่ากลัว|ทรมาน|รักษาไม่หาย|คร่าชีวิต|ถึงชีวิต|หมดตัว|ล้มละลาย|เด็ก(ไทย|หลายคน|จำนวนมาก|สมัยนี้)|พบ(มาก|บ่อย)ในเด็ก/,
-        why: "ใช้คำน่ากลัว เอ่ยชื่อโรค หรืออ้างเรื่องโรคในเด็ก (พูดเบาๆ ผ่านมุมพ่อแม่ เช่น ถ้าวันหนึ่งลูกต้องรักษาตัวยาว)",
-      },
+      ...SICK_CHILD,
       ...CI_NEVER,
     ],
   },
@@ -306,28 +316,234 @@ export const ISHIELD_STAGES: LifeStage[] = [
   },
 ];
 
-const TABLES: Partial<Record<Product, LifeStage[]>> = { LIFEPROTECT: LIFE_PROTECT_STAGES, ISHIELD: ISHIELD_STAGES };
+// ── iHealthy Ultra ─────────────────────────────────────────────────────────
+
+/** a health plan's large sum is a yearly limit for treatment, never money received */
+// "สุขภาพในวัย 35 ปี มีมูลค่าการดูแลรักษาถึง 25,000,000 บาทต่อปี" (a real reply, 2026-12-20): only a limit is said as one
+const HEALTH_WHOSE = /วงเงิน|เหมาจ่าย/;
+const HEALTH_WHY = "พูดวงเงินก้อนใหญ่โดยไม่บอกว่าเป็นวงเงินค่ารักษา (ฟังเหมือนได้เงินก้อนนั้น)";
+// what is not a fault comes from real replies (2026-12-20): it refused "เงินเก็บไม่ต้องหมดไปกับค่ารักษา", the table's own story
+const HEALTH_REVIEW = [
+  "พูดผิดจากแบบประกันสุขภาพนี้:",
+  "บอกว่าค่าใช้จ่ายเท่าเดิมทุกปีหรือไม่ขึ้นตามอายุ (ข้อมูลคือราคาปีแรก บทไม่ต้องบอกว่าปรับตามอายุ ผิดเฉพาะเมื่อพูดว่าไม่ขึ้น)",
+  "บอกว่าเจ็บป่วยคุ้มครองตั้งแต่วันแรกหรือไม่มีระยะรอ (บทไม่ต้องพูดถึงระยะรอ)",
+  "บอกว่าลูกค้าไม่ต้องจ่ายอะไรเองเลย หรือจ่ายให้ทุกอย่างไม่จำกัด (พูดว่า มีแผนนี้ดูแลค่ารักษา จ่ายตามจริง ไม่ต้องกังวลเรื่องค่ารักษา หรือไม่ต้องดึงเงินเก็บออกมาเป็นค่ารักษา ไม่ผิด)",
+  "บอกว่าได้เงินคืน มีเงินสะสม หรือเงินโต (เงินเก็บที่พูดถึงคือเงินของลูกค้าเอง พูดว่าเงินเก็บยังอยู่ หรือไม่ต้องหมดไปกับค่ารักษา และพูดว่ากันเงินไว้เป็นรายเดือน ไม่ผิด)",
+  "บอกว่ามีโรคอยู่แล้วก็ทำได้ เอ่ยชื่อโรงพยาบาล อ้างสถิติ ราคาค่ารักษา หรือผลการรักษา",
+].join(" ");
+/** the plan's own rules, the same at every age (the 2026-12-20 mockup's "ห้ามเล่าทุกช่วงวัย") */
+const HEALTH_AVOID = [
+  "ค่ารักษาปรับตามอายุทุกปี ห้ามพูดว่าเท่าเดิมทุกปี ล็อกไว้ หรือไม่ขึ้นตามอายุ ใช้คำว่า ค่าใช้จ่าย ไม่ใช้คำว่า ออม กับเงินที่จ่ายเข้าแผน",
+  "เจ็บป่วยมีระยะรอคอย ห้ามพูดว่าใช้ได้เลย หรือคุ้มครองตั้งแต่วันแรก",
+  "จ่ายตามจริงภายในวงเงินและเงื่อนไข ห้ามพูดว่าไม่ต้องจ่ายเอง ไม่ต้องควักเอง ไม่จำกัด หรือจ่ายทุกอย่าง",
+  "แผนนี้คือค่ารักษา ห้ามพูดว่าได้เงินคืน มีเงินสะสม หรือเงินโต",
+  "ห้ามพูดว่ามีโรคอยู่แล้วก็ทำได้ ห้ามรับรองว่าผ่านการพิจารณา",
+  "ห้ามเอ่ยชื่อโรงพยาบาล ห้ามพูดว่ารักษาได้ทั่วโลก หรือไม่ต้องสำรองจ่าย",
+  "ห้ามพูดถึงผลการรักษา เช่น หายแน่ หรือรักษาง่าย ห้ามอ้างสถิติโรค ราคาค่ารักษา หรือบอกว่าค่ารักษาแพงขึ้น",
+];
+const HEALTH_NEVER: Ban[] = [
+  { re: /เท่าเดิม|ไม่ขึ้นตามอายุ|ไม่ขยับ|คงที่|ล็อก|ราคาเดียวตลอด/, why: "บอกว่าค่าใช้จ่ายเท่าเดิมหรือไม่ขึ้นตามอายุ (ค่ารักษาปรับตามอายุทุกปี)" },
+  // what goes into the plan is ค่าใช้จ่าย; the customer's own เงินออม and เงินเก็บออม may be said
+  { re: /(?<!เงิน|เก็บ)ออม(?!สิน)/, why: "ใช้คำว่า ออม กับเงินที่จ่ายเข้าแผน (แบบนี้ใช้คำว่า ค่าใช้จ่าย)" },
+  { re: /(คุ้มครอง|เคลม|จ่ายให้|เบิก|ใช้สิทธิ์?|ใช้ได้)[^ ]{0,16}ตั้งแต่วัน(แรก|นี้)|ไม่มีระยะ(เวลา)?รอ|(คุ้มครอง|ใช้|เบิก|เคลม)ได้?เลย/, why: "สัญญาว่าใช้ได้ตั้งแต่วันแรก (เจ็บป่วยมีระยะรอคอย)" },
+  { re: /ไม่ต้อง(ควัก|จ่าย)|ไม่(เสีย|จ่าย)(เงิน)?สักบาท|ไม่จำกัด|ทุกการรักษา|(จ่าย|ออก)(ให้)?(ทุกอย่าง|ทั้งหมด|ทุกบาท|หมดทุก)|(ครอบคลุม|คุ้มครอง|ดูแล)(ทุกอย่าง|ทุกโรค|ทั้งหมด)|ค่ารักษา(พยาบาล)?ฟรี|รักษาฟรี/, why: "บอกว่าไม่ต้องจ่ายเองเลย ไม่จำกัด หรือจ่ายทุกอย่าง (จ่ายตามจริงภายในวงเงินและเงื่อนไข)" },
+  { re: /เงินคืน|ขอคืน|รับคืน|ได้คืน|คืนทุน|เงินสะสม|มูลค่าเงิน|งอกเงย|เงินงอก|ทบต้น|ต่อยอดเงิน|เงิน(เก็บ|ออม|ก้อน)?(นี้)?(ก็|จะ|ยัง)*โต|กลายเป็นเงินก้อน|เก็บเงินให้(คุณ|ลูก|พ่อ|แม่)/, why: "บอกว่าได้เงินคืน เงินโต หรือเล่าเหมือนแผนนี้เป็นการเก็บเงิน (แผนนี้คือค่ารักษา)" },
+  { re: /มีโรค(ประจำตัว)?(อยู่แล้ว)?ก็(ยัง)?(ทำ|ซื้อ|สมัคร)ได้|ไม่ต้องตรวจสุขภาพ|ไม่ถามสุขภาพ|อนุมัติ(แน่นอน|ทุกราย|ง่าย)|รับทุกคน|(ใคร|ทุกคน)ก็?ทำได้/, why: "บอกว่ามีโรคอยู่แล้วก็ทำได้ หรือรับรองว่าผ่านการพิจารณา" },
+  { re: /บำรุงราษฎร์|สมิติเวช|โรงพยาบาลกรุงเทพ|พญาไท|เปาโล|รามคำแหง|พระราม|ศิริราช|จุฬาฯ?|รามาธิบดี|เมดพาร์ค|วิชัยยุทธ|เกษมราษฎร์|วิภาวดี|นนทเวช|ทั่วโลก|ต่างประเทศ|ทุกโรงพยาบาล|โรงพยาบาล(ไหน|ใด)ก็|สำรองจ่าย/, why: "เอ่ยชื่อโรงพยาบาล รักษาทั่วโลก หรือไม่ต้องสำรองจ่าย (ไม่มีในใบเสนอ)" },
+  { re: /รักษา(ได้)?ง่าย|หายขาด|หายแน่|โอกาสหาย|รักษา(ให้)?หาย|หายได้/, why: "อ้างผลการรักษา (ไม่มีในข้อมูลของแผน)" },
+  { re: /สถิติ|ผลสำรวจ|งานวิจัย|คนไทย[^ ]{0,14}(ป่วย|เป็นโรค|เป็นมะเร็ง)|\d+\s*ใน\s*\d+\s*คน|อันดับ\s*(1|หนึ่ง)|ค่ารักษา(พยาบาล)?[^ ]{0,12}(แพง|สูง|พุ่ง)/, why: "อ้างสถิติหรือราคาค่ารักษาที่ไม่มีในใบเสนอ" },
+];
+const benefit = (re: RegExp) => (f: QuoteVideoFacts) => (f.benefits ?? []).some((b) => re.test(b.label));
+/** the quote pays for a doctor without a night in hospital */
+export const hasOpd = benefit(/^ผู้ป่วยนอก/);
+/** the quote pays a sum for each night in hospital: none from 66 on */
+export const hasDaily = benefit(/ชดเชยรายวัน/);
+const HEALTH_WORK_BAN: Ban = { re: /สวัสดิการ|ประกันกลุ่ม|ประกันสังคม/, why: "พูดเรื่องสวัสดิการที่ทำงาน (ตัวแทนไม่ได้เลือก พนักงานประจำ)", unless: worksSaid };
+const HEALTH_FAMILY_BAN: Ban = { re: new RegExp(`${SMALL_CHILD.source}|${HOME_LOAN.source}|ลูกของคุณ|สามี|ภรรยา|แต่งงาน|คู่ชีวิต`), why: "เดาสถานะครอบครัวของลูกค้าเอง (ตัวแทนไม่ได้เลือก)", unless: agentSaid };
+const LAST_CHANCE: Ban = { re: /โอกาสสุดท้าย|ก่อนจะสาย|ก่อนสาย|สายเกินไป|ปีสุดท้าย|รีบ(ทำ|ตัดสินใจ|สมัคร|ซื้อ)|(ทำ|สมัคร|ซื้อ)ไม่ได้แล้ว|ช้ากว่านี้/, why: "เร่งว่าเป็นโอกาสสุดท้ายที่ทำได้" };
+/** past 55 the first year is thousands to tens of thousands a month: light is never what it is */
+const LIGHT_PRICE: Ban = { re: /(ราคา|ค่าใช้จ่าย|จ่าย)(แค่)?เบา|เบาๆ|สบายกระเป๋า|ไม่แพง|ราคาถูก|หลักร้อย|คุ้มราคา|ราคาดี|(แค่|เพียง)(วัน|เดือน|ปี)ละ|ไม่กี่บาท/, why: "ชูว่าราคาเบา (วัยนี้ค่าใช้จ่ายไม่เบา)" };
+const AGE_SCARE: Ban = { re: /เสื่อม|ทรุด|ยิ่งแก่|แก่ตัว|สังขาร|รุมเร้า|ยิ่งอายุมาก|อายุ(ที่)?มากขึ้น|เสี่ยง|โรคถามหา/, why: "ขู่เรื่องอายุหรือความเสื่อม" };
+const HEALTH_WELL: StageReason = {
+  key: "hwell", name: "ทำไว้ตอนยังแข็งแรง", hooks: ["myth", "question"],
+  about: "วางแผนสุขภาพไว้ตอนที่ยังแข็งแรงดี เป็นช่วงที่เตรียมตัวได้สบายใจ",
+};
+const HEALTH_WORK: StageReason = {
+  key: "hwork", name: "เติมจากสวัสดิการที่ทำงาน", hooks: ["myth", "question"], needs: "employee",
+  about: "ลูกค้ามีสวัสดิการที่ทำงานอยู่แล้ว แผนนี้เติมวงเงินค่ารักษาให้อีก ห้ามบอกว่าสวัสดิการของลูกค้าให้เท่าไหร่ เพราะไม่มีใครบอก",
+};
+const HEALTH_BIG: StageReason = {
+  key: "hbig", name: "วงเงินสูง รองรับการรักษาใหญ่", hooks: ["shock", "question"], when: (f) => f.lead.baht >= 10_000_000,
+  about: "วงเงินค่ารักษาต่อปีสูง รองรับได้ถ้าวันหนึ่งต้องรักษาตัวครั้งใหญ่",
+};
+/** the one story kept from before the table: offered at every age, where the quote compares plans */
+const HEALTH_COMPARE: StageReason = {
+  key: "compare", name: "เทียบให้เห็น", hooks: ["list", "question"], when: (f) => (f.compare?.length ?? 0) >= 2,
+  about: "เทียบแผนที่เลือกกับแผนอื่นให้เห็นชัด เลือกแผนที่เข้ากับตัวเองได้ง่ายขึ้น",
+};
+const health = { whose: HEALTH_WHOSE, whoseWhy: HEALTH_WHY, review: HEALTH_REVIEW };
+
+/**
+ * iHealthy Ultra's table (owner, 2026-12-20: "เพิ่มปุ่ม ลูกทำให้พ่อแม่ ตามที่แนะนำ ตารางโอเค"). Sold from 6 to 80; two
+ * middle scenes, cover and price, since the plan builds no value. Its price rises with age every year, so no stage
+ * tells a locked one as iShield's do.
+ */
+export const IHEALTHY_STAGES: LifeStage[] = [
+  {
+    key: "child", name: "เด็ก", from: 0, to: 19, speaksTo: "parents", audiences: [], order: ["cover", "price"], ...health,
+    reasons: [
+      { key: "hkidbill", name: "ไม่ต้องห่วงบิลตอนลูกป่วย", hooks: ["question", "story"], about: "เวลาลูกไม่สบาย พ่อแม่ได้ดูแลลูกเต็มที่ ไม่ต้องห่วงเรื่องค่ารักษาก่อน" },
+      { key: "hkidplay", name: "วัยซน อุบัติเหตุจ่ายตามจริง", hooks: ["story", "question"], about: "ลูกวัยกำลังซน วิ่งเล่น เล่นกีฬา ถ้าเจ็บตัวจากอุบัติเหตุ แผนนี้จ่ายตามจริงในวงเงิน" },
+      { key: "hkidsave", name: "เงินเก็บของลูกไม่หมดไปกับค่ารักษา", hooks: ["question", "shock"], about: "เงินที่พ่อแม่เก็บไว้ให้ลูก ไม่ต้องหมดไปกับค่ารักษา เพราะมีแผนนี้ดูแลค่ารักษาไว้" },
+      { key: "hkidwell", name: "ทำไว้ตอนลูกยังแข็งแรง", hooks: ["myth", "question"], about: "วางแผนสุขภาพให้ลูกไว้ตอนที่ลูกยังแข็งแรงดี พ่อแม่สบายใจกว่า" },
+      HEALTH_COMPARE,
+    ],
+    avoid: [
+      "ผู้เอาประกันเป็นเด็ก ห้ามเล่าเรื่องรายได้หาย ทำงานไม่ได้ เสาหลักของบ้าน ภาระ หนี้ และภาษี",
+      "ห้ามพูดกับผู้ฟังเหมือนผู้ฟังเป็นคนป่วย ให้พูดกับพ่อแม่ และเรียกผู้เอาประกันว่า ลูก",
+      "พูดถึงการเจ็บป่วยของลูกแบบเบาๆ ผ่านมุมของพ่อแม่ เช่น เวลาลูกไม่สบาย ห้ามใช้คำน่ากลัว ห้ามเอ่ยชื่อโรค ห้ามพูดถึงการสูญเสียลูก",
+      ...HEALTH_AVOID,
+    ],
+    banned: [
+      // "ลูกชายของคุณแม่" (a real reply, 2026-12-20): which parent listens, nobody said
+      { re: /คุณพ่อ(?!คุณแม่)|(?<!คุณพ่อ)คุณแม่/, why: "เรียกผู้ฟังว่าคุณพ่อหรือคุณแม่คนเดียว (ไม่รู้ว่าใครฟัง ใช้ พ่อแม่)" },
+      ...SICK_CHILD, ...HEALTH_NEVER,
+    ],
+  },
+  {
+    key: "starter", name: "เริ่มทำงาน", from: 20, to: 30, speaksTo: "self", audiences: ["owner", "employee", "single"], order: ["price", "cover"], ...health,
+    reasons: [
+      { key: "hfirst", name: "เงินเก็บก้อนแรกไม่หายไปกับค่ารักษา", hooks: ["question", "story"], about: "เพิ่งเริ่มมีเงินเก็บก้อนแรก ถ้าป่วยขึ้นมามีแผนนี้ดูแลค่ารักษา เงินก้อนนั้นไม่หายไปกับค่ารักษา" },
+      { key: "hown", name: "ป่วยแล้วไม่ต้องรบกวนเงินที่บ้าน", hooks: ["question", "story"], about: "ถ้าป่วยขึ้นมา ดูแลตัวเองได้ ไม่ต้องรบกวนเงินของที่บ้าน" },
+      HEALTH_WELL, HEALTH_WORK, HEALTH_COMPARE,
+    ],
+    avoid: [
+      "ห้ามเดาว่าลูกค้ามีลูก มีคู่สมรส หรือมีบ้านที่ยังผ่อน ถ้าตัวแทนไม่ได้บอก",
+      "ห้ามพูดว่าสวัสดิการที่ทำงานไม่พอ ถ้าตัวแทนไม่ได้บอกว่าลูกค้าเป็นพนักงานประจำ",
+      ...HEALTH_AVOID,
+    ],
+    banned: [HEALTH_FAMILY_BAN, HEALTH_WORK_BAN, ...HEALTH_NEVER],
+  },
+  {
+    key: "family", name: "สร้างครอบครัว", from: 31, to: 45, speaksTo: "self", audiences: ["parents", "owner", "employee", "single"], order: ["cover", "price"], ...health,
+    reasons: [
+      { key: "hmonth", name: "ค่ารักษาไม่แย่งเงินใช้จ่ายประจำเดือน", hooks: ["question", "story"], about: "เงินแต่ละเดือนมีที่ไปหมดแล้ว ถ้าป่วยขึ้นมามีแผนนี้ดูแลค่ารักษา ไม่ต้องไปแย่งเงินใช้จ่ายประจำเดือน" },
+      { key: "hactual", name: "เหมาจ่ายตามจริงในวงเงิน", hooks: ["list", "shock"], about: "ค่ารักษาเหมาจ่ายตามจริงภายในวงเงินต่อปี ไม่ต้องมานั่งคิดทีละรายการ" },
+      { key: "hdaily", name: "นอนโรงพยาบาลมีเงินรายวันรับเพิ่ม", hooks: ["myth", "list"], when: hasDaily, about: "นอกจากค่ารักษาแล้ว ทุกวันที่นอนโรงพยาบาลยังได้เงินรายวันรับเพิ่มไว้ใช้จ่าย" },
+      HEALTH_WORK, HEALTH_COMPARE,
+    ],
+    avoid: ["ห้ามเดาสถานะครอบครัวของลูกค้าเอง เช่น มีลูก แต่งงานแล้ว หรือมีบ้านที่ยังผ่อน ถ้าตัวแทนไม่ได้บอก", ...HEALTH_AVOID],
+    banned: [HEALTH_FAMILY_BAN, HEALTH_WORK_BAN, ...HEALTH_NEVER],
+  },
+  {
+    key: "settled", name: "มั่นคง", from: 46, to: 55, speaksTo: "self", audiences: ["owner", "employee", "retiring"], order: ["cover", "price"], ...health,
+    reasons: [
+      { key: "hlife", name: "เงินที่เก็บมาทั้งชีวิตไม่หมดไปกับค่ารักษา", hooks: ["question", "myth"], about: "เงินที่ตั้งใจเก็บมาทั้งชีวิต ถ้าวันหนึ่งต้องรักษาตัว มีแผนนี้ดูแลค่ารักษา เงินก้อนนั้นไม่ต้องหมดไป" },
+      HEALTH_BIG,
+      { ...HEALTH_WELL, name: "ทำไว้ตอนสุขภาพยังดี", about: "วางแผนสุขภาพไว้ตอนที่สุขภาพยังดี เป็นช่วงที่เตรียมตัวได้สบายใจ" },
+      HEALTH_COMPARE,
+    ],
+    avoid: ["วัยนี้ห้ามเล่าว่าลูกยังเล็ก", "ห้ามเร่งว่าเป็นโอกาสสุดท้ายที่ทำได้ หรือต้องรีบทำ", ...HEALTH_AVOID],
+    banned: [{ re: SMALL_CHILD, why: "เล่าว่าลูกยังเล็ก (ไม่เข้ากับวัยนี้)" }, LAST_CHANCE, HEALTH_WORK_BAN, ...HEALTH_NEVER],
+  },
+  {
+    key: "preretire", name: "ใกล้เกษียณ", from: 56, to: 65, speaksTo: "self", audiences: ["owner", "employee", "retiring"], order: ["cover", "price"], ...health,
+    reasons: [
+      { key: "hretire", name: "หลังเกษียณ ค่ารักษายังมีแผนดูแล", hooks: ["question", "story"], about: "เกษียณแล้วก็ยังมีแผนดูแลค่ารักษา เพราะต่ออายุได้ถึงอายุ 98" },
+      { key: "hretfund", name: "เงินเกษียณเก็บไว้ใช้ชีวิต", hooks: ["story", "myth"], about: "เงินเกษียณเก็บไว้ใช้ชีวิตอย่างที่ตั้งใจ เรื่องค่ารักษามีแผนนี้ดูแล" },
+      HEALTH_BIG, HEALTH_COMPARE,
+    ],
+    avoid: [
+      "วัยนี้ห้ามเล่าว่ามีคนพึ่งพารายได้ของลูกค้า", "ห้ามพูดว่าราคาเบาหรือไม่แพง",
+      "ห้ามขู่เรื่องอายุ ความเสื่อม หรือความเสี่ยง ให้เล่าด้านที่อุ่นใจ", "ห้ามเร่งว่าเป็นโอกาสสุดท้ายที่ทำได้", ...HEALTH_AVOID,
+    ],
+    banned: [
+      // the customer the agent picked may say it of themselves (brief.ts AUDIENCES)
+      { re: /พึ่งพา|เสาหลัก|รายได้หลัก|หัวหน้าครอบครัว/, why: "เล่าว่ามีคนพึ่งพารายได้ของลูกค้า (ไม่เข้ากับวัยนี้)", unless: (c) => c.audience === "employee" || c.audience === "owner" },
+      { re: SMALL_CHILD, why: "เล่าว่าลูกยังเล็ก (ไม่เข้ากับวัยนี้)" }, LIGHT_PRICE, AGE_SCARE, LAST_CHANCE, HEALTH_WORK_BAN, ...HEALTH_NEVER,
+    ],
+  },
+  {
+    key: "senior", name: "สูงวัย", from: 66, to: 200, speaksTo: "self", audiences: ["forparent"], order: ["cover", "price"], ...health,
+    reasons: [
+      { key: "hkin", name: "ไม่ต้องห่วงเงินของลูกหลาน", hooks: ["question", "story"], about: "ป่วยแล้วไม่ต้องเป็นห่วงเรื่องเงินของลูกหลาน เพราะมีแผนนี้ดูแลค่ารักษา" },
+      { key: "hmine", name: "เงินเก็บยังเป็นของคุณ", hooks: ["question", "myth"], about: "เงินที่เก็บมาทั้งชีวิตยังเป็นของคุณ เก็บไว้ใช้กับความสุขของตัวเอง ไม่ต้องหมดไปกับค่ารักษา" },
+      { key: "hopd", name: "หาหมอแบบไม่นอนก็มีวงเงิน", hooks: ["list", "story"], when: hasOpd, about: "ไปหาหมอแบบไม่นอนโรงพยาบาล แผนนี้ก็มีวงเงินผู้ป่วยนอกให้" },
+      HEALTH_COMPARE,
+    ],
+    avoid: [
+      "วัยนี้ห้ามเล่าเรื่องการทำงาน รายได้ หรือมีคนพึ่งพาลูกค้า", "ห้ามพูดว่าราคาเบาหรือไม่แพง",
+      "ห้ามขู่เรื่องอายุ ความเสื่อม หรือความเสี่ยง ให้เล่าด้านที่อุ่นใจ", "ห้ามเร่งว่าเป็นโอกาสสุดท้ายที่ทำได้",
+      "ใบเสนอวัยนี้ไม่มีเงินรายวันตอนนอนโรงพยาบาล ห้ามพูดถึง", ...HEALTH_AVOID,
+    ],
+    banned: [
+      // "ทำงานมาทั้งชีวิต" is behind them, and may be said
+      { re: /ทำงาน(?!มา)|รายได้|เงินเดือน|เสาหลัก|พึ่งพา/, why: "เล่าเรื่องการทำงาน รายได้ หรือมีคนพึ่งพา (ไม่เข้ากับวัยนี้)" },
+      { re: SMALL_CHILD, why: "เล่าว่าลูกยังเล็ก (ไม่เข้ากับวัยนี้)" }, LIGHT_PRICE, AGE_SCARE, LAST_CHANCE, HEALTH_WORK_BAN, ...HEALTH_NEVER,
+    ],
+  },
+];
+
+/**
+ * สูงวัย as the child who buys it hears it (owner, 2026-12-20, choice ข: "เพิ่มปุ่ม ลูกทำให้พ่อแม่"): the same stage and
+ * the same reasons' keys, told to the son or daughter about คุณแม่ or คุณพ่อ. Only where the agent picks it (factsFor).
+ */
+export const IHEALTHY_FOR_PARENT: LifeStage = {
+  ...IHEALTHY_STAGES[5], speaksTo: "offspring",
+  reasons: [
+    { key: "hkin", name: "ไม่ต้องห่วงเงินของลูกหลาน", hooks: ["question", "story"], about: "วันนี้ถึงตาลูกดูแลพ่อแม่ มีแผนนี้ดูแลค่ารักษา ท่านไม่ต้องเกรงใจเรื่องเงินของลูก ลูกก็พาไปรักษาได้ไม่ต้องลังเล" },
+    { key: "hmine", name: "เงินเก็บยังเป็นของคุณ", hooks: ["question", "myth"], about: "เงินที่พ่อแม่เก็บมาทั้งชีวิตยังเป็นของท่าน ไว้ใช้กับความสุขของท่าน ไม่ต้องหมดไปกับค่ารักษา" },
+    { key: "hopd", name: "หาหมอแบบไม่นอนก็มีวงเงิน", hooks: ["list", "story"], when: hasOpd, about: "พาพ่อแม่ไปหาหมอแบบไม่นอนโรงพยาบาล แผนนี้ก็มีวงเงินผู้ป่วยนอกให้" },
+    HEALTH_COMPARE,
+  ],
+  avoid: [
+    "ห้ามพูดกับผู้ฟังเหมือนผู้ฟังเป็นผู้เอาประกันหรือเป็นคนป่วย ผู้ฟังคือลูก ผู้เอาประกันคือพ่อหรือแม่ของผู้ฟัง",
+    "ห้ามพูดให้ลูกรู้สึกผิด ห้ามพูดว่าพ่อแม่เป็นภาระ ห้ามทวงเรื่องบุญคุณ", "ห้ามพูดว่าราคาเบาหรือไม่แพง",
+    "ห้ามขู่เรื่องอายุ ความเสื่อม หรือความเสี่ยง ให้เล่าด้านที่อุ่นใจ", "ห้ามเร่งว่าเป็นโอกาสสุดท้ายที่ทำได้",
+    "ใบเสนอวัยนี้ไม่มีเงินรายวันตอนนอนโรงพยาบาล ห้ามพูดถึง", ...HEALTH_AVOID,
+  ],
+  banned: [
+    { re: /คุณผู้ชาย|คุณผู้หญิง|ลูกหลาน(ของ)?คุณ|ลูกของคุณ|คุณ(ป่วย|ไม่สบาย|เกษียณ|ต้องนอน|ต้องรักษา|ต้องเข้าโรงพยาบาล)/, why: "พูดเหมือนผู้ฟังเป็นผู้เอาประกัน (ผู้ฟังคือลูก)" },
+    { re: /(?<!คุณ)พ่อ(?!แม่)|คุณพ่อ(?!คุณแม่|แม่)/, why: "เรียกผู้เอาประกันว่า พ่อ (ใบเสนอนี้เป็นของคุณแม่)", unless: (c) => c.sex !== "F" },
+    { re: /(?<!พ่อ)(?<!พ่อคุณ)แม่/, why: "เรียกผู้เอาประกันว่า แม่ (ใบเสนอนี้เป็นของคุณพ่อ)", unless: (c) => c.sex !== "M" },
+    { re: /ภาระ|บุญคุณ|อกตัญญู|กตัญญู|รู้สึกผิด|เสียใจทีหลัง/, why: "พูดให้ลูกรู้สึกผิด หรือว่าพ่อแม่เป็นภาระ" },
+    LIGHT_PRICE, AGE_SCARE, LAST_CHANCE, HEALTH_WORK_BAN, ...HEALTH_NEVER,
+  ],
+};
+const TABLES: Partial<Record<Product, LifeStage[]>> = { LIFEPROTECT: LIFE_PROTECT_STAGES, ISHIELD: ISHIELD_STAGES, IHEALTHY: IHEALTHY_STAGES };
 
 /** The insured's life stage, where the plan has a table of them; undefined tells the clip as it always was. */
 export function stageOf(f: QuoteVideoFacts): LifeStage | undefined {
   // the 4-plan clip and another language have their own fixed lines; a plan priced by plan alone names no one
   if (!f.sex || f.allPlans || (f.lang && f.lang !== "th")) return undefined;
-  return TABLES[f.product]?.find((s) => f.age >= s.from && f.age <= s.to);
+  const stage = TABLES[f.product]?.find((s) => f.age >= s.from && f.age <= s.to);
+  return f.buyer === "offspring" && stage?.audiences.includes("forparent") ? IHEALTHY_FOR_PARENT : stage;
 }
+
+/**
+ * The facts as a clip to this customer is told from: "ลูกทำให้พ่อแม่" (owner, 2026-12-20, ข) makes the buyer the insured's
+ * child, where the stage offers it. Every way into the story passes through here, so no line is written to one listener
+ * and checked for another.
+ */
+export const factsFor = (f: QuoteVideoFacts, audience?: Audience): QuoteVideoFacts => (
+  audience === "forparent" && f.buyer !== "offspring" && stageOf(f)?.audiences.includes("forparent") ? { ...f, buyer: "offspring" } : f);
 
 export const isChild = (f: QuoteVideoFacts): boolean => stageOf(f)?.key === "child";
 
-/** the reasons this quote backs at its stage, in the table's order */
-export const reasonsFor = (f: QuoteVideoFacts, stage: LifeStage): StageReason[] => stage.reasons.filter((r) => !r.when || r.when(f));
+/** the reasons this quote backs at its stage, in the table's order, for the customer the agent picked */
+export const reasonsFor = (f: QuoteVideoFacts, stage: LifeStage, audience?: Audience): StageReason[] => stage.reasons.filter((r) => (!r.when || r.when(f)) && (!r.needs || r.needs === audience));
 
 /** the reason a story is told around: the one chosen, else one by the seed */
-export function reasonOf(f: QuoteVideoFacts, stage: LifeStage, story: string | undefined, seed = 0): StageReason {
-  const offered = reasonsFor(f, stage);
+export function reasonOf(f: QuoteVideoFacts, stage: LifeStage, story: string | undefined, seed = 0, audience?: Audience): StageReason {
+  const offered = reasonsFor(f, stage, audience);
   return offered.find((r) => r.key === story) ?? offered[Math.abs(seed + f.age) % offered.length] ?? stage.reasons[0];
 }
 
 const CHILD_WORD = { M: "ลูกชาย", F: "ลูกสาว" } as const;
 const ADULT_WORD = { M: "คุณผู้ชาย", F: "คุณผู้หญิง" } as const;
+const PARENT_WORD = { M: "คุณพ่อ", F: "คุณแม่" } as const;
+/** "คุณแม่": the insured as their own child calls them, in a "ลูกทำให้พ่อแม่" clip; nothing in any other */
+export const parentSaid = (f: QuoteVideoFacts): string | undefined => (f.buyer === "offspring" && f.sex ? PARENT_WORD[f.sex] : undefined);
 
 /** "ลูกชายอายุ 10 ขวบ" (owner, 2026-12-20: ใช้ "ลูก"): how a child's clip names the insured to the parents */
 export function childSaid(f: QuoteVideoFacts): string {
@@ -337,6 +553,8 @@ export function childSaid(f: QuoteVideoFacts): string {
 
 /** the form's line under step 4: "ช่วงวัย: เด็ก · คลิปนี้พูดกับพ่อแม่ เรียกผู้เอาประกันว่า ลูก" */
 export function stageNote(f: QuoteVideoFacts, stage: LifeStage): string {
+  const parent = parentSaid(f);
+  if (parent) return `ช่วงวัย: ${stage.name} · คลิปนี้พูดกับลูก เรียกผู้เอาประกันว่า ${parent}`;
   return stage.speaksTo === "parents"
     ? `ช่วงวัย: ${stage.name} · คลิปนี้พูดกับพ่อแม่ เรียกผู้เอาประกันว่า ลูก`
     : `ช่วงวัย: ${stage.name} · คลิปนี้พูดกับตัวลูกค้า${f.sex ? ` เรียก ${ADULT_WORD[f.sex]}` : ""}`;
@@ -344,6 +562,13 @@ export function stageNote(f: QuoteVideoFacts, stage: LifeStage): string {
 
 /** who the insured is and who listens, as the writer and the reviewer are told */
 export function stageBrief(f: QuoteVideoFacts, stage: LifeStage): string[] {
+  const parent = parentSaid(f);
+  if (parent) {
+    return [
+      `ผู้เอาประกันคือ${parent}ของลูกค้า อายุ ${f.age} ปี คนซื้อและคนฟังคลิปคือลูกที่โตแล้ว`,
+      `พูดกับลูก เรียกผู้เอาประกันว่า ${parent} หรือ ท่าน ห้ามเรียกผู้เอาประกันว่า คุณ หรือ ${f.sex ? ADULT_WORD[f.sex] : "ลูกค้า"}`,
+    ];
+  }
   return stage.speaksTo === "parents"
     ? [
       `ผู้เอาประกันเป็นเด็ก (${childSaid(f)}) คนซื้อและคนฟังคลิปคือพ่อแม่ของเด็ก`,
@@ -369,7 +594,7 @@ const WHOSE_SUM = /คุ้มครอง|ครอบครัว|คนข�
 export function sumProblem(text: string, stage?: LifeStage): string | null {
   if (!BIG_SUM.test(text)) return null;
   // an illness plan's lump sum is paid for an illness: said with it, the cover, or the value (ISHIELD_STAGES)
-  if (stage?.whose) return stage.whose.test(text) ? null : "พูดเงินก้อนใหญ่โดยไม่บอกว่าเป็นเงินที่ได้เมื่อป่วยหรือความคุ้มครอง (ฟังเหมือนเงินออมโตเป็นก้อนนั้น)";
+  if (stage?.whose) return stage.whose.test(text) ? null : stage.whoseWhy ?? "พูดเงินก้อนใหญ่โดยไม่บอกว่าเป็นเงินที่ได้เมื่อป่วยหรือความคุ้มครอง (ฟังเหมือนเงินออมโตเป็นก้อนนั้น)";
   return WHOSE_SUM.test(text) ? null : "พูดเงินก้อนใหญ่โดยไม่บอกว่าเป็นความคุ้มครองชีวิตหรือเงินที่ครอบครัวได้ (ฟังเหมือนเงินออมโตเป็นก้อนนั้น)";
 }
 const OTHERS_CHOSE = /หลาย(คน|ครอบครัว|บ้าน)(จึง|ก็|เลย)?(เลือก|ซื้อ|ทำ|ออม|นิยม)|ยอดนิยม|ขายดี|ใครๆ\s*ก็(เลือก|ทำ|ซื้อ)/;
@@ -389,12 +614,14 @@ export function cleanOrder(raw: unknown, present: readonly string[] = MIDS): Mid
 
 /** every order the three scenes can be told in, the stage's own first */
 export function ordersFor(stage: LifeStage): Mid[][] {
+  // a health plan has no value scene: its orders are of the two it has
   const all: Mid[][] = [
     ["price", "cover", "value"], ["cover", "price", "value"], ["cover", "value", "price"],
     ["value", "price", "cover"], ["price", "value", "cover"], ["value", "cover", "price"],
   ];
   const own = stage.order.join();
-  return [stage.order, ...all.filter((o) => o.join() !== own)];
+  const kept = all.map((o) => o.filter((k) => stage.order.includes(k)));
+  return [stage.order, ...kept.filter((o, i) => o.join() !== own && kept.findIndex((x) => x.join() === o.join()) === i)];
 }
 
 /** how a story is laid out before it is written: its reason, the scenes' order, the opening technique */
@@ -410,8 +637,8 @@ export interface StoryPlan {
  * The plan the rules make: what the agent chose, the rest by the seed, so another try is another structure. It is
  * what a clip is planned as with the model down, and what the planner is handed to start from.
  */
-export function rulePlan(f: QuoteVideoFacts, stage: LifeStage, b: Pick<VideoBrief, "hook" | "story">, seed = 0): StoryPlan {
-  const reason = reasonOf(f, stage, b.story, seed);
+export function rulePlan(f: QuoteVideoFacts, stage: LifeStage, b: Pick<VideoBrief, "hook" | "story" | "audience">, seed = 0): StoryPlan {
+  const reason = reasonOf(f, stage, b.story, seed, b.audience);
   const orders = ordersFor(stage);
   const kind = b.hook !== "auto" && b.hook !== "plain" ? b.hook : reason.hooks[Math.abs(seed + f.age) % reason.hooks.length];
   return { reason, order: orders[Math.abs(seed) % orders.length], kind };

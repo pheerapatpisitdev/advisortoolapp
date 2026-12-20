@@ -1,5 +1,5 @@
 import type { VideoBrief, WrittenLines } from "./brief";
-import { rulePlan, type LifeStage, type Mid, type StoryPlan } from "./life-stage";
+import { hasDaily, hasOpd, parentSaid, rulePlan, type LifeStage, type Mid, type StoryPlan } from "./life-stage";
 import type { QuoteVideoFacts } from "./script";
 
 /**
@@ -7,7 +7,7 @@ import type { QuoteVideoFacts } from "./script";
  * a clip says when the writing team is down or what it wrote was refused twice. A child's clip speaks to the parents
  * about ลูก here too, so no failure brings the breadwinner's story back.
  *
- * `own` is Life Protect's, `shieldOwn` iShield's. `why` is the reason said before each scene's figures. Every line states only what the quote backs: a premium that
+ * `own` is Life Protect's, `shieldOwn` iShield's, `healthOwn` iHealthy Ultra's. `why` is the reason said before each scene's figures. Every line states only what the quote backs: a premium that
  * rises is never "เท่าเดิม", nineteen years are never "ไม่กี่ปี". Female endings (script.ts spokenBy). Pure.
  */
 
@@ -15,7 +15,8 @@ type Kind = WrittenLines["kind"];
 
 interface Own {
   hooks: Partial<Record<Kind, { hook: string; headline: string[] }>>;
-  why: Record<Mid, string>;
+  /** one for each middle scene the plan has: a health plan has no value scene */
+  why: Partial<Record<Mid, string>>;
   close: string;
   story?: string;
   points?: string[];
@@ -221,12 +222,165 @@ function shieldOwn(f: QuoteVideoFacts, stage: LifeStage, reason: string, base: S
 }
 
 /**
+ * iHealthy Ultra's (owner, 2026-12-20, mockup https://claude.ai/artifact/Sj1TZcfBuEXLrd9gmaTgSf): two reasons, since the
+ * plan has no value scene, and none that its price stays. A price is named only to 55; "ไปหาหมอ" only where the quote
+ * has ผู้ป่วยนอก. "ลูกทำให้พ่อแม่" is told to the son or daughter about คุณแม่ or คุณพ่อ.
+ */
+function healthOwn(f: QuoteVideoFacts, stage: LifeStage, reason: string, base: StageBase): Own {
+  const { lead, audScene } = base;
+  const yearly = f.hide?.includes("monthly");
+  const setAside = yearly ? "กันไว้ก่อน" : "กันไว้เป็นรายเดือน";
+  const price = `ปีแรก${f.spokenPrice.per} ${f.spokenPrice.amount} บาท`;
+  const opd = hasOpd(f);
+  const second = hasDaily(f) ? "รวมค่าชดเชยรายวันไว้แล้ว" : "รวมประกันชีวิตไว้แล้ว";
+  const shock = { hook: `${price} ได้วงเงินค่ารักษาถึง ${lead}ต่อปี`, headline: [price, `วงเงิน ${lead}/ปี`] };
+  const parent = parentSaid(f);
+
+  if (parent) {
+    const mom = parent.replace("คุณ", "");
+    return {
+      hooks: {
+        question: { hook: `ตอนเด็กๆ ${mom}พาเราไปหาหมอ วันนี้ถึงตาเราดูแล${mom}บ้างแล้วใช่ไหมคะ`, headline: [`ตอนเด็กๆ ${mom}พาไปหาหมอ`, `วันนี้ถึงตาเราดูแล${mom}`] },
+        shock: { hook: `ให้${parent}มีวงเงินค่ารักษาถึง ${lead}ต่อปี ถึงเวลาต้องเข้าโรงพยาบาลก็มีแผนดูแลค่ะ`, headline: [`วงเงินของ${parent}`, `${lead}/ปี`] },
+        myth: { hook: `หลายคนคิดว่าอายุเท่า${parent}ไม่มีแผนสุขภาพให้เลือกแล้ว แต่แผนนี้ยังยื่นขอได้ และต่ออายุได้ถึงอายุ ${f.coverToAge} ค่ะ`, headline: [`อายุเท่า${parent}`, "ไม่มีแผนแล้ว จริงไหม?"] },
+        story: { hook: `ตอนเด็กๆ ${mom}พาเราไปหาหมอ วันนี้ถึงตาเราดูแล${mom}บ้างค่ะ`, headline: [`ตอนเด็กๆ ${mom}พาไปหาหมอ`, `วันนี้ถึงตาเราดูแล${mom}`] },
+        list: { hook: `แผนนี้มี 3 อย่างที่ลูกๆ ชอบค่ะ หนึ่ง เหมาจ่ายค่ารักษาของ${parent} สอง ${second} สาม ต่ออายุได้ถึงอายุ ${f.coverToAge}`, headline: ["3 อย่างที่ลูกๆ ชอบ", "ในแผนนี้"] },
+      },
+      why: {
+        cover: opd ? `${parent}ไม่สบายเมื่อไหร่ ก็พาไปหาหมอได้โดยไม่ต้องลังเลค่ะ` : `ถ้า${parent}ต้องเข้าโรงพยาบาล ก็มีแผนนี้ดูแลค่ารักษา ลูกไม่ต้องลังเลค่ะ`,
+        price: `${setAside} ดีกว่าต้องหาเงินก้อนตอน${parent}ไม่สบายค่ะ`,
+      },
+      close: `ยินดีช่วยดูแผนให้${parent}ค่ะ`,
+      story: `ลองนึกภาพนะคะ วันที่${parent}ต้องไปโรงพยาบาล คุณได้อยู่ข้างๆ ท่าน ไม่ต้องคอยกังวลเรื่องค่ารักษา เพราะมีแผนนี้ดูแลอยู่ค่ะ`,
+      points: [`ถึงตาเราดูแล${mom}`, "ค่ารักษามีแผนดูแล", `เงินเก็บยังเป็นของ${mom}`],
+    };
+  }
+
+  switch (stage.key) {
+    case "child": {
+      const small = f.age <= 12;
+      return {
+        hooks: {
+          question: { hook: "เวลาลูกไม่สบาย พ่อแม่อยากอยู่ข้างลูก มากกว่านั่งคิดเรื่องบิลใช่ไหมคะ", headline: ["เวลาลูกไม่สบาย", "พ่อแม่อยากอยู่ข้างลูก"] },
+          shock: { hook: `${price} ให้ลูกมีวงเงินค่ารักษาถึง ${lead}ต่อปี`, headline: [price, `วงเงินของลูก ${lead}/ปี`] },
+          myth: { hook: "หลายคนคิดว่าลูกแข็งแรงดี ยังไม่ต้องมีประกันสุขภาพ แต่ทำไว้ตอนลูกยังแข็งแรง พ่อแม่สบายใจกว่าค่ะ", headline: ["ลูกแข็งแรงดีอยู่", "ยังไม่ต้องทำ จริงไหม?"] },
+          story: { hook: `ลองนึกภาพนะคะ ${small ? "ลูกวิ่งเล่นแล้วหกล้ม" : "ลูกเล่นกีฬาแล้วเจ็บตัว"} สิ่งแรกที่พ่อแม่อยากทำคือพาลูกไปหาหมอ ไม่ใช่นั่งนับเงินค่ะ`, headline: [small ? "ลูกวิ่งเล่นแล้วหกล้ม" : "ลูกเล่นกีฬาแล้วเจ็บตัว", "พ่อแม่อยากพาไปหาหมอ"] },
+          list: { hook: `แผนนี้มี 3 อย่างที่พ่อแม่ชอบค่ะ หนึ่ง เหมาจ่ายค่ารักษาของลูก สอง ${second} สาม ต่ออายุได้ถึงอายุ ${f.coverToAge}`, headline: ["3 อย่างที่พ่อแม่ชอบ", "ในแผนนี้"] },
+        },
+        why: {
+          cover: small ? "วัยนี้กำลังวิ่งเล่น มีแผนดูแลไว้ พ่อแม่ก็ปล่อยให้ลูกเล่นได้สบายใจขึ้นค่ะ" : "วัยนี้ทั้งเรียนทั้งเล่นกีฬา มีแผนดูแลไว้ พ่อแม่ก็สบายใจขึ้นค่ะ",
+          price: `แบ่งไว้ทุก${yearly ? "ปี" : "เดือน"} เงินที่เก็บไว้ให้ลูกก็ไม่ต้องหมดไปกับค่ารักษาค่ะ`,
+        },
+        close: "ยินดีช่วยดูแผนสุขภาพให้ลูกค่ะ",
+        story: small
+          ? "ลองนึกภาพนะคะ คืนที่ลูกตัวร้อนต้องไปโรงพยาบาล พ่อแม่ได้กอดลูกไว้ เรื่องค่ารักษามีแผนนี้ช่วยดูแลค่ะ"
+          : "ลองนึกภาพนะคะ คืนที่ลูกไม่สบายต้องไปโรงพยาบาล พ่อแม่ได้อยู่ข้างลูก เรื่องค่ารักษามีแผนนี้ช่วยดูแลค่ะ",
+        points: ["พ่อแม่ได้ดูแลลูกเต็มที่", "ค่ารักษามีแผนดูแล", "เงินเก็บของลูกยังอยู่"],
+      };
+    }
+    case "starter":
+      return {
+        hooks: {
+          question: reason === "hwork" ? WORK_QUESTION
+            : { hook: "เพิ่งเริ่มมีเงินเก็บ ถ้าต้องนอนโรงพยาบาลสักครั้ง เงินก้อนนี้จะเหลือเท่าไหร่คะ", headline: ["เงินเก็บก้อนแรก", "ถ้าต้องนอนโรงพยาบาล?"] },
+          shock,
+          myth: reason === "hwork" ? WORK_MYTH
+            : { hook: "หลายคนคิดว่าอายุยังน้อย ยังไม่ต้องมีประกันสุขภาพ แต่ตอนที่ยังแข็งแรงนี่แหละ คือตอนที่วางแผนได้สบายใจค่ะ", headline: ["อายุยังน้อย", "ยังไม่ต้องทำ จริงไหม?"] },
+          ...(audScene ? {} : { story: { hook: "ลองนึกภาพนะคะ ทริปที่เก็บเงินมาทั้งปีกำลังจะได้ไป แล้วต้องนอนโรงพยาบาลก่อน เงินก้อนนั้นจะยังอยู่ไหม", headline: ["ทริปที่เก็บเงินมาทั้งปี", "ถ้าป่วยก่อน เงินยังอยู่ไหม?"] } }),
+        },
+        why: {
+          price: `${setAside} ดีกว่าต้องถอนเงินเก็บทั้งก้อนตอนป่วยค่ะ`,
+          cover: reason === "hwork" ? WORK_COVER : "ป่วยขึ้นมาก็ดูแลตัวเองได้ ไม่ต้องรบกวนเงินที่บ้านค่ะ",
+        },
+        close: reason === "hown" ? "ยินดีช่วยดูแผนให้คุณดูแลตัวเองได้ค่ะ" : reason === "hwork" ? WORK_CLOSE : "ยินดีช่วยดูแผนสุขภาพแผนแรกให้ค่ะ",
+        ...(audScene ? {} : { story: "ลองนึกภาพนะคะ เพิ่งเก็บเงินก้อนแรกได้ แล้ววันหนึ่งต้องนอนโรงพยาบาล แผนนี้ดูแลค่ารักษาให้ เงินก้อนนั้นก็ยังอยู่กับคุณค่ะ" }),
+        points: reason === "hwork" ? WORK_POINTS : ["เงินเก็บก้อนแรกยังอยู่", "ค่ารักษามีแผนดูแล", "ไม่รบกวนเงินที่บ้าน"],
+      };
+    case "family":
+      return {
+        hooks: {
+          question: reason === "hwork" ? WORK_QUESTION
+            : { hook: "เงินเดือนนี้วางแผนไว้หมดแล้ว ถ้ามีค่ารักษาเพิ่มเข้ามา จะดึงจากส่วนไหนดีคะ", headline: ["เงินเดือนนี้มีที่ไปหมดแล้ว", "ค่ารักษาดึงจากไหนดี?"] },
+          shock,
+          myth: reason === "hwork" ? WORK_MYTH
+            : { hook: "หลายคนคิดว่ามีเงินเก็บไว้ก็พอแล้ว แต่ถ้าค่ารักษาเข้ามา เงินเก็บก้อนนั้นก็ต้องเอาออกมาใช้ก่อนค่ะ", headline: ["มีเงินเก็บอยู่แล้ว", "พอจริงไหม?"] },
+          ...(audScene ? {} : { story: { hook: "ลองนึกภาพนะคะ เดือนที่ทุกอย่างลงตัวพอดี แล้ววันหนึ่งต้องนอนโรงพยาบาล ค่าใช้จ่ายเดือนนั้นจะเป็นยังไงต่อ", headline: ["เดือนที่ทุกอย่างลงตัว", "แล้วต้องนอนโรงพยาบาล"] } }),
+        },
+        why: {
+          cover: reason === "hwork" ? WORK_COVER : "ค่ารักษามีแผนนี้ดูแล เงินใช้จ่ายประจำเดือนก็เดินต่อตามเดิมค่ะ",
+          price: `${yearly ? "กันเงินไว้ก่อน" : "กันเงินไว้เป็นรายเดือน"} ดีกว่าต้องหาเงินก้อนตอนป่วยค่ะ`,
+        },
+        close: reason === "hwork" ? WORK_CLOSE : "ยินดีช่วยดูแผนที่เข้ากับงบแต่ละเดือนของคุณค่ะ",
+        ...(audScene ? {} : { story: "ลองนึกภาพนะคะ ถ้าต้องพักรักษาตัวสักสัปดาห์ งานหยุดได้ แต่ค่าใช้จ่ายไม่หยุด แผนนี้ดูแลค่ารักษาให้ คุณจะได้พักจริงๆ ค่ะ" }),
+        points: reason === "hwork" ? WORK_POINTS : ["ค่ารักษามีแผนดูแล", "เงินใช้จ่ายยังเดินต่อ", "จ่ายตามจริงในวงเงิน"],
+      };
+    case "settled":
+      return {
+        hooks: {
+          question: { hook: "เงินที่ตั้งใจเก็บมา ถ้าวันหนึ่งต้องรักษาตัว อยากให้เหลือไว้ใช้อย่างอื่นด้วยไหมคะ", headline: ["เงินที่ตั้งใจเก็บมา", "อยากให้เหลือไว้ใช้ไหม?"] },
+          shock,
+          myth: { hook: "หลายคนคิดว่ายังแข็งแรงดี ไว้ค่อยดูทีหลังก็ได้ แต่ตอนที่สุขภาพยังดี คือตอนที่วางแผนได้สบายใจค่ะ", headline: ["ยังแข็งแรงดีอยู่", "ไว้ค่อยทำ จริงไหม?"] },
+          ...(audScene ? {} : { story: { hook: "ลองนึกภาพนะคะ ทุกอย่างที่สร้างมากำลังลงตัว แล้ววันหนึ่งต้องนอนโรงพยาบาล จะเอาเงินส่วนไหนมารักษาตัว", headline: ["ทุกอย่างกำลังลงตัว", "แล้วต้องนอนโรงพยาบาล"] } }),
+        },
+        why: {
+          cover: "มีแผนนี้ดูแลค่ารักษา เงินที่เก็บมาก็ยังอยู่กับคุณค่ะ",
+          price: `${setAside} ดีกว่าต้องถอนเงินก้อนที่ตั้งใจเก็บมาค่ะ`,
+        },
+        close: "ยินดีช่วยดูแผนที่ดูแลเงินเก็บของคุณค่ะ",
+        ...(audScene ? {} : { story: "ลองนึกภาพนะคะ ถ้าวันหนึ่งต้องรักษาตัวครั้งใหญ่ แผนนี้ดูแลค่ารักษาให้ในวงเงิน เงินที่คุณเก็บมาก็ยังอยู่ตามแผนที่วางไว้ค่ะ" }),
+        points: ["เงินที่เก็บมายังอยู่", "ค่ารักษามีแผนดูแล", "ทำไว้ตอนสุขภาพยังดี"],
+      };
+    case "preretire":
+      return {
+        hooks: {
+          question: { hook: "หลังเกษียณ ถ้าไม่สบายขึ้นมา มีแผนดูแลค่ารักษาไว้หรือยังคะ", headline: ["หลังเกษียณ", "ค่ารักษามีแผนหรือยัง?"] },
+          shock: { hook: `วงเงินค่ารักษาถึง ${lead}ต่อปี ต่ออายุได้ถึงอายุ ${f.coverToAge} ดูแลต่อไปหลังเกษียณค่ะ`, headline: [`วงเงิน ${lead}/ปี`, `ต่ออายุได้ถึง ${f.coverToAge}`] },
+          myth: { hook: "หลายคนคิดว่ามีเงินเกษียณแล้วก็พอ แต่ถ้าต้องแบ่งไปเป็นค่ารักษา เงินที่ตั้งใจไว้ใช้ชีวิตก็ลดลงค่ะ", headline: ["มีเงินเกษียณแล้ว", "เผื่อค่ารักษาหรือยัง?"] },
+          ...(audScene ? {} : { story: { hook: "ลองนึกภาพนะคะ เกษียณแล้วได้ไปเที่ยวที่อยากไป ได้ทำสิ่งที่อยากทำ ส่วนเรื่องค่ารักษามีแผนดูแลไว้แล้วค่ะ", headline: ["เกษียณแล้วได้ไปเที่ยว", "ค่ารักษามีแผนดูแล"] } }),
+        },
+        why: {
+          cover: "หลังเกษียณไปแล้ว ค่ารักษาก็ยังมีแผนนี้ดูแลต่อได้ค่ะ",
+          price: "กันส่วนนี้ไว้ก่อน เงินเกษียณก็เก็บไว้ใช้ชีวิตอย่างที่ตั้งใจค่ะ",
+        },
+        close: "ยินดีช่วยดูแผนสุขภาพสำหรับวันหลังเกษียณค่ะ",
+        ...(audScene ? {} : { story: "ลองนึกภาพนะคะ วันที่ไม่ต้องตื่นไปทำงานแล้ว ถ้าไม่สบายขึ้นมา แผนนี้ดูแลค่ารักษาให้ เงินเกษียณก็เก็บไว้ใช้ชีวิตอย่างที่ตั้งใจค่ะ" }),
+        points: ["หลังเกษียณยังมีแผน", "เงินเกษียณไว้ใช้ชีวิต", `ต่ออายุได้ถึง ${f.coverToAge}`],
+      };
+    default:
+      return {
+        hooks: {
+          question: { hook: "เงินที่เก็บมาทั้งชีวิต อยากเก็บไว้ใช้กับความสุขของตัวเองใช่ไหมคะ", headline: ["เงินที่เก็บมาทั้งชีวิต", "ไว้ใช้กับความสุขของเรา"] },
+          shock: { hook: `วงเงินค่ารักษาถึง ${lead}ต่อปี ถึงเวลาต้องเข้าโรงพยาบาลก็มีแผนดูแลค่ะ`, headline: [`วงเงิน ${lead}/ปี`, "มีแผนดูแลค่ารักษา"] },
+          myth: { hook: `หลายคนคิดว่าอายุเท่านี้ไม่มีแผนสุขภาพให้เลือกแล้ว แต่แผนนี้ยังยื่นขอได้ และต่ออายุได้ถึงอายุ ${f.coverToAge} ค่ะ`, headline: ["อายุเท่านี้", "ไม่มีแผนแล้ว จริงไหม?"] },
+          story: { hook: "ลองนึกภาพนะคะ วันหยุดที่ลูกหลานมากินข้าวด้วยกัน คุยกันแต่เรื่องสนุก ไม่มีใครต้องกังวลเรื่องค่ารักษาค่ะ", headline: ["วันที่ลูกหลานมากินข้าว", "คุยกันแต่เรื่องสนุก"] },
+        },
+        why: {
+          cover: opd ? "ไม่สบายเมื่อไหร่ก็ไปหาหมอได้ ไม่ต้องเกรงใจเงินของลูกหลานค่ะ" : "ถ้าต้องเข้าโรงพยาบาล ก็มีแผนนี้ดูแล ไม่ต้องเกรงใจเงินของลูกหลานค่ะ",
+          price: `${setAside} ดีกว่าต้องถอนเงินก้อนตอนไม่สบายค่ะ`,
+        },
+        close: "ยินดีอธิบายให้ฟังทีละข้อค่ะ",
+        story: "ลองนึกภาพนะคะ วันที่ต้องไปโรงพยาบาล ลูกหลานมาอยู่เป็นเพื่อน ไม่ต้องมาคุยกันเรื่องค่ารักษา เพราะมีแผนนี้ดูแลอยู่ค่ะ",
+        points: ["ไม่ต้องห่วงเงินลูกหลาน", "เงินเก็บยังเป็นของคุณ", "ค่ารักษามีแผนดูแล"],
+      };
+  }
+}
+
+/** iHealthy Ultra beside a workplace benefit, told only to a customer the agent picked as พนักงานประจำ; what that benefit pays is never guessed */
+const WORK_QUESTION = { hook: "สวัสดิการที่ทำงานมีอยู่แล้ว ถ้าค่ารักษามากกว่านั้น จะเอาจากไหนมาเพิ่มคะ", headline: ["มีสวัสดิการอยู่แล้ว", "ถ้าค่ารักษามากกว่านั้น?"] };
+const WORK_MYTH = { hook: "หลายคนคิดว่ามีสวัสดิการก็พอแล้ว แต่ถ้าค่ารักษามากกว่าวงเงินที่มี ส่วนที่เกินก็ต้องหามาเพิ่มเองค่ะ", headline: ["มีสวัสดิการแล้ว", "พอจริงไหม?"] };
+const WORK_COVER = "มีสวัสดิการอยู่แล้ว แผนนี้เติมวงเงินให้อุ่นใจขึ้นอีกค่ะ";
+const WORK_CLOSE = "ยินดีช่วยดูแผนที่เติมจากสวัสดิการของคุณค่ะ";
+const WORK_POINTS = ["มีสวัสดิการอยู่แล้ว", "เติมวงเงินค่ารักษา", "เงินเก็บไม่ต้องหมดไป"];
+
+const OWN: Partial<Record<QuoteVideoFacts["product"], typeof own>> = { ISHIELD: shieldOwn, IHEALTHY: healthOwn };
+
+/**
  * The fixed lines of a stage's clip, laid out to `plan` (the rules' own where none is given): the stage's opening
  * for the technique, the reason before each scene, its closing and story; the product's own line where the stage
  * has nothing of its own to say.
  */
 export function stageLines(f: QuoteVideoFacts, stage: LifeStage, b: VideoBrief, seed: number, base: StageBase, plan: StoryPlan = rulePlan(f, stage, b, seed)): WrittenLines {
-  const o = (f.product === "ISHIELD" ? shieldOwn : own)(f, stage, plan.reason.key, base);
+  const o = (OWN[f.product] ?? own)(f, stage, plan.reason.key, base);
   const kind = plan.kind;
   const opening = o.hooks[kind];
   return {

@@ -2,10 +2,12 @@ import { fallbackLines, writes, type VideoBrief, type WrittenLines } from "./bri
 import { paidUpOf } from "./easyprotect";
 import { pickQas, type SpokenQa } from "./qa";
 import type { QuoteVideoFacts, SceneKey, VideoLength } from "./script";
-import { isChild } from "./life-stage";
+import { factsFor, isChild } from "./life-stage";
 
 /** the answers a child's clip leaves out: tax relief, and the lump sum the family gets */
 const CHILD_SKIPS = ["tax", "causes"];
+/** the answer a "ลูกทำให้พ่อแม่" clip leaves out: the relief told is the insured's own, and the listener is their child */
+const FOR_PARENT_SKIPS = ["tax"];
 
 /**
  * How a clip is told beyond its figures (owner, 2026-10-13; spec
@@ -142,7 +144,7 @@ export function extraOf(f: QuoteVideoFacts, told: Told): Extra {
     // ประกันกลุ่ม's questions are its kind's (qa.ts)
     // a staged plan's questions follow the reason its story was planned around; a child's clip is its parents':
     // it answers nothing about tax relief or what the family gets (life-stage.ts)
-    qas: pickQas(f.product, told.lines?.reason ?? told.brief?.story, f.plb?.variant ?? f.lifetreasure?.variant ?? f.group?.kind, f.hide, f.gsaving, f.twelvepl, isChild(f) ? CHILD_SKIPS : undefined),
+    qas: pickQas(f.product, told.lines?.reason ?? told.brief?.story, f.plb?.variant ?? f.lifetreasure?.variant ?? f.group?.kind, f.hide, f.gsaving, f.twelvepl, isChild(f) ? CHILD_SKIPS : factsFor(f, told.brief?.audience).buyer ? FOR_PARENT_SKIPS : undefined),
     versus,
     steps,
   };

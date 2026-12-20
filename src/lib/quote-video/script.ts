@@ -27,7 +27,7 @@ import type { VideoBrief, WrittenLines } from "./brief";
 import type { RecipeKey } from "./recipes";
 import type { AdPlan } from "@/lib/ad-video/keys";
 import { extraVoice, linesOf, loops, sceneOrder, storyOrder, type Told } from "./told";
-import { childSaid, isChild, MIDS, type Mid } from "./life-stage";
+import { childSaid, factsFor, isChild, MIDS, parentSaid, type Mid } from "./life-stage";
 import { VIDEO_WORDS, type VideoLang } from "./video-words";
 import { figure } from "@/lib/ihealthy-lang";
 import { WORDS } from "@/lib/ihealthy-words";
@@ -343,6 +343,8 @@ export interface QuoteVideoFacts {
   includes?: string[];
   /** iHealthy: the base plan's sum, said after "ประกันชีวิต" ("ประกันชีวิตทุน 150,000 บาท") */
   lifeSum?: number;
+  /** "ลูกทำให้พ่อแม่" (owner, 2026-12-20): the clip is told to the insured's grown child (life-stage.ts factsFor); never set on a quote itself */
+  buyer?: "offspring";
   /**
    * iHealthy: the cover scene in three groups (owner, 2026-10-20, mockup
    * https://claude.ai/artifact/Uw3cgf8SmZrKbvYmvWML6o, ก) — สัญญาหลัก with the life sum, the health
@@ -410,9 +412,12 @@ const digits = (s: string) => Number(s.replace(/[^\d]/g, ""));
 const SEX_WHO = { M: "คุณผู้ชาย", F: "คุณผู้หญิง" } as const;
 /**
  * How the insured is named in a line: "คุณผู้ชายอายุ 35", only the age after a customer's name — and a child always
- * as the parents' "ลูกชายอายุ 10 ขวบ", whose clip speaks to them (owner, 2026-12-20; life-stage.ts).
+ * as the parents' "ลูกชายอายุ 10 ขวบ", whose clip speaks to them (owner, 2026-12-20; life-stage.ts). A clip told to the
+ * insured's own child says "คุณแม่อายุ 70".
  */
-const whoSaid = (f: QuoteVideoFacts, name?: string): string => (isChild(f) ? childSaid(f) : name || !f.sex ? `อายุ ${f.age}` : `${SEX_WHO[f.sex]}อายุ ${f.age}`);
+const whoSaid = (f: QuoteVideoFacts, name?: string): string => (isChild(f) ? childSaid(f) : parentSaid(f) ? `${parentSaid(f)}อายุ ${f.age}` : name || !f.sex ? `อายุ ${f.age}` : `${SEX_WHO[f.sex]}อายุ ${f.age}`);
+/** the insured is someone other than the listener: said even after a customer's name, which is the listener's */
+const notListener = (f: QuoteVideoFacts): boolean => isChild(f) || Boolean(parentSaid(f));
 /** the value scene's standing opener: a staged clip says the scene's own reason in its place (WrittenLines.why) */
 const VALUE_OPENER = "ที่ชอบที่สุดคือ เงินที่ออมไปไม่หายไปไหน ";
 
@@ -1012,7 +1017,9 @@ function healthCoverLine(f: QuoteVideoFacts): string {
  * middle scenes in the story's order, each opened by the written reason it matters to this customer, and a child's
  * clip speaks to the parents about ลูก.
  */
-export function quoteVideoScript(f: QuoteVideoFacts, customer?: string, narrator: "F" | "M" = "F", length: VideoLength = "full", told: Told = {}): SceneScript[] {
+export function quoteVideoScript(quote: QuoteVideoFacts, customer?: string, narrator: "F" | "M" = "F", length: VideoLength = "full", told: Told = {}): SceneScript[] {
+  // the customer the agent picked may make the buyer the insured's child (life-stage.ts factsFor)
+  const f = factsFor(quote, told.brief?.audience);
   // วิดีโอเทียบ 4 แผน: its own six lines, at one length, with no brief (the form offers neither)
   if (f.allPlans) return allPlansScript(f, f.allPlans, customer, narrator);
   const short = length === "short";
@@ -1100,7 +1107,7 @@ function leadFact(f: QuoteVideoFacts, name: string): string {
     return `แผนนี้ ${name ? "" : `${who} ปี `}${budgetLead(f, "ถ้าออม")}${caLeadLine(f.cancer, spokenWithBaht)}`;
   }
   if (f.product === "IHEALTHY") {
-    return `แผน ${f.planName} ${name ? "" : `${who} `}${budgetLead(f, "ด้วยงบ")}เหมาจ่ายค่ารักษาสูงสุดถึง ${spokenWithBaht(f.lead.baht)}ต่อปีค่ะ`;
+    return `แผน ${f.planName} ${name && !notListener(f) ? "" : `${who} `}${budgetLead(f, "ด้วยงบ")}เหมาจ่ายค่ารักษาสูงสุดถึง ${spokenWithBaht(f.lead.baht)}ต่อปีค่ะ`;
   }
   const sum = spokenBaht(digits(f.insuredLine));
   if (f.product === "ISHIELD") {
@@ -1209,7 +1216,8 @@ function shortScript(f: QuoteVideoFacts): SceneScript[] {
   }
   if (f.product === "IHEALTHY") {
     return [
-      { key: "lead", voice: `${budgetLead(f, "ด้วยงบ")}เหมาจ่ายค่ารักษาสูงสุดถึง ${spokenWithBaht(f.lead.baht)}ต่อปีค่ะ` },
+      // whose cover it is, where the listener is not the insured (owner, 2026-12-20)
+      { key: "lead", voice: `${budgetLead(f, "ด้วยงบ")}${notListener(f) ? `${whoSaid(f)} ` : ""}เหมาจ่ายค่ารักษาสูงสุดถึง ${spokenWithBaht(f.lead.baht)}ต่อปีค่ะ` },
       { key: "price", voice: `ปีแรก${f.spokenPrice.per} ${f.spokenPrice.amount} บาท รวม${includesSaid(f)}ค่ะ` },
       { key: "contact", voice: ask },
     ];
@@ -1257,7 +1265,7 @@ function femaleScript(f: QuoteVideoFacts, customer?: string): SceneScript[] {
   if (f.product === "IHEALTHY") {
     const others = (f.compare ?? []).filter((p) => !p.main);
     return [
-      { key: "lead", voice: `${hello} ขอเล่าแผนประกันสุขภาพนี้ให้ฟังสั้นๆ นะคะ ${name ? "" : `${who} `}${budgetLead(f, "ด้วยงบ")}แผน ${f.planName} เหมาจ่ายค่ารักษาสูงสุดถึง ${spokenWithBaht(f.lead.baht)}ต่อปีค่ะ`.replace(/\s+/g, " ") },
+      { key: "lead", voice: `${hello} ขอเล่าแผนประกันสุขภาพนี้ให้ฟังสั้นๆ นะคะ ${name && !notListener(f) ? "" : `${who} `}${budgetLead(f, "ด้วยงบ")}แผน ${f.planName} เหมาจ่ายค่ารักษาสูงสุดถึง ${spokenWithBaht(f.lead.baht)}ต่อปีค่ะ`.replace(/\s+/g, " ") },
       { key: "price", voice: `ปีแรกค่าใช้จ่าย${f.spokenPrice.per} ${f.spokenPrice.amount} บาท รวม${includesSaid(f, "กับ", true)}ไว้แล้วค่ะ` },
       { key: "cover", voice: healthCoverLine(f) },
       ...(others.length

@@ -456,7 +456,8 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
   const [seed, setSeed] = useState(0);
   function setBrief(b: VideoBrief) {
     setBriefState(b);
-    try { localStorage.setItem(BRIEF_KEY, JSON.stringify({ hook: b.hook, audience: b.audience, loop: b.loop })); } catch { /* not remembered, still used */ }
+    // "ลูกทำให้พ่อแม่" is this customer's alone: kept, the next 70-year-old's clip would speak to their child unasked
+    try { localStorage.setItem(BRIEF_KEY, JSON.stringify({ hook: b.hook, audience: b.audience === "forparent" ? undefined : b.audience, loop: b.loop })); } catch { /* not remembered, still used */ }
   }
   // step 4 as it was left last time, in this browser only (owner, 2026-10-12)
   useEffect(() => {

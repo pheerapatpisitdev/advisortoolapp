@@ -1,7 +1,7 @@
 import { chat } from "@/lib/ai/client";
 import { parseJsonReply } from "@/lib/ai/json-reply";
-import { AUDIENCES, storiesFor, storyAbout, writes, type Audience, type VideoBrief } from "./brief";
-import { AUTO_STORY, stageAudiences, stageBrief, stageOf } from "./life-stage";
+import { AUDIENCES, audienceOf, storiesFor, storyAbout, writes, type Audience, type VideoBrief } from "./brief";
+import { AUTO_STORY, factsFor, stageAudiences, stageBrief, stageOf } from "./life-stage";
 import { roadOf } from "./classic-fill";
 import type { QuoteVideoFacts, SceneKey } from "./script";
 import { unsupported } from "./fact-check";
@@ -31,19 +31,21 @@ export function freshBrief(b: VideoBrief, f: QuoteVideoFacts, seed: number): Vid
   if (!writes(b)) return b;
   const r = rng(seed);
   // "ให้ระบบเลือก" is settled here, so the voice and the storyboard are told the same story
-  const stories = storiesFor(f).filter((s) => s.key !== AUTO_STORY);
+  const stories = storiesFor(f, b.audience).filter((s) => s.key !== AUTO_STORY);
   const story = b.story && stories.some((s) => s.key === b.story) && b.hook !== "auto" ? b.story : stories.length ? stories[Math.floor(r() * stories.length)].key : b.story;
   // a staged plan's customers are its life stage's: a child's clip has none to pick, its customer is the parents
   const stage = stageOf(f);
-  const pool = stage ? stageAudiences(stage).keys : AUDIENCES.map((a) => a.key);
+  // "ลูกทำให้พ่อแม่" changes who the clip speaks to, so it is the agent's to pick, never drawn at random
+  const pool = stage ? stageAudiences(stage).keys.filter((k) => k !== "forparent") : AUDIENCES.map((a) => a.key);
   const audience: Audience | undefined = b.audience ?? (f.product === "GROUP" ? "owner" : pool.length ? pool[Math.floor(r() * pool.length)] : undefined);
   return { ...b, ...(story ? { story } : {}), ...(audience ? { audience } : {}) };
 }
 
 function prompt(f: QuoteVideoFacts, b: VideoBrief | undefined, parts: ReturnType<typeof storyParts>, product: QuoteVideoFacts["product"], road: boolean, tables: TableShape[]): string {
-  const about = storyAbout(f, b?.story);
-  const aud = AUDIENCES.find((a) => a.key === b?.audience);
-  const stage = stageOf(f);
+  const about = storyAbout(factsFor(f, b?.audience), b?.story);
+  const aud = audienceOf(b?.audience);
+  const told = factsFor(f, b?.audience);
+  const stage = stageOf(told);
   const used = new Set(parts.flat().flatMap((p) => shapesFor(product, p, road, tables)));
   return [
     "คุณเป็นผู้กำกับแอนิเมชันตัวก้าง (stick figure) สำหรับคลิปแนวตั้งที่ตัวแทนประกันใช้นำเสนอแผน เสียงพากย์เขียนเสร็จแล้ว แบ่งเป็นช่วงๆ ด้านล่าง",
@@ -54,7 +56,7 @@ function prompt(f: QuoteVideoFacts, b: VideoBrief | undefined, parts: ReturnType
     `เรื่องที่เสียงเล่า: ${about ?? "ภาพรวมของแผน"}`,
     ...(aud ? [`ลูกค้าเป็น: ${aud.name} (${aud.scene})`] : []),
     // who buys and who is insured, at this life stage (life-stage.ts): a child's story is its parents'
-    ...(stage ? stageBrief(f, stage) : []),
+    ...(stage ? stageBrief(told, stage) : []),
     "",
     "ภาพที่เลือกได้:",
     ...[...used].map((s) => `- ${s}: ${SHAPE_HINTS[s]}`),

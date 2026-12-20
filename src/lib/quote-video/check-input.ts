@@ -162,7 +162,7 @@ function cleanLines(raw: WrittenLines, f: QuoteVideoFacts): WrittenLines {
   const stage = stageOf(f);
   const y = stage && raw?.why && typeof raw.why === "object" ? (raw.why as Record<string, unknown>) : undefined;
   const why = y ? Object.fromEntries(MIDS.flatMap((k) => (typeof y[k] === "string" && y[k].trim() ? [[k, y[k].replace(/\s+/g, " ").trim()]] : []))) : undefined;
-  const order = stage ? cleanOrder(raw?.order) : undefined;
+  const order = stage ? cleanOrder(raw?.order, stage.order) : undefined;
   const reason = stage?.reasons.find((r) => r.key === raw?.reason)?.key;
   const t = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "");
   const list = (v: unknown) => (Array.isArray(v) ? v.map(t).filter(Boolean).slice(0, 3) : []);

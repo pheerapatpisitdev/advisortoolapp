@@ -1,6 +1,6 @@
 import type { Product, QuoteVideoFacts } from "./script";
 import { gsWords } from "./gsaving";
-import { AUTO_STORY, MIDS, reasonsFor, rulePlan, stageOf, stageProblem, sumProblem, type Mid } from "./life-stage";
+import { AUTO_STORY, factsFor, hasDaily, hasOpd, MIDS, rulePlan, stageOf, stageProblem, sumProblem, type Mid } from "./life-stage";
 import { stageLines } from "./life-stage-lines";
 
 /**
@@ -28,7 +28,7 @@ export const HOOKS: { kind: HookKind; name: string; hint: string }[] = [
 /** the techniques a clip can be written to, "auto" settled into one of these */
 export const WRITTEN_HOOKS: Exclude<HookKind, "plain" | "auto">[] = ["question", "shock", "myth", "story", "list"];
 
-export type Audience = "parents" | "owner" | "employee" | "single" | "retiring";
+export type Audience = "parents" | "owner" | "employee" | "single" | "retiring" | "forparent";
 export const AUDIENCES: { key: Audience; name: string; scene: string }[] = [
   { key: "parents", name: "พ่อแม่ลูกเล็ก", scene: "บ้านยังผ่อน ลูกยังเล็ก รายได้หลักของบ้านมาจากคุณ" },
   { key: "owner", name: "เจ้าของกิจการ", scene: "ธุรกิจเดินได้เพราะคุณ ลูกน้องและครอบครัวพึ่งคุณอยู่" },
@@ -36,6 +36,12 @@ export const AUDIENCES: { key: Audience; name: string; scene: string }[] = [
   { key: "single", name: "โสด ดูแลพ่อแม่", scene: "พ่อแม่ที่เลี้ยงเรามา วันนี้ถึงตาเราดูแลท่าน" },
   { key: "retiring", name: "ใกล้เกษียณ", scene: "อีกไม่กี่ปีก็เกษียณ รายได้ประจำกำลังจะหายไป" },
 ];
+/**
+ * "ลูกทำให้พ่อแม่" (owner, 2026-12-20, ข): the buyer is the insured's grown child, so the clip speaks to them. Offered only
+ * by a life stage that has it (life-stage.ts), and only ever the agent's own choice: nothing picks it for them.
+ */
+export const FOR_PARENT: (typeof AUDIENCES)[number] = { key: "forparent", name: "ลูกทำให้พ่อแม่", scene: "วันนี้ถึงตาเราดูแลพ่อแม่" };
+export const audienceOf = (key: string | undefined) => (key === FOR_PARENT.key ? FOR_PARENT : AUDIENCES.find((a) => a.key === key));
 
 /** one story a product can tell, offered only when the quote backs it */
 export interface StoryAngle {
@@ -45,6 +51,8 @@ export interface StoryAngle {
   /** what the writer is told the story is about */
   about: string;
   when?: (f: QuoteVideoFacts) => boolean;
+  /** told only while the agent has this customer picked (life-stage.ts StageReason.needs) */
+  needs?: Audience;
 }
 
 export const STORIES: StoryAngle[] = [
@@ -54,9 +62,6 @@ export const STORIES: StoryAngle[] = [
   { key: "income", product: "ISHIELD", name: "เงินก้อนแทนรายได้ตอนป่วย", about: "ตอนป่วยหนักทำงานไม่ได้ รายได้หาย เงินก้อนนี้ใช้จ่ายแทนรายได้" },
   { key: "many", product: "ISHIELD", name: "70 โรค เบี้ยเท่าเดิม", about: "คุ้มครองหลายโรค และยอดออมเท่าเดิมทุกปี" },
   { key: "maturity", product: "ISHIELD", name: "ไม่ป่วยก็ได้คืน", about: "ถ้าไม่ป่วยเลย อยู่ครบสัญญาก็รับเงินคืน", when: (f) => f.cover.some((r) => /ครบสัญญา/.test(r.label)) },
-  { key: "lump", product: "IHEALTHY", name: "เหมาจ่าย ไม่ต้องควักเอง", about: "ค่ารักษาเหมาจ่ายตามจริงในวงเงินสูง ไม่ต้องควักเงินเก็บ" },
-  { key: "room", product: "IHEALTHY", name: "ค่าห้อง / ผู้ป่วยนอก", about: "ค่าห้องโรงพยาบาลและผู้ป่วยนอกที่แผนนี้จ่ายให้", when: (f) => (f.benefits ?? []).some((b) => /ค่าห้อง|ผู้ป่วยนอก/.test(b.label)) },
-  { key: "compare", product: "IHEALTHY", name: "เทียบให้เห็น", about: "เทียบแผนที่เลือกกับแผนอื่นให้เห็นชัด", when: (f) => (f.compare?.length ?? 0) >= 2 },
   { key: "salary", product: "PENSION", name: "เงินเดือนหลังเกษียณ", about: "มีเงินเข้าทุกเดือนหลังเกษียณ เหมือนได้เงินเดือนต่อ" },
   { key: "tax", product: "PENSION", name: "ลดหย่อนภาษี", about: "ระหว่างที่ยังทำงาน ยอดออมนำไปลดหย่อนภาษีได้ตามเกณฑ์สรรพากร" },
   { key: "guarantee", product: "PENSION", name: "รับประกันจ่าย 15 ปีแรก", about: "บำนาญ 15 ปีแรกรับประกันจ่าย ถ้าเป็นอะไรไปก่อน ครอบครัวยังได้ส่วนที่เหลือ" },
@@ -107,18 +112,21 @@ export const STORIES: StoryAngle[] = [
   { key: "tptax", product: "TWELVEPL", name: "ลดหย่อนภาษี", about: "ระหว่างที่ออม ยอดออมสัญญาหลักนำไปลดหย่อนภาษีได้ตามเกณฑ์สรรพากร", when: (f) => f.twelvepl?.tax !== undefined },
 ];
 
-/** the stories the form offers for this quote: a staged plan's are its stage's reasons, "ให้ระบบเลือก" first */
-export function storiesFor(f: QuoteVideoFacts): StoryAngle[] {
+/** the stories this quote backs for the customer picked: a staged plan's are its stage's reasons, "ให้ระบบเลือก" first */
+export const storiesFor = (f: QuoteVideoFacts, audience?: Audience): StoryAngle[] => formStories(factsFor(f, audience)).filter((s) => !s.needs || s.needs === audience);
+
+/** every story the form may show for this quote, the ones that wait for a customer (`needs`) among them */
+export function formStories(f: QuoteVideoFacts): StoryAngle[] {
   const stage = stageOf(f);
   if (!stage) return STORIES.filter((s) => s.product === f.product && (!s.when || s.when(f)));
   return [
     { key: AUTO_STORY, product: f.product, name: "ให้ระบบเลือก", about: "" },
-    ...reasonsFor(f, stage).map((r) => ({ key: r.key, product: f.product, name: r.name, about: r.about })),
+    ...stage.reasons.filter((r) => !r.when || r.when(f)).map((r) => ({ key: r.key, product: f.product, name: r.name, about: r.about, ...(r.needs ? { needs: r.needs } : {}) })),
   ];
 }
 
 /** what the writer is told a story is about; undefined for "ให้ระบบเลือก" and a story this quote does not have */
-export const storyAbout = (f: QuoteVideoFacts, key: string | undefined): string | undefined => storiesFor(f).find((s) => s.key === key)?.about || undefined;
+export const storyAbout = (f: QuoteVideoFacts, key: string | undefined): string | undefined => formStories(f).find((s) => s.key === key)?.about || undefined;
 
 /** what the agent chose; a clip without one is told the way it always was */
 export interface VideoBrief {
@@ -167,12 +175,12 @@ export function cleanBrief(raw: unknown, f: QuoteVideoFacts): VideoBrief | undef
   const o = raw as Record<string, unknown>;
   const hook = HOOKS.some((h) => h.kind === o.hook) ? (o.hook as HookKind) : undefined;
   if (!hook) return undefined;
-  const offered = storiesFor(f);
-  const story = offered.some((s) => s.key === o.story) ? (o.story as string) : offered[0]?.key;
   // a staged plan offers the customers its stage fits: none for a child, whose customer is the parents
   const stage = stageOf(f);
   const fits = (a: Audience) => !stage || stage.audiences.includes(a);
-  const audience = AUDIENCES.some((a) => a.key === o.audience && fits(a.key)) ? (o.audience as Audience) : undefined;
+  const audience = (stage?.audiences.includes("forparent") ? [FOR_PARENT] : AUDIENCES).find((a) => a.key === o.audience && fits(a.key))?.key;
+  const offered = storiesFor(f, audience);
+  const story = offered.some((s) => s.key === o.story) ? (o.story as string) : offered[0]?.key;
   const note = typeof o.note === "string" ? o.note.replace(/\s+/g, " ").trim().slice(0, NOTE_MAX) : "";
   // a loop needs an opening that can follow a sentence: the plain hook greets, so it cannot
   const loop = o.loop === true && hook !== "plain";
@@ -314,7 +322,7 @@ export const FORBIDDEN: { re: RegExp; why: string }[] = [
 export function lineProblem(text: string, f: QuoteVideoFacts, max: number, note = ""): string | null {
   const t = text.trim();
   if (!t) return "ว่าง";
-  if (t.length > max) return `ยาวเกิน ${max} ตัวอักษร`;
+  if (t.length > max) return `ยาวเกิน ${max} ตัวอักษร (ตอนนี้ ${t.length})`;
   for (const x of FORBIDDEN) if (x.re.test(t)) return x.why;
   // iShield's cover waits 90 days for an illness: nothing written may promise otherwise (owner, 2026-10-11)
   if (f.product === "ISHIELD" && /รับเลย|ได้เลยตั้งแต่วันแรก/.test(t)) return "สัญญาว่ารับได้ตั้งแต่วันแรก";
@@ -371,6 +379,11 @@ export function lineProblem(text: string, f: QuoteVideoFacts, max: number, note 
     if (/เท่าเดิม|ไม่ขึ้น|คงที่/.test(t)) return "พูดว่ายอดออมเท่าเดิม (ส่วนมะเร็งปรับตามอายุ)";
     if (/ภาษี/.test(t)) return "แบบนี้ไม่พูดเรื่องลดหย่อนภาษี";
   }
+  // iHealthy Ultra: a cover this plan or this age does not have is never said (Smart has no OPD, no daily cash from 66)
+  if (f.product === "IHEALTHY") {
+    if (!hasOpd(f) && /OPD|ผู้ป่วยนอก|ไม่(ต้อง)?นอน(โรงพยาบาล|ค้าง)/.test(t)) return "แผนนี้ไม่มีผู้ป่วยนอก";
+    if (!hasDaily(f) && /ชดเชย|เงินรายวัน|รับเพิ่ม(วันละ|ทุกวัน)/.test(t)) return "ใบเสนอนี้ไม่มีค่าชดเชยรายวัน";
+  }
   // ตั้งค่าส่วนตัว (owner, 2026-11-14): never an instalment the agent hid; บำนาญ 95's own pension is paid monthly and may be said
   if (f.hide?.includes("monthly") && (f.product === "PENSION" ? /รายเดือน|(ออม|จ่าย|ค่าใช้จ่าย)\s*(ต่อ)?เดือนละ/ : /รายเดือน|เดือนละ|ต่อเดือน/).test(t)) return "พูดถึงการจ่ายรายเดือน (ตัวแทนปิดไว้)";
   if (f.hide?.includes("semi") && /ราย\s*6\s*เดือน|งวดละ/.test(t)) return "พูดถึงการจ่ายราย 6 เดือน (ตัวแทนปิดไว้)";
@@ -390,12 +403,13 @@ const ENDS = /(ค่ะ|คะ|ครับ|นะ|จ้ะ|จ้า|[.!?])\s
  * Why written lines cannot be used, field by field; an empty object when all can. `need` says
  * which fields this clip speaks.
  */
-export function writtenProblems(w: Partial<WrittenLines>, f: QuoteVideoFacts, need: WrittenNeed): WrittenProblems {
+export function writtenProblems(w: Partial<WrittenLines>, quote: QuoteVideoFacts, need: WrittenNeed): WrittenProblems {
+  const f = factsFor(quote, need.audience);
   const out: WrittenProblems = {};
   const note = need.note ?? "";
   // a staged plan's lines must fit the insured's life stage too (life-stage.ts): a child is no breadwinner
   const stage = stageOf(f);
-  const ctx = { audience: need.audience, note };
+  const ctx = { audience: need.audience, note, ...(f.sex ? { sex: f.sex } : {}) };
   const problem = (text: string, max: number) => lineProblem(text, f, max, note) ?? (stage ? stageProblem(text, stage, ctx) : null);
   // a spoken sentence says whose a large sum is; the few words on screen stand beside the voice that does
   const spoken = (text: string, max: number) => problem(text, max) ?? (stage ? sumProblem(text, stage) : null);
@@ -470,7 +484,8 @@ const said = (baht: number) => (baht >= 1_000_000 && baht % 100_000 === 0
   : `${baht.toLocaleString("en-US")} บาท`);
 
 /** the hook technique an "auto" brief is written to: one the story suits, the same for the same clip */
-export function settleHook(b: VideoBrief, f: QuoteVideoFacts, seed = 0): Exclude<HookKind, "plain" | "auto"> {
+export function settleHook(b: VideoBrief, quote: QuoteVideoFacts, seed = 0): Exclude<HookKind, "plain" | "auto"> {
+  const f = factsFor(quote, b.audience);
   if (b.hook !== "auto" && b.hook !== "plain") return b.hook;
   // a staged plan: one the story's reason suits (life-stage.ts)
   const stage = stageOf(f);
@@ -478,7 +493,6 @@ export function settleHook(b: VideoBrief, f: QuoteVideoFacts, seed = 0): Exclude
   const suits: Record<string, Exclude<HookKind, "plain" | "auto">[]> = {
     legacy: ["question", "story"], saving: ["myth", "shock"], shortpay: ["list", "shock"], burden: ["story", "question"],
     early: ["myth", "question"], income: ["story", "question"], many: ["list", "shock"], maturity: ["myth", "list"],
-    lump: ["question", "shock"], room: ["shock", "list"], compare: ["list", "question"],
     salary: ["question", "story"], tax: ["shock", "list"], guarantee: ["myth", "list"], steps: ["list", "shock"],
     family: ["question", "story"], illness: ["myth", "question"], light: ["shock", "list"],
     epshort: ["myth", "list"], epfamily: ["question", "story"], epcash: ["myth", "shock"],
@@ -498,9 +512,10 @@ export function settleHook(b: VideoBrief, f: QuoteVideoFacts, seed = 0): Exclude
  * The fixed lines for a brief: what a clip says when the writer is down or what it wrote cannot
  * be used. Female endings (script.ts spokenBy turns them into a man's), every figure the quote's.
  */
-export function fallbackLines(f: QuoteVideoFacts, b: VideoBrief, seed = 0): WrittenLines {
+export function fallbackLines(quote: QuoteVideoFacts, b: VideoBrief, seed = 0): WrittenLines {
+  const f = factsFor(quote, b.audience);
   const kind = settleHook(b, f, seed);
-  const aud = AUDIENCES.find((a) => a.key === b.audience);
+  const aud = audienceOf(b.audience);
   const p = f.product;
   const gs = (text: string) => (f.gsaving ? gsWords(text, f.gsaving) : text);
   const lead = said(f.lead.baht);

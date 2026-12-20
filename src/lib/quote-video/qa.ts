@@ -176,6 +176,7 @@ export function productQas(product: Product, variant?: string, gs?: GsQaFacts, t
 const FIRST: Record<string, string[]> = {
   legacy: ["causes", "waiting"], saving: ["tax", "monthly"], shortpay: ["monthly", "tax"], burden: ["causes", "checkup"],
   early: ["again", "waiting"], income: ["lump", "level"], many: ["level", "again"], maturity: ["maturity", "level"],
+  // "lump" and "room" were iHealthy's stories before its life stages; a clip kept from then still answers them
   lump: ["waiting", "rises"], room: ["waiting", "health"], compare: ["rises", "tax"],
   salary: ["known", "after"], tax: ["tax", "pay"], guarantee: ["known", "pay"], steps: ["known", "after"],
   family: ["until", "after"], illness: ["after", "count"], light: ["rises", "monthly"],
@@ -196,6 +197,12 @@ const FIRST: Record<string, string[]> = {
   kidlock: ["level", "waiting"], kidpaid: ["level", "maturity"], kidbeside: ["lump", "waiting"], kidown: ["maturity", "level"],
   younglock: ["level", "waiting"], ownway: ["lump", "waiting"], bills: ["lump", "waiting"], nestegg: ["lump", "again"],
   retirefund: ["lump", "waiting"], locked: ["level", "again"], selfcare: ["lump", "again"],
+  // iHealthy Ultra's
+  hkidbill: ["waiting", "rises"], hkidplay: ["waiting", "health"], hkidsave: ["rises", "waiting"], hkidwell: ["health", "waiting"],
+  hfirst: ["waiting", "tax"], hown: ["waiting", "rises"], hwell: ["health", "waiting"], hwork: ["waiting", "tax"],
+  hmonth: ["rises", "waiting"], hactual: ["waiting", "rises"], hdaily: ["waiting", "monthly"],
+  hlife: ["waiting", "health"], hbig: ["waiting", "rises"], hretire: ["rises", "health"], hretfund: ["rises", "health"],
+  hkin: ["health", "rises"], hmine: ["rises", "health"], hopd: ["waiting", "health"],
 };
 
 /** the two questions a clip answers, for its product and story */

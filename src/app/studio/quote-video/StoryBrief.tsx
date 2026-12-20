@@ -1,5 +1,5 @@
 "use client";
-import { AUDIENCES, HEADLINE_MAX, HOOKS, NOTE_MAX, WHY_MAX, type Audience, type HookKind, type VideoBrief, type WrittenLines } from "@/lib/quote-video/brief";
+import { AUDIENCES, FOR_PARENT, HEADLINE_MAX, HOOKS, NOTE_MAX, WHY_MAX, type Audience, type HookKind, type VideoBrief, type WrittenLines } from "@/lib/quote-video/brief";
 import { MIDS, type Mid } from "@/lib/quote-video/life-stage";
 import type { SceneKey, SceneScript } from "@/lib/quote-video/script";
 
@@ -22,6 +22,8 @@ export interface StageView {
   keys: Audience[];
   /** the customer the stage sets by itself: "พ่อแม่ซื้อให้ลูก" */
   locked?: string;
+  /** "ลูกทำให้พ่อแม่" (owner, 2026-12-20, ข): what the form says once it is pressed, and the insured's name in it ("คุณแม่") */
+  forParent?: { note: string; said: string };
 }
 
 const WHY_WORD: Record<Mid, string> = { price: "เหตุผลของฉากราคา", cover: "เหตุผลของฉากคุ้มครอง", value: "เหตุผลของฉากมูลค่า" };
@@ -56,8 +58,8 @@ export interface ScriptState {
 export function StoryBrief({ brief, setBrief, stories, stage, longClip, script, setLines, busy, rewritesLeft, onPreview, error }: {
   brief: VideoBrief;
   setBrief: (b: VideoBrief) => void;
-  /** the stories this quote backs, from the server (brief.ts storiesFor) */
-  stories: { key: string; name: string }[];
+  /** the stories this quote backs, from the server (brief.ts formStories); one with `needs` shows while that customer is picked */
+  stories: { key: string; name: string; needs?: Audience }[];
   /** the insured's life stage, where the plan is told by one */
   stage?: StageView;
   /** a ~90 s or 2-minute clip: it tells the customer's story too */
@@ -74,12 +76,15 @@ export function StoryBrief({ brief, setBrief, stories, stage, longClip, script, 
   const l = script?.lines;
   const edit = (patch: Partial<WrittenLines>) => l && setLines({ ...l, ...patch });
   // a story kept from another quote, or another age, is not this one's: the first is taken, as the server does
-  const story = stories.some((s) => s.key === brief.story) ? brief.story : stories[0]?.key;
   const fits = (a: Audience) => !stage || stage.keys.includes(a);
+  const offered = stories.filter((s) => !s.needs || (s.needs === brief.audience && fits(s.needs)));
+  const story = offered.some((s) => s.key === brief.story) ? brief.story : offered[0]?.key;
+  const forParent = stage?.forParent;
+  const audiences = forParent ? [FOR_PARENT, ...AUDIENCES] : AUDIENCES;
   const whys = l?.why ? MIDS.filter((k) => l.why?.[k] && script?.script.some((s) => s.key === k)) : [];
   return (
     <div className="space-y-4">
-      {stage && <p className="rounded-lg bg-[var(--ct-soft)] px-3 py-2 text-sm font-medium text-[var(--ct-accent)]">{stage.note}</p>}
+      {stage && <p className="rounded-lg bg-[var(--ct-soft)] px-3 py-2 text-sm font-medium text-[var(--ct-accent)]">{forParent && !plain && brief.audience === FOR_PARENT.key ? forParent.note : stage.note}</p>}
       <div>
         <span className={label}>เทคนิคเปิดฮุก</span>
         <div className="flex flex-wrap gap-2">
@@ -94,7 +99,7 @@ export function StoryBrief({ brief, setBrief, stories, stage, longClip, script, 
           <div>
             <span className={label}>เรื่องที่เล่า</span>
             <div className="flex flex-wrap gap-2">
-              {stories.map((s) => <button key={s.key} type="button" className={chip(story === s.key)} aria-pressed={story === s.key} onClick={() => set({ story: s.key })}>{s.name}</button>)}
+              {offered.map((s) => <button key={s.key} type="button" className={chip(story === s.key)} aria-pressed={story === s.key} onClick={() => set({ story: s.key })}>{s.name}</button>)}
             </div>
             <p className="mt-1 text-xs text-[var(--ct-mute)]">{stage ? "มีเฉพาะเรื่องที่เข้ากับช่วงวัยและแผนนี้มีข้อมูลรองรับ" : "มีเฉพาะเรื่องที่แผนนี้มีข้อมูลรองรับ"}</p>
           </div>
@@ -102,14 +107,14 @@ export function StoryBrief({ brief, setBrief, stories, stage, longClip, script, 
             <span className={label}>ลูกค้าเป็นใคร {!stage?.locked && <span className="font-normal text-[var(--ct-mute)]">(ไม่บังคับ)</span>}</span>
             <div className="flex flex-wrap gap-2">
               {stage?.locked && <span className={chip(true)} aria-current="true">{stage.locked}</span>}
-              {AUDIENCES.map((a) => (
+              {audiences.map((a) => (
                 <button key={a.key} type="button" className={chip(fits(a.key) && brief.audience === a.key, !fits(a.key))} disabled={!fits(a.key)} aria-pressed={fits(a.key) && brief.audience === a.key}
                   onClick={() => set({ audience: brief.audience === a.key ? undefined : (a.key as Audience) })}>{a.name}</button>
               ))}
             </div>
             {stage && (
               <p className="mt-1 text-xs text-[var(--ct-mute)]">
-                {stage.locked ? "ระบบเลือกให้จากอายุ ตัวเลือกของผู้ใหญ่ถูกปิดไว้" : stage.keys.length < AUDIENCES.length ? "ตัวเลือกที่ไม่เข้ากับช่วงวัยนี้เลือกไม่ได้" : ""}
+                {stage.locked ? "ระบบเลือกให้จากอายุ ตัวเลือกของผู้ใหญ่ถูกปิดไว้" : forParent ? `ไม่เลือกก็ได้ เลือกแล้วคลิปจะพูดกับลูก และเรียกผู้เอาประกันว่า ${forParent.said}` : stage.keys.length < AUDIENCES.length ? "ตัวเลือกที่ไม่เข้ากับช่วงวัยนี้เลือกไม่ได้" : ""}
               </p>
             )}
           </div>
