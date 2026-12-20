@@ -1,6 +1,6 @@
 import type { Product, QuoteVideoFacts, SceneKey } from "./script";
 import { roadOf, spokenFigures, type Road, type SpokenFigure } from "./classic-fill";
-import { readStory, type Camera, type Cast, type Place, type StoryShot } from "./stick-story";
+import { readStory, type Camera, type Cast, type StoryShot } from "./stick-story";
 import { tableOf, tableShapes, type StickTable, type TableShape } from "./stick-table";
 
 /**
@@ -89,7 +89,6 @@ export interface StickShot {
   /** the figures said in its words, and the ones its picture draws */
   figures: SpokenFigure[];
   items: SpokenFigure[];
-  place: Place;
   camera: Camera;
   flip: boolean;
   caption?: string;
@@ -168,8 +167,8 @@ export function stickPlan(
     const said = starts[s] ?? [];
     // the shots: the storyboard's, else the opening question and the plan's own picture
     const board: StoryShot[] = story?.scenes[s] ?? [
-      ...(hook && hook < words.length ? [{ k: 0, shape: "think" as Shape, place: "none" as Place, camera: "still" as Camera }] : []),
-      { k: hook && hook < words.length ? hook : 0, shape: shapeOf(f.product, sc.key), place: "none" as Place, camera: "still" as Camera },
+      ...(hook && hook < words.length ? [{ k: 0, shape: "think" as Shape, camera: "still" as Camera }] : []),
+      { k: hook && hook < words.length ? hook : 0, shape: shapeOf(f.product, sc.key), camera: "still" as Camera },
     ];
     const shots = board.map((b, i): StickShot => {
       const k1 = board[i + 1]?.k ?? words.length;
@@ -178,7 +177,7 @@ export function stickPlan(
       const drawn = opening || sc.key === "contact" ? { shape: sc.key === "contact" ? "contact" as Shape : b.shape, items: [] } : itemsFor(b.shape, mine, Boolean(ages), tables);
       // a shot starts a beat before its first word, the first at the scene's start; the opening holds till the question is asked
       const at = i === 0 ? 0 : Math.max(0, Math.min(sc.dur - 0.5, (said[b.k] ?? Infinity) - 0.15));
-      return { shape: drawn.shape, k0: b.k, k1, at: Number.isFinite(at) ? at : sc.dur, end: sc.dur, figures: mine, items: drawn.items, place: b.place, camera: b.camera, flip: Boolean(b.flip), ...(b.caption ? { caption: b.caption } : {}), opening };
+      return { shape: drawn.shape, k0: b.k, k1, at: Number.isFinite(at) ? at : sc.dur, end: sc.dur, figures: mine, items: drawn.items, camera: b.camera, flip: Boolean(b.flip), ...(b.caption ? { caption: b.caption } : {}), opening };
     }).filter((x) => x.at < sc.dur - 0.3 || x.at === 0);
     shots.forEach((x, i) => { x.end = shots[i + 1]?.at ?? sc.dur; });
     const main = shots.find((x) => !x.opening) ?? shots[0];

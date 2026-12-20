@@ -131,6 +131,18 @@ export function Coin({ x, y, r = 22, op = 1 }: { x: number; y: number; r?: numbe
   );
 }
 
+/** a coin seen face on, its ฿ on it, popping up as op goes 0 → 1 */
+export function CoinFace({ x, y, r = 36, op = 1 }: { x: number; y: number; r?: number; op?: number }) {
+  if (op <= 0.01) return null;
+  return (
+    <g transform={`translate(${x} ${y}) scale(${0.5 + 0.5 * easeOut(op)})`} opacity={op}>
+      <circle r={r} fill={S.gold} />
+      <circle r={r * 0.8} fill="none" stroke={S.goldDeep} strokeWidth={3} />
+      <text y={r * 0.37} textAnchor="middle" fontFamily="Prompt" fontWeight={800} fontSize={r * 1.05} fill={S.goldDeep}>฿</text>
+    </g>
+  );
+}
+
 /** a pile of n coins on the floor at x, the last `grow` of them still dropping in */
 export function CoinPile({ x, n, y = GROUND, r = 24, op = 1 }: { x: number; n: number; y?: number; r?: number; op?: number }) {
   const whole = Math.floor(n);

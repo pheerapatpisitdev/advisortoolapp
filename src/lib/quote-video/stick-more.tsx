@@ -2,14 +2,14 @@ import type { ReactNode } from "react";
 import { STICK_COLORS as S } from "@/lib/card-theme";
 import { figureText, type SpokenFigure } from "./classic-fill";
 import { bahtOf, type Shape } from "./stick-plan";
-import type { Cast, Place } from "./stick-story";
+import type { Cast } from "./stick-story";
 import {
-  bodyOf, clamp01, Coin, CoinPile, Dome, easeOut, Figure, GROUND, lerp, mix, POSES, ramp, Shield, W, walkPose, type Pose,
+  bodyOf, clamp01, Coin, CoinFace, CoinPile, Dome, easeOut, Figure, GROUND, lerp, mix, POSES, ramp, Shield, W, walkPose, type Pose,
 } from "./stick-rig";
 
 /**
  * แอนิเมชันแบบใหม่'s story pictures (owner, 2026-12-18: "อยากได้แอนิเมชันแบบหลากหลายแต่ยังอยู่ในคอนเซปต์เดิมธีมเดิม แต่อยาก
- * ให้มีการใส่ซีนมากกว่านี้", "ให้ดูเป็น Story"): the places a story happens in, drawn faint behind the stage; the people
+ * ให้มีการใส่ซีนมากกว่านี้", "ให้ดูเป็น Story"): the people
  * the figure lives with; and the pictures a storyboard may add beside the plan's own (stick-story.ts). The same
  * figure, stage, light and colours as stick.tsx; every figure written is one the voice says in that shot.
  */
@@ -70,133 +70,19 @@ const Cloud = ({ x, y, s = 1, op = 1 }: { x: number; y: number; s?: number; op?:
   <path d={`M${x - 150 * s} ${y} q0 -70 70 -70 q20 -60 90 -50 q60 -30 100 30 q60 0 60 60 z`} fill={S.stageTop} stroke={S.mute} strokeWidth={7} strokeLinejoin="round" opacity={op} />
 );
 
-/** where the story happens, drawn faint behind the stage */
-export function Backdrop({ place, t }: { place: Place; t: number }): ReactNode {
-  const faint = { stroke: S.dim, strokeWidth: 6, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, fill: "none" };
-  switch (place) {
-    case "home":
-      return (
-        <g {...faint}>
-          <rect x={150} y={GROUND - 780} width={260} height={300} rx={10} />
-          <path d={`M280 ${GROUND - 780} V${GROUND - 480} M150 ${GROUND - 630} H410`} />
-          <rect x={760} y={GROUND - 740} width={170} height={130} rx={8} />
-          <path d={`M790 ${GROUND - 640} l40 -50 l30 30 l25 -20 l20 40`} />
-          <path d={`M990 ${GROUND} V${GROUND - 420} M940 ${GROUND - 420} h100 l-20 -70 h-60 z`} />
-          <circle cx={990} cy={GROUND - 395} r={22} fill={S.gold} stroke="none" opacity={0.25} />
-        </g>
-      );
-    case "city":
-      return (
-        <g {...faint}>
-          {[[20, 380], [150, 520], [290, 300], [430, 600], [600, 420], [740, 540], [880, 340], [980, 480]].map(([x, h], i) => (
-            <g key={i}>
-              <rect x={x} y={GROUND - h} width={110} height={h} />
-              {Array.from({ length: Math.floor(h / 110) }, (_, j) => <rect key={j} x={x + 30 + (j % 2) * 34} y={GROUND - h + 40 + j * 90} width={18} height={26} fill={S.gold} stroke="none" opacity={(i + j) % 3 === 0 ? 0.25 + 0.2 * Math.sin(t * 2 + i + j) : 0.06} />)}
-            </g>
-          ))}
-        </g>
-      );
-    case "hospital":
-      return (
-        <g {...faint}>
-          <rect x={600} y={GROUND - 640} width={420} height={640} />
-          <path d={`M810 ${GROUND - 600} v80 M770 ${GROUND - 560} h80`} stroke={S.gold} opacity={0.45} strokeWidth={12} />
-          {Array.from({ length: 8 }, (_, i) => <rect key={i} x={640 + (i % 4) * 92} y={GROUND - 460 + Math.floor(i / 4) * 150} width={56} height={70} rx={6} />)}
-          <path d={`M60 ${GROUND - 200} h160 v200 M100 ${GROUND - 200} v-60 h80 v60`} />
-        </g>
-      );
-    case "office":
-      return (
-        <g {...faint}>
-          <rect x={90} y={GROUND - 780} width={900} height={400} rx={10} />
-          <path d={`M390 ${GROUND - 780} V${GROUND - 380} M690 ${GROUND - 780} V${GROUND - 380} M90 ${GROUND - 580} H990`} />
-          <path d={`M960 ${GROUND} l-20 -90 h80 l-20 90 z M980 ${GROUND - 90} q-50 -80 -10 -150 M980 ${GROUND - 90} q40 -70 10 -140`} />
-        </g>
-      );
-    case "park":
-      return (
-        <g {...faint}>
-          <path d={`M120 ${GROUND} V${GROUND - 300}`} /><circle cx={120} cy={GROUND - 390} r={110} />
-          <path d={`M990 ${GROUND} V${GROUND - 240}`} /><circle cx={990} cy={GROUND - 320} r={90} />
-          <circle cx={860} cy={GROUND - 640} r={50} stroke={S.gold} opacity={0.4} />
-          {Array.from({ length: 10 }, (_, i) => <path key={i} d={`M${60 + i * 100} ${GROUND - 4} l8 -22 M${74 + i * 100} ${GROUND - 4} l-4 -18`} />)}
-        </g>
-      );
-    case "beach":
-      return (
-        <g {...faint}>
-          <path d={`M0 ${GROUND - 280} H${W}`} />
-          <path d={`M720 ${GROUND - 280} a100 100 0 0 1 200 0`} stroke={S.gold} opacity={0.45} />
-          {[0, 1, 2].map((i) => <path key={i} d={`M${60 + i * 50 + Math.sin(t + i) * 20} ${GROUND - 220 + i * 60} q60 -24 120 0 t120 0 t120 0`} />)}
-          <path d={`M110 ${GROUND} q-10 -260 60 -420 M170 ${GROUND - 420} q-80 -20 -130 30 M170 ${GROUND - 420} q70 -50 140 0 M170 ${GROUND - 420} q-20 -80 40 -120`} />
-        </g>
-      );
-    case "night":
-      return (
-        <g>
-          <path d={`M880 ${GROUND - 700} a70 70 0 1 0 60 100 a56 56 0 1 1 -60 -100 z`} fill={S.ink} opacity={0.22} />
-          {Array.from({ length: 16 }, (_, i) => <circle key={i} cx={(i * 211) % W} cy={GROUND - 420 - ((i * 137) % 300)} r={4 + (i % 3)} fill={S.ink} opacity={0.15 + 0.25 * clamp01(Math.sin(t * 2 + i) * 0.5 + 0.5)} />)}
-        </g>
-      );
-    case "rain":
-      return <g><Cloud x={260} y={GROUND - 590} op={0.5} /><Cloud x={840} y={GROUND - 620} s={0.85} op={0.5} /><Rain x0={20} x1={W - 20} t={t} op={0.6} /></g>;
-    // more places than a stage and a room (owner, 2026-12-18: "ไม่จำเป็นต้องต้องเป็นฉากเวทีหรือในบ้านเสมอไป")
-    case "road": {
-      // a road running away to the hills, its lane marks moving toward us
-      const hz = GROUND - 330;
-      const dash = (t * 0.6) % 1;
-      return (
-        <g {...faint}>
-          <path d={`M0 ${hz + 20} q270 -90 540 -20 q270 -70 540 10`} />
-          <path d={`M470 ${hz + 10} L60 ${GROUND} M610 ${hz + 10} L1020 ${GROUND}`} />
-          {[0, 1, 2, 3].map((i) => {
-            const k = (i + dash) / 4;
-            const y = lerp(hz + 20, GROUND, k * k);
-            return <path key={i} d={`M540 ${y} v${10 + 40 * k}`} stroke={S.gold} opacity={0.35} strokeWidth={4 + 6 * k} />;
-          })}
-          <path d={`M150 ${hz + 60} V${hz - 60}`} /><circle cx={150} cy={hz - 100} r={46} />
-          <path d={`M930 ${hz + 50} V${hz - 40}`} /><circle cx={930} cy={hz - 76} r={38} />
-        </g>
-      );
-    }
-    case "cafe":
-      return (
-        <g {...faint}>
-          <path d={`M110 ${GROUND - 760} h860 l-40 70 h-780 z`} />
-          {[0, 1, 2, 3, 4, 5].map((i) => <path key={i} d={`M${150 + i * 130} ${GROUND - 690} q65 40 130 0`} />)}
-          <rect x={150} y={GROUND - 640} width={780} height={260} rx={10} />
-          <path d={`M540 ${GROUND - 640} V${GROUND - 380}`} />
-          <path d={`M840 ${GROUND} V${GROUND - 170} M770 ${GROUND - 170} h140`} />
-          <path d={`M800 ${GROUND - 170} v-34 h34 v34 M870 ${GROUND - 170} v-28 h28 v28`} />
-          <path d={`M817 ${GROUND - 214} q8 -18 0 -30 M884 ${GROUND - 206} q8 -16 0 -26`} stroke={S.gold} opacity={0.3 + 0.2 * Math.sin(t * 3)} />
-        </g>
-      );
-    case "school":
-      return (
-        <g {...faint}>
-          <path d={`M560 ${GROUND - 520} L800 ${GROUND - 660} L1040 ${GROUND - 520} M590 ${GROUND - 520} V${GROUND} M1010 ${GROUND - 520} V${GROUND}`} />
-          {Array.from({ length: 6 }, (_, i) => <rect key={i} x={620 + (i % 3) * 130} y={GROUND - 470 + Math.floor(i / 3) * 150} width={70} height={80} rx={6} />)}
-          <path d={`M770 ${GROUND} v-110 h60 v110`} />
-          <path d={`M180 ${GROUND} V${GROUND - 620}`} />
-          <path d={`M180 ${GROUND - 620} q50 ${-10 + 12 * Math.sin(t * 3)} 100 0 v60 q-50 ${10 - 12 * Math.sin(t * 3)} -100 0 z`} fill={S.gold} stroke="none" opacity={0.3} />
-        </g>
-      );
-    case "hills":
-      return (
-        <g {...faint}>
-          <path d={`M520 ${GROUND - 330} a150 150 0 0 1 300 0`} stroke={S.gold} opacity={0.45} />
-          <path d={`M0 ${GROUND - 300} q240 -160 520 -10 q260 -150 560 -40`} />
-          <path d={`M0 ${GROUND - 150} q300 -110 600 -20 q240 -80 480 -10`} />
-          {[0, 1, 2].map((i) => {
-            const x = 220 + i * 90 + ((t * 30) % 200);
-            const y = GROUND - 620 - i * 30;
-            return <path key={i} d={`M${x} ${y} q14 -14 28 0 q14 -14 28 0`} strokeWidth={4} />;
-          })}
-        </g>
-      );
-    default:
-      return null;
-  }
+/** a tree's crown: nine round lobes around an ellipse */
+function crownPath(cx: number, cy: number, rx: number, ry: number): string {
+  const n = 9;
+  const at = Array.from({ length: n }, (_, i) => {
+    const a = ((i + 0.5) / n) * Math.PI * 2 - Math.PI / 2;
+    return [cx + rx * Math.cos(a), cy + ry * Math.sin(a)];
+  });
+  const lobes = at.map((p, i) => {
+    const q = at[(i + 1) % n];
+    const r = (Math.hypot(q[0] - p[0], q[1] - p[1]) * 0.56).toFixed(1);
+    return `A${r} ${r} 0 0 1 ${q[0].toFixed(1)} ${q[1].toFixed(1)}`;
+  });
+  return `M${at[0][0].toFixed(1)} ${at[0][1].toFixed(1)} ${lobes.join(" ")} Z`;
 }
 
 /** the pose of a hand held to the ear */
@@ -396,22 +282,26 @@ export function moreArt(shape: Shape, c: ShotCtx): { art: ReactNode; spot: numbe
       };
     }
     case "tree": {
+      // a solid crown of round lobes, its coins face on (owner chose ข of three, 2026-12-20: the bare circle with
+      // flat coins did not read as a tree)
       const tx = 700;
       const grow = easeOut(ramp(u, 0.1, Math.max(1.2, len * 0.55)));
-      const trunk = 360 * grow;
-      const crown = 210 * grow;
-      const fruits = [[-110, -40], [60, -120], [120, 10], [-30, -150], [-140, -170], [150, -100], [0, -20]];
       const ripe = Math.max(giveK, ramp(u, len * 0.45, len * 0.9));
+      const top = GROUND - 300 * grow;
+      const cy = top - 140 * grow;
+      const fruits = [[0, -116], [-104, -62], [104, -62], [0, -22], [-122, 36], [122, 36]];
+      const fork = `M${tx} ${cy + 118 * grow} l${-62 * grow} ${-42 * grow} M${tx} ${cy + 118 * grow} l${62 * grow} ${-42 * grow}`;
       return {
         spot: 600,
         art: (
           <>
             <Figure x={300} pose={mix(POSES.stand, POSES.point, ramp(u, 0.2, 0.7))} opacity={enter} />
-            <g {...line} filter="url(#st-glow)">
-              <path d={`M${tx} ${GROUND} V${GROUND - trunk} M${tx} ${GROUND - trunk * 0.55} l-70 -70 M${tx} ${GROUND - trunk * 0.7} l60 -60`} strokeWidth={14} />
-              {crown > 5 ? <circle cx={tx} cy={GROUND - trunk - crown * 0.4} r={crown} /> : null}
+            <g filter="url(#st-glow)">
+              <path d={`M${tx - 26 * grow} ${GROUND} Q${tx - 10 * grow} ${GROUND - 40 * grow} ${tx - 10 * grow} ${top} H${tx + 10 * grow} Q${tx + 10 * grow} ${GROUND - 40 * grow} ${tx + 26 * grow} ${GROUND} Z`} fill={S.ink} />
+              {grow > 0.03 ? <path d={crownPath(tx, cy, 186 * grow, 150 * grow)} fill={S.dim} /> : null}
+              <path d={`M${tx} ${top} V${cy + 72 * grow} ${fork}`} stroke={S.ink} strokeWidth={12 * grow} strokeLinecap="round" fill="none" />
             </g>
-            {fruits.map(([dx, dy], i) => <Coin key={i} x={tx + dx * grow} y={GROUND - trunk - crown * 0.4 + dy * grow + 60} r={24} op={clamp01(ripe * fruits.length - i)} />)}
+            {fruits.map(([dx, dy], i) => <CoinFace key={i} x={tx + dx * grow} y={cy + dy * grow} op={clamp01(ripe * fruits.length - i)} />)}
           </>
         ),
       };

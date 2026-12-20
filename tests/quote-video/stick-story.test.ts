@@ -1,6 +1,9 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { checked } from "@/lib/quote-video/check-input";
 import { quoteVideoFacts, quoteVideoScript, type SceneKey, type VideoInput } from "@/lib/quote-video/script";
+import { StickFrame } from "@/lib/quote-video/stick";
 import { stickPlan } from "@/lib/quote-video/stick-plan";
 import { castOf, cleanCaption, cleanStory, randomStory, readStory, rng, shapesFor, storyParts, OPENINGS } from "@/lib/quote-video/stick-story";
 import { freshBrief } from "@/lib/quote-video/stick-director";
@@ -67,17 +70,16 @@ describe("แอนิเมชันแบบใหม่ storyboard (stick-sto
     const fb = randomStory(f.product, parts, true, "family", 9);
     const raw = {
       premise: "พ่อลูกสองที่ภูเก็ต", cast: "parents",
-      scenes: parts.map((ps) => ps.map(() => ({ shape: "rocket", place: "moon", camera: "spin", caption: "ได้ 2 ล้าน" }))),
+      scenes: parts.map((ps) => ps.map(() => ({ shape: "rocket", camera: "spin", caption: "ได้ 2 ล้าน" }))),
     };
     const s = cleanStory(raw, f.product, parts, true, fb);
     expect(s.cast).toBe("parents");
     s.scenes.forEach((shots, i) => shots.forEach((x, j) => {
       expect(x.shape).toBe(fb.scenes[i][j].shape);
-      expect(x.place).toBe(fb.scenes[i][j].place);
       expect(x.caption).toBeUndefined();
       expect(x.k).toBe(parts[i][j].k);
     }));
-    const good = cleanStory({ scenes: parts.map((ps) => ps.map((p) => ({ shape: shapesFor(f.product, p, true).at(-1), place: "beach", camera: "push", caption: "วันที่ฝนตก" }))) }, f.product, parts, true, fb);
+    const good = cleanStory({ scenes: parts.map((ps) => ps.map((p) => ({ shape: shapesFor(f.product, p, true).at(-1), camera: "push", caption: "วันที่ฝนตก" }))) }, f.product, parts, true, fb);
     good.scenes.forEach((shots, i) => shots.forEach((x, j) => expect(x.shape).toBe(shapesFor(f.product, parts[i][j], true).at(-1))));
     expect(good.scenes[0][0].caption).toBe("วันที่ฝนตก");
   });
@@ -99,6 +101,19 @@ describe("แอนิเมชันแบบใหม่ storyboard (stick-sto
     const b = randomStory(f.product, parts, true, "partner", 1);
     expect(readStory({ ...b, scenes: b.scenes.slice(1) }, scenes)).toBeUndefined();
     expect(stickPlan(f, scenes, starts, hook, { ...b, scenes: b.scenes.slice(1) }).cast).toBeNull();
+  });
+
+  it("draws no line scenery behind the stage, a storyboard kept with a place included (owner, 2026-12-20)", () => {
+    const { f, scenes, starts } = setup(PLANS.lp);
+    const draw = (extra: object) => {
+      const story = { v: 1, premise: "", cast: "family", scenes: scenes.map(() => [{ k: 0, shape: "tree", camera: "push", ...extra }]) };
+      const plan = stickPlan(f, scenes, starts, 0, story);
+      return renderToStaticMarkup(createElement(StickFrame, { plan, facts: f, contact: { name: "สมชาย", phone: "" }, T: scenes[0].dur * 0.9 }));
+    };
+    const bare = draw({});
+    expect(draw({ place: "cafe" })).toBe(bare);
+    // the coin tree's coins are seen face on
+    expect(bare.match(/>฿</g)).toHaveLength(6);
   });
 
   it("gives an auto brief a story and a customer of its own each time, keeping what the agent picked", () => {

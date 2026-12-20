@@ -3,8 +3,7 @@ import { STICK_COLORS as S } from "@/lib/card-theme";
 import { figureText, type SpokenFigure } from "./classic-fill";
 import type { QuoteVideoFacts } from "./script";
 import { bahtOf, isAmount, type StickPlan, type StickScene, type StickShot } from "./stick-plan";
-import { Backdrop, CastRow, moreArt } from "./stick-more";
-import { OUTDOORS } from "./stick-story";
+import { CastRow, moreArt } from "./stick-more";
 import { TABLE_SHAPES, tableArt, type TableShape } from "./stick-table";
 import {
   Bed, Box, Bubble, Bulb, Coin, CoinPile, Dome, easeOut, Figure, GROUND, H, Jar, lerp, mix, Paper, POSES, ramp, Shield, Spot,
@@ -509,16 +508,16 @@ function shotsAt(sc: StickScene, t: number) {
 }
 
 /** the camera over a shot at shot time u: a slow push in, a pull back or a pan, around where the light falls */
-function cameraOf(sh: StickShot, u: number, spot: number, depth = 1): string {
+function cameraOf(sh: StickShot, u: number, spot: number): string {
   // a picture with words over it holds still, so the words stay on it
   if (sh.shape === "list" || sh.shape === "contact" || TABLE_SHAPES.includes(sh.shape as TableShape)) return "";
   const k = ramp(u, 0, Math.max(0.8, sh.end - sh.at + SHOT_X));
   const cy = GROUND - 320;
   switch (sh.camera) {
-    case "push": { const z = 1 + 0.1 * k * depth; return `translate(${spot} ${cy}) scale(${z}) translate(${-spot} ${-cy})`; }
-    case "pull": { const z = 1 + 0.1 * (1 - k) * depth; return `translate(${spot} ${cy}) scale(${z}) translate(${-spot} ${-cy})`; }
-    case "panL": return `translate(${lerp(50, -50, k) * depth} 0)`;
-    case "panR": return `translate(${lerp(-50, 50, k) * depth} 0)`;
+    case "push": { const z = 1 + 0.1 * k; return `translate(${spot} ${cy}) scale(${z}) translate(${-spot} ${-cy})`; }
+    case "pull": { const z = 1 + 0.1 * (1 - k); return `translate(${spot} ${cy}) scale(${z}) translate(${-spot} ${-cy})`; }
+    case "panL": return `translate(${lerp(50, -50, k)} 0)`;
+    case "panR": return `translate(${lerp(-50, 50, k)} 0)`;
     default: return "";
   }
 }
@@ -556,17 +555,13 @@ export function StickFrame({ plan, facts, contact, T }: { plan: StickPlan; facts
       <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{ position: "absolute", left: 0, top: 0 }}>
         <StageDefs />
         <rect width={W} height={H} fill="url(#st-bg)" />
-        {drawn.map(({ sc, s, i, sh, t, op, st }) => {
+        {drawn.map(({ s, i, sh, t, op, st }) => {
           const u = t - sh.at;
           const spot = sh.flip ? W - st.spot : st.spot;
-          // the room behind the opening comes in once the opening question is said, so the question has the top alone
-          const room = sc.hookWords && i === 0 ? ramp(t, hookEnd(sc), hookEnd(sc) + 0.6) : 1;
           return (
             <g key={`${s}-${i}`} opacity={op}>
-              <g transform={cameraOf(sh, u, spot, 0.5)} opacity={room}><Backdrop place={TABLE_SHAPES.includes(sh.shape as TableShape) ? "none" : sh.place} t={t} /></g>
               <g transform={cameraOf(sh, u, spot)}>
-                {/* under open sky the stage light is turned down, so it reads as a place and not a stage */}
-                <Spot x={spot} opacity={OUTDOORS.includes(sh.place) && !TABLE_SHAPES.includes(sh.shape as TableShape) ? 0.45 : 1} />
+                <Spot x={spot} />
                 <g transform={sh.flip ? `translate(${W} 0) scale(-1 1)` : undefined}>{st.art}</g>
               </g>
             </g>

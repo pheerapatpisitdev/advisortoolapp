@@ -11,18 +11,12 @@ import { TABLE_SHAPES, type TableShape } from "./stick-table";
  * ธีมเดิม แต่อยากให้มีการใส่ซีนมากกว่านี้", "ให้ดูเป็น Story").
  *
  * Each voice scene is cut into one to three shots at word boundaries; a storyboard (stick-director.ts asks a small
- * model, else a seeded random pick) says, for each shot, which picture tells it, where it happens, how the camera
+ * model, else a seeded random pick) says, for each shot, which picture tells it, how the camera
  * moves and a short chapter line, and who the figure lives with throughout. The voice, its figures and the plan's
  * own scenes stay as they are: a shot can only draw figures the voice says in its own words, and a chapter line holds
  * no digit. The storyboard is kept with the clip (VideoInput.stickStory), so a redraw tells the same story. Pure.
  */
 
-export type Place = "none" | "home" | "city" | "hospital" | "office" | "park" | "beach" | "night" | "rain" | "road" | "cafe" | "school" | "hills";
-export const PLACES: Place[] = ["none", "home", "city", "hospital", "office", "park", "beach", "night", "rain", "road", "cafe", "school", "hills"];
-/** the places a story wanders through: out and about more than at home (owner, 2026-12-18: not always a stage or a room) */
-export const WANDER: Place[] = ["city", "park", "beach", "night", "road", "cafe", "school", "hills", "home", "rain"];
-/** a place under open sky, where the stage light is turned down */
-export const OUTDOORS: Place[] = ["city", "park", "beach", "night", "rain", "road", "school", "hills"];
 export type Camera = "still" | "push" | "pull" | "panL" | "panR";
 export const CAMERAS: Camera[] = ["still", "push", "pull", "panL", "panR"];
 /** who the figure lives the story with */
@@ -33,7 +27,6 @@ export interface StoryShot {
   /** the scene's word the shot starts on */
   k: number;
   shape: Shape;
-  place: Place;
   camera: Camera;
   /** drawn facing the other way */
   flip?: boolean;
@@ -196,8 +189,6 @@ const CHAPTERS: Partial<Record<Shape, string[]>> = {
 /** a whole storyboard picked at random within what each part allows: what a clip is told when the model is not */
 export function randomStory(product: Product, parts: StoryPart[][], road: boolean, cast: Cast, seed: number, tables: TableShape[] = []): StickStory {
   const r = rng(seed);
-  // one place the story keeps coming back to, others visited
-  const home = pickOf(r, ["city", "park", "beach", "road", "cafe", "hills", "home"] as Place[]);
   let last: Shape | undefined;
   const scenes = parts.map((ps) => ps.map((p): StoryShot => {
     const pool = shapesFor(product, p, road, tables);
@@ -205,11 +196,10 @@ export function randomStory(product: Product, parts: StoryPart[][], road: boolea
     // the plan's own picture wins a third of the time, so the formula still shows
     const shape = !p.opening && !p.contact && r() < 0.33 && fresh.includes(pool[0]) ? pool[0] : pickOf(r, fresh.length ? fresh : pool);
     last = shape;
-    const place = shape === "hospital" ? "hospital" : shape === "desk" || shape === "team" ? "office" : r() < 0.4 ? home : pickOf(r, WANDER);
     const camera = still(shape) ? "still" : pickOf(r, CAMERAS);
     const lines = CHAPTERS[shape];
     const caption = lines && r() < 0.6 ? pickOf(r, lines) : undefined;
-    return { k: p.k, shape, place, camera, ...(flips(shape) && r() < 0.4 ? { flip: true } : {}), ...(caption ? { caption } : {}) };
+    return { k: p.k, shape, camera, ...(flips(shape) && r() < 0.4 ? { flip: true } : {}), ...(caption ? { caption } : {}) };
   }));
   return withTable({ v: 1, premise: "", cast, scenes }, parts, tables, seed);
 }
@@ -253,14 +243,14 @@ export function withTable(story: StickStory, parts: StoryPart[][], tables: Table
     used.add(`${spot[0]}-${spot[1]}`);
     const old = scenes[spot[0]][spot[1]];
     const caption = shape === "slot" ? "ตารางมูลค่ากรมธรรม์" : old.caption ?? pickOf(r, CHAPTERS[shape] ?? ["ตารางผลประโยชน์"]);
-    scenes[spot[0]][spot[1]] = { k: old.k, shape, place: old.place, camera: "still", caption };
+    scenes[spot[0]][spot[1]] = { k: old.k, shape, camera: "still", caption };
   }
   return { ...story, scenes };
 }
 
 /**
  * A storyboard as a model wrote it, made safe: every shot on the parts' own cuts, a picture the part allows, a known
- * place and camera, a chapter line without figures. What is missing or wrong is taken from `fallback`.
+ * camera, a chapter line without figures. What is missing or wrong is taken from `fallback`.
  */
 export function cleanStory(raw: unknown, product: Product, parts: StoryPart[][], road: boolean, fallback: StickStory, tables: TableShape[] = []): StickStory {
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
@@ -275,11 +265,10 @@ export function cleanStory(raw: unknown, product: Product, parts: StoryPart[][],
       const fb = fallback.scenes[s][i];
       const pool = shapesFor(product, p, road, tables);
       const shape = pool.includes(x.shape as Shape) ? (x.shape as Shape) : fb.shape;
-      const place = PLACES.includes(x.place as Place) ? (x.place as Place) : fb.place;
       const camera = still(shape) ? "still" : CAMERAS.includes(x.camera as Camera) ? (x.camera as Camera) : fb.camera;
       const caption = cleanCaption(x.caption);
       const flip = flips(shape) && (x.flip === true || (x.flip === undefined && fb.flip === true));
-      return { k: p.k, shape, place, camera, ...(flip ? { flip } : {}), ...(caption ? { caption } : {}) };
+      return { k: p.k, shape, camera, ...(flip ? { flip } : {}), ...(caption ? { caption } : {}) };
     });
   });
   return withTable({ v: 1, premise, cast, scenes }, parts, tables, fallback.scenes.length);
@@ -307,7 +296,7 @@ export const SHAPE_HINTS: Record<Shape, string> = {
   rain: "ฝนตกใส่ตัวละครที่ยืนอยู่คนเดียว เมฆครึ้ม (ความเสี่ยงที่มาไม่บอก)",
   clock: "นาฬิกาใหญ่เข็มหมุนเร็ว ตัวละครมองเวลาที่ผ่านไป",
   phone: "โทรศัพท์ดัง ตัวละครรับสาย ข่าวที่ไม่คาดคิด แล้วโล่ทองขึ้นมาช่วย",
-  walk: "ตัวละครเดินผ่านฉาก เหมือนชีวิตเดินต่อไป",
+  walk: "ตัวละครเดินไปข้างหน้า เหมือนชีวิตเดินต่อไป",
   dream: "ตัวละครมองฟองความคิด เห็นภาพที่อยากให้เกิด (บ้าน ครอบครัว เงินเก็บ)",
   family: "ตัวละครกับคนที่ดูแล มีโดมแสงทองครอบ",
   burden: "กล่องภาระ ค่าบ้าน ค่าเรียนลูก ทับมือ จนแผนยกออกไป",
@@ -337,9 +326,4 @@ export const SHAPE_HINTS: Record<Shape, string> = {
   cards: "ผลประโยชน์แต่ละข้อเป็นการ์ด ตัวละครแจกการ์ดออกไปทีละใบแล้วพลิกให้เห็นตัวเลข",
   valuechart: "กราฟมูลค่าเงินสดโตขึ้นตามอายุ เทียบกับยอดออม จุดทองตรงอายุที่ขอคืนได้มากกว่าที่ออม",
   slot: "ตารางรายปีหมุนเหมือนตู้สล็อต ไปหยุดที่ปีที่คุ้มค่าที่สุด"
-};
-export const PLACE_HINTS: Record<Place, string> = {
-  none: "เวทีมืดเปล่า", home: "ในบ้าน", city: "เมือง ตึกสูง", hospital: "โรงพยาบาล", office: "ที่ทำงาน",
-  park: "สวนสาธารณะ", beach: "ชายทะเล", night: "กลางคืน ดาว พระจันทร์", rain: "ฝนตก",
-  road: "ถนนเดินทาง ขับรถไกลๆ", cafe: "ร้านกาแฟ", school: "หน้าโรงเรียน (รับส่งลูก)", hills: "ภูเขา พระอาทิตย์ นกบิน",
 };

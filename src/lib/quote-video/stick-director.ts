@@ -7,7 +7,7 @@ import type { QuoteVideoFacts, SceneKey } from "./script";
 import { unsupported } from "./fact-check";
 import { tableOf, tableShapes, type TableShape } from "./stick-table";
 import {
-  castOf, cleanStory, pickOf, PLACE_HINTS, PLACES, randomStory, rng, SHAPE_HINTS, shapesFor, storyParts, CAMERAS, WANDER,
+  castOf, cleanStory, randomStory, rng, SHAPE_HINTS, shapesFor, storyParts, CAMERAS,
   type StickStory,
 } from "./stick-story";
 
@@ -15,7 +15,7 @@ import {
  * The storyboard of a แอนิเมชันแบบใหม่ clip, drawn up fresh each time it is made (owner, 2026-12-18: "ทุกครั้งที่กดสร้าง
  * วิดีโอเนี่ยให้เอไอช่วยร่าง Story ขึ้นมาใหม่หมดเลย", "ช้าไม่เป็นไรแต่ขอให้ Story ซีนหรือว่าแอนิเมชันเนี่ยแปลกใหม่ไปจากเดิมทุก
  * ครั้ง"). The small model (never Claude at runtime, as writer.ts) chooses, for each part of the voice, a picture from
- * those the part allows, a place, a camera and a chapter line, around one story of one person; stick-story.ts
+ * those the part allows, a camera and a chapter line, around one story of one person; stick-story.ts
  * cleanStory keeps only what is allowed and fills the rest from a seeded random storyboard, so the model down still
  * gives a fresh clip. Its words are never spoken, and no figure it writes is drawn.
  */
@@ -61,7 +61,6 @@ function prompt(f: QuoteVideoFacts, b: VideoBrief | undefined, parts: ReturnType
     "ภาพที่เลือกได้:",
     ...[...used].map((s) => `- ${s}: ${SHAPE_HINTS[s]}`),
     "",
-    `สถานที่ (place): ${PLACES.map((p) => `${p} (${PLACE_HINTS[p]})`).join(", ")}`,
     `กล้อง (camera): ${CAMERAS.join(", ")} — still นิ่ง, push ซูมเข้าช้าๆ, pull ซูมออก, panL/panR เลื่อนซ้าย/ขวา`,
     "คนที่อยู่กับตัวละครหลัก (cast): family (คู่ชีวิตกับลูก), partner (คู่ชีวิต), kid (ลูก), parents (พ่อแม่สูงวัย), team (ทีมงาน)",
     "",
@@ -74,31 +73,23 @@ function prompt(f: QuoteVideoFacts, b: VideoBrief | undefined, parts: ReturnType
     "กฎ:",
     "- caption คือชื่อตอนสั้นๆ บนจอ ภาษาไทย ไม่เกิน 20 ตัวอักษร ห้ามมีตัวเลข ห้ามใช้คำว่า เบี้ย เสียชีวิต ตาย การันตี ทันที ผลตอบแทน ไม่ต้องมีทุกช่วง ใส่เฉพาะช่วงที่เรื่องเปลี่ยน",
     "- ช่วงสุดท้าย (contact) ใช้ contact เสมอ",
-    "- ให้เรื่องเดินทางไปหลายสถานที่ (อย่างน้อย 3 ที่) เช่น ร้านกาแฟ ถนน ภูเขา โรงเรียน ชายทะเล ไม่ต้องอยู่ในบ้านหรือเวทีตลอด",
     "- caption และภาพต้องตรงกับสิ่งที่แผนนี้คุ้มครองจริงเท่านั้น ห้ามพาดพิงความคุ้มครองที่แผนไม่มี (เช่น แผนประกันชีวิตห้ามสื่อว่าจ่ายค่ารักษา)",
     ...(tables.length ? [`- ใช้ภาพตารางผลประโยชน์ (${tables.join(", ")}) 1–2 ครั้ง ในช่วงที่พูดถึงความคุ้มครองหรือเงินที่ได้ เป็นลูกเล่นหลักของคลิป`] : []),
     "",
     "ตอบเป็น JSON object เดียว:",
-    `{"premise": "เรื่องย่อ 1 ประโยค", "cast": "family|partner|kid|parents|team", "scenes": [[{"shape": "...", "place": "...", "camera": "...", "flip": false, "caption": "..."}, ...], ...]}`,
+    `{"premise": "เรื่องย่อ 1 ประโยค", "cast": "family|partner|kid|parents|team", "scenes": [[{"shape": "...", "camera": "...", "flip": false, "caption": "..."}, ...], ...]}`,
     "scenes ต้องมีจำนวนและลำดับตรงกับ scene ด้านบน และแต่ละ scene มีจำนวนช่วงตรงกัน",
   ].join("\n");
 }
 
-/** a storyboard whose chapter lines claim nothing the plan lacks (fact-check.ts), and with no bare stage where a place fits */
-export function grounded(story: StickStory, f: QuoteVideoFacts, seed: number): StickStory {
-  const r = rng(seed + 7);
-  const shots = story.scenes.flat();
-  // a story told mostly at home goes out after its opening: no more than about a third of it indoors at home
-  const homely = shots.filter((x) => x.place === "home").length > shots.length * 0.35;
-  const away = WANDER.filter((p) => p !== "home");
+/** a storyboard whose chapter lines claim nothing the plan lacks (fact-check.ts) */
+export function grounded(story: StickStory, f: QuoteVideoFacts): StickStory {
   return {
     ...story,
-    scenes: story.scenes.map((shots, s) => shots.map((sh) => {
+    scenes: story.scenes.map((shots) => shots.map((sh) => {
       const { caption, ...rest } = sh;
       const keep = caption && !unsupported(caption, f) ? { caption } : {};
-      const place = sh.place === "none" && sh.shape !== "contact" ? pickOf(r, away)
-        : homely && s > 0 && sh.place === "home" && r() < 0.65 ? pickOf(r, away) : sh.place;
-      return { ...rest, place, ...keep };
+      return { ...rest, ...keep };
     })),
   };
 }
@@ -116,7 +107,7 @@ export async function directStick(
   const r = rng(seed);
   const parts = storyParts(scenes, hookWords, r);
   const tables = tableShapes(tableOf(f));
-  const fallback = grounded(randomStory(f.product, parts, road, castOf(f.product, brief?.audience, r), seed + 1, tables), f, seed);
+  const fallback = grounded(randomStory(f.product, parts, road, castOf(f.product, brief?.audience, r), seed + 1, tables), f);
   try {
     const res = await chat({
       tier: "small", task: STICK_TASK, json: true, maxTokens: 1800, timeoutMs: TIMEOUT_MS,
@@ -124,7 +115,7 @@ export async function directStick(
     });
     const raw = parseJsonReply<unknown>(res.text);
     if (!raw) return { story: fallback, written: false, model: res.model };
-    return { story: grounded(cleanStory(raw, f.product, parts, road, fallback, tables), f, seed), written: true, model: res.model };
+    return { story: grounded(cleanStory(raw, f.product, parts, road, fallback, tables), f), written: true, model: res.model };
   } catch (e) {
     console.error("stick storyboard not written:", e instanceof Error ? e.message : "unknown error");
     return { story: fallback, written: false };
