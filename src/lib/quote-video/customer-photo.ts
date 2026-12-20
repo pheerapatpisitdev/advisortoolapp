@@ -25,7 +25,7 @@ export const PHOTO_CONSENT = "ติ๊กยืนยันว่าลูก�
 export const PHOTO_TASK = "quote-video-photo";
 
 /**
- * ให้ AI ตัดพื้นหลังและเกลี่ยหน้า (owner chose Gemini, 2026-12-21): the customer's photo redrawn on plain white with
+ * ให้ AI ตัดพื้นหลังและเกลี่ยหน้า (owner chose Gemini, then GPT Image first by the รูปที่มีคนจริง lane on ตั้งค่า AI, Gemini behind it — owner, 2026-12-21): the customer's photo redrawn on plain white with
  * a light, natural retouch, the same person still — so it sits in the opening as the age-group portraits do.
  * English, as the image models read it best.
  */
