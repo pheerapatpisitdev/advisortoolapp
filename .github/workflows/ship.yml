@@ -1,15 +1,17 @@
 # The checks before the live site, on GitHub instead of the Mac (owner chose ก, 2026-12-20: "เริ่มย้ายแบบขึ้นเอง").
-# Step 1 of the move, the trial: this runs beside .githooks/pre-push and decides nothing yet. It does what the hook
-# does (types, the whole suite, the Remotion job) and its count of tests must match the Mac's.
-# Started by a tag ship/<anything> (a tag, so Cloudflare and Vercel build nothing for it) and, for the trial,
-# by every push to main.
+# scripts/ship.sh puts a tag ship/<name> on the commit he said "push เลย" to (a tag, so Cloudflare and Vercel build
+# nothing for it). This brings it up to main, does what .githooks/pre-push does (types, the whole suite, the Remotion
+# job, the draw service), and only when all of it passes moves main there, which Cloudflare builds. Anything that
+# fails leaves main, and the live site, as they are.
+#
+# The switch: the repository variable SHIP_LIVE = yes. Without it the last step only rehearses the push.
+# A commit that changes a file in .github/workflows goes from the Mac: GitHub lets no workflow push one.
 #
 # The repository is public and so are these logs: no key is given to the tests, and none may be.
 name: ทดสอบก่อนขึ้นเว็บ
 on:
   push:
     tags: ["ship/**"]
-    branches: [main]
 
 permissions:
   contents: read
@@ -24,12 +26,41 @@ env:
   TZ: Asia/Bangkok # as the Mac
 
 jobs:
+  # the commit everything below checks: the tag's own, or with main merged in when main has moved on since.
+  # A clash stops here, for a person to settle.
+  start:
+    name: รวมกับงานล่าสุด
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      sha: ${{ steps.join.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - id: join
+        run: |
+          git fetch -q origin main
+          if ! git merge-base --is-ancestor origin/main HEAD; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git merge --no-edit -m "Merge main into ${GITHUB_REF_NAME}" origin/main || { echo "งานนี้ชนกับงานที่ขึ้นไปก่อน ต้องแก้ก่อน" >> "$GITHUB_STEP_SUMMARY"; exit 1; }
+            git push -q origin "HEAD:refs/ship-run/$GITHUB_RUN_ID" # not a branch: nobody builds it
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
   types:
     name: ชนิดข้อมูล
+    needs: start
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.start.outputs.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -41,6 +72,7 @@ jobs:
 
   tests:
     name: ทดสอบ ${{ matrix.part }}/4
+    needs: start
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -49,6 +81,8 @@ jobs:
         part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.start.outputs.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -73,11 +107,13 @@ jobs:
 
   count:
     name: นับข้อที่ทดสอบ
-    needs: tests
-    if: always()
+    needs: [start, tests]
+    if: always() && needs.start.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.start.outputs.sha }}
       - uses: actions/download-artifact@v4
         with:
           pattern: count-*
@@ -86,10 +122,9 @@ jobs:
           [ "$(ls count-*/count.json | wc -l)" = 4 ] || { echo "a part gave no count" >&2; exit 1; }
           node scripts/ship-count.mjs count-*/count.json | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # a push to main has its job made by remotion-job.yml; a ship tag has it made here
   clips:
     name: คลิปทดสอบ
-    if: startsWith(github.ref, 'refs/tags/')
+    needs: start
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -102,6 +137,8 @@ jobs:
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.start.outputs.sha }}
       - uses: google-github-actions/auth@v2
         with:
           workload_identity_provider: projects/172913509850/locations/global/workloadIdentityPools/github/providers/advisortoolapp
@@ -115,16 +152,15 @@ jobs:
             package-lock.json
             remotion/package-lock.json
       - run: npm ci --no-audit --no-fund
+      # ship.sh deletes the jobs past the newest three, never the one main names: it reads that from origin/main
+      - run: git fetch -q --depth 1 origin +main:refs/remotes/origin/main
       - run: remotion/cloudrun/ship.sh
-        env:
-          SHIP_NO_PRUNE: "1" # not main's yet: it deletes no job
 
   # the draw service for the drawing code this push carries: at once when it runs that code, 3–5 minutes when it
   # changed. After the tests, as on the Mac: while the service runs newer code than the live app, the app draws for itself.
   draw:
     name: ตัววาดภาพ
-    if: startsWith(github.ref, 'refs/tags/')
-    needs: [types, tests]
+    needs: [start, types, tests]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -132,6 +168,8 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.start.outputs.sha }}
       - uses: google-github-actions/auth@v2
         id: token
         with:
@@ -154,3 +192,32 @@ jobs:
       - run: draw/ship.sh
         env:
           DRAW_ID_TOKEN: ${{ steps.token.outputs.id_token }}
+
+  live:
+    name: ขึ้นเว็บ
+    needs: [start, types, tests, count, clips, draw]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.start.outputs.sha }}
+          fetch-depth: 0
+          filter: blob:none
+      # never forced: if main moved while this ran, git refuses and nothing goes live
+      - name: Move main
+        env:
+          SHIP_LIVE: ${{ vars.SHIP_LIVE }}
+        run: |
+          if [ "$SHIP_LIVE" = yes ]; then
+            git push origin HEAD:refs/heads/main
+            echo "ขึ้นแล้ว: $(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            git push --dry-run origin HEAD:refs/heads/main
+            echo "ซ้อมเท่านั้น ยังไม่ขึ้นเว็บ (SHIP_LIVE ปิดอยู่)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Clear the joined commit's ref
+        if: always()
+        run: git push -q origin ":refs/ship-run/$GITHUB_RUN_ID" 2>/dev/null || true
