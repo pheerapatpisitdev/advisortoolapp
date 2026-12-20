@@ -177,6 +177,7 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
   const [design, setDesign] = useState<FormDesign>(() => (linkedPictures ? "motion" : readDesign(undefined)));
   // the look of ละครตัวเส้น: white until a kept one is read; drawing only, so changing it never makes the script stale
   const [stageLook, setStageLook] = useState<StageLook>("white");
+  const [dynamic,setDynamic]=useState(false);
   const [family, setFamily] = useState(false);
   const [saved, setSaved] = useState<Board | null>(null);
   const [resume, setResume] = useState("");
@@ -257,7 +258,7 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
 
   const board = saved && draft ? revise(saved, draft.scenes) : null;
   const dirty = !!board && saved?.scenes !== draft?.scenes;
-  const needsReview = board ? board.approved !== 3 || dirty || !useFamily || stale : useFamily;
+  const needsReview = board ? board.approved !== 3 || dirty || !useFamily || Boolean(board.dynamic)!==dynamic || stale : useFamily;
   function remember(id: string) {
     setResume(id);
     try {
@@ -284,7 +285,7 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
       }
       const { brief, scenes, format = "free", figure } = row.brief;
       setDesign("stage");
-      setFamily(true);
+      setFamily(true);setDynamic(!!row.script.dynamic);
       setBrief(brief);
       setScenes(scenes);
       setFormat(format);
@@ -317,7 +318,7 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
     setWriting(true);
     setError(null);
     try {
-      const r = await writePromptStory({...writeArgs({ brief, scenes, format, figure: figureAsked, design, stageLook }), ...(useFamily?{family:true}:{})});
+      const r = await writePromptStory({...writeArgs({ brief, scenes, format, figure: figureAsked, design, stageLook }), ...(useFamily?{family:true,dynamic}:{})});
       if (!r.ok) { setError({ text: r.error }); return; }
       if (r.board) showBoard(r.id, r.board);
       else {
@@ -390,10 +391,11 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
             {DESIGNS.map((d) => <button key={d.id} type="button" role="radio" aria-checked={design === d.id} className={chip(design === d.id)} onClick={() => pickDesign(d.id)}>{d.name}{d.tag && <span className="ml-1.5 rounded-full bg-[var(--bot-red)] px-1.5 py-0.5 align-middle text-[11px] font-semibold leading-none text-white">{d.tag}</span>}</button>)}
           </div>
           {design==="stage" && <div className="flex flex-wrap gap-2">
-            <button type="button" aria-pressed={family} className={chip(family)} onClick={()=>setFamily(true)}>ลายเส้นครอบครัว · A</button>
+            <button type="button" aria-pressed={family&&dynamic} className={chip(family&&dynamic)} onClick={()=>{setFamily(true);setDynamic(true)}}>ลายเส้น A · AI ออกแบบตามบท</button>
+            <button type="button" aria-pressed={family&&!dynamic} className={chip(family&&!dynamic)} onClick={()=>{setFamily(true);setDynamic(false)}}>ลายเส้นครอบครัว · A</button>
             <button type="button" aria-pressed={!family} className={chip(!family)} onClick={()=>setFamily(false)}>สไตล์เดิม</button>
           </div>}
-          {useFamily?<p className="text-xs text-[var(--ct-mute)]">พ่อกับลูกสาว · เขียนบท → ยืนยันสไตล์ → AI จัดช็อต → ตรวจเวลา</p>:<StageLookChips design={design} look={stageLook} onPick={pickStageLook} />}
+          {useFamily?<p className="text-xs text-[var(--ct-mute)]">{dynamic?"อนุมัติบท → AI ออกแบบตัวละครและท่าทาง → ตรวจช็อต":"พ่อกับลูกสาว · เขียนบท → ยืนยันสไตล์ → AI จัดช็อต → ตรวจเวลา"}</p>:<StageLookChips design={design} look={stageLook} onPick={pickStageLook} />}
           <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="จำนวนฉาก">
             {SCENES.map((n) => <button key={n} type="button" role="radio" aria-checked={scenes === n} className={chip(scenes === n)} onClick={() => setScenes(n)}>{n} ฉาก</button>)}
           </div>
@@ -451,8 +453,8 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
           )}
           {draft && (
             <>
-              {!board && useFamily && <p role="status">กดเขียนใหม่ทั้งบทเพื่อใช้ลายเส้นครอบครัว A</p>}
-              {board && (!useFamily||stale) && <p role="status">กลับไปใช้โจทย์และลายเส้นครอบครัว A เดิม หรือเขียนบทใหม่</p>}
+              {!board && useFamily && <p role="status">กดเขียนใหม่ทั้งบทเพื่อใช้ลายเส้น A</p>}
+              {board && (!useFamily||stale||Boolean(board.dynamic)!==dynamic) && <p role="status">กลับไปใช้โจทย์และโหมดเดิม หรือเขียนบทใหม่</p>}
               {!board && stale && <p role="status" className="text-xs text-[var(--ct-warn-ink)]">{staleWords(written!.design, design)}</p>}
               {missing !== null && <p role="status" className="text-xs text-[var(--ct-alert)]">{needPictureWords(missing + 1)}</p>}
               {gap !== null && <p role="status" className="text-xs text-[var(--ct-alert)]">{needLayoutWords(gap + 1)}</p>}
@@ -480,7 +482,7 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
       </aside>
 
       <section aria-label="บทและวิดีโอ" className="studio-desk min-w-0 space-y-4 rounded-xl border border-[var(--ct-hair)] p-3 lg:min-h-[70dvh] lg:self-stretch">
-        {resume && !board && <button className={chip(false)} disabled={writing||making} type="button" onClick={()=>void restore(resume)}>เปิดร่างลายเส้นครอบครัวล่าสุด</button>}
+        {resume && !board && <button className={chip(false)} disabled={writing||making} type="button" onClick={()=>void restore(resume)}>เปิดร่างลายเส้น A ล่าสุด</button>}
         {draft && board && <FamilyEditor key={draft.id} board={board} dirty={dirty} busy={writing||making} save={save} reload={()=>void restore(draft.id)} onChange={scenes=>setDraft({...draft,scenes})}/>}
         {draft && !board && <ScriptEditor draft={draft} design={designArg(written?.design ?? design)} stageLook={stageLook} size={look.size} notes={notes} onChange={setDraft} forDevice={forDevice} tax={tax} assets={assets} startAsset={startAsset} />}
         <ClipList board="prompt" items={items} setItems={setItems} pages={pages} />
