@@ -60,3 +60,22 @@ describe("rewritePromptScene design", () => {
     expect(m.rewriteScene.mock.calls[0][0]).not.toHaveProperty("design");
   });
 });
+
+describe("story modes", () => {
+  it("keeps the creative flag in drafts and uses it for scene rewrites", async () => {
+    await writePromptStory({ brief: "เส้นชัยของพ่อ", scenes: 3, creative: true, design: "stage", family: true, dynamic: true });
+    const asked = m.save.mock.calls[0][1];
+    expect(asked).toMatchObject({ creative: true, dynamic: true });
+    expect(m.writeStory.mock.calls[0][0]).toMatchObject({ creative: true, direction: expect.any(String) });
+    m.take.mockResolvedValue({ ok: true, n: 1, scenes, asked: { creative: true, brief: asked.brief } });
+    m.rewriteScene.mockResolvedValue({ ok: true, scene: scenes[0] });
+    await rewritePromptScene(DRAFT, 0);
+    expect(m.rewriteScene.mock.calls[0][0].creative).toBe(true);
+  });
+  it("rejects creative claims and premium data before using quota", async () => {
+    for (const extra of [{ format: "claimreview" }, { figure: {} }]) {
+      expect(await writePromptStory({ brief: "เส้นชัยของพ่อ", scenes: 3, creative: true, ...extra })).toMatchObject({ ok: false });
+    }
+    expect(m.save).not.toHaveBeenCalled();
+  });
+});

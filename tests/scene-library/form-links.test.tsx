@@ -160,3 +160,18 @@ describe("คลิปตามโจทย์ opened from a link", () => {
     expect(prompt({ format: "drama3" })).toMatch(/aria-checked="true"[^>]*>ละครตัวเส้น</);
   });
 });
+
+describe("story mode on entry", () => {
+  it("starts new stories in Creative Story without insurance controls", () => {
+    const html = prompt();
+    expect(chosen(html, "Creative Story")).toBe(true);
+    expect(html).not.toContain("รีวิวเคสเคลม");
+    expect(html).not.toContain("ใส่เบี้ยจริงจากตาราง");
+  });
+  it("opens claim review links in Insurance Story", () => {
+    const html = prompt({ format: "claimreview" });
+    expect(chosen(html, "Insurance Story")).toBe(true);
+    expect(chosen(html, "รีวิวเคสเคลม")).toBe(true);
+    expect(html).toContain("ใส่เบี้ยจริงจากตาราง");
+  });
+});

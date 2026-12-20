@@ -4,6 +4,7 @@ import { figureText, type SpokenFigure } from "./classic-fill";
 import type { QuoteVideoFacts } from "./script";
 import { bahtOf, isAmount, type StickPlan, type StickScene, type StickShot } from "./stick-plan";
 import { CastRow, moreArt } from "./stick-more";
+import { captionPages, hookLines, HOOK_LINE, type CaptionPage } from "./stick-lines";
 import { TABLE_SHAPES, tableArt, type TableShape } from "./stick-table";
 import {
   Bed, Box, Bubble, Bulb, Coin, CoinPile, Dome, easeOut, Figure, GROUND, H, Jar, lerp, mix, Paper, POSES, ramp, Shield, Spot,
@@ -410,18 +411,20 @@ function stageOf(plan: StickPlan, sc0: StickScene, sh: StickShot, t: number, con
 }
 
 /** where the opening question sits: under the chapter line (top 200), above the stage's pictures */
-const HOOK_TOP = 262;
-const HOOK_H = 350;
-/** the largest letters that keep a question of this many letters inside the box; Thai runs ~0.5 em a letter, and
- * whole words wrap, so a line holds a little less than it could */
-export function hookSizeFor(letters: number): number {
-  for (const size of [76, 68, 60, 54, 48, 44]) {
-    const perLine = (W - 140) / (size * 0.5);
-    const lines = Math.ceil((letters * 1.25) / perLine);
-    if (lines * size * 1.3 <= HOOK_H - 10) return size;
-  }
-  return 40;
+const HOOK_TOP = 268;
+const HOOK_H = 304;
+const hooks = new WeakMap<StickScene, ReturnType<typeof hookLines>>();
+const captions = new WeakMap<StickScene, CaptionPage[]>();
+/** kept for the scene: each frame draws the same lines */
+function keptFor<T>(kept: WeakMap<StickScene, T>, sc: StickScene, make: () => T): T {
+  const had = kept.get(sc);
+  if (had) return had;
+  const made = make();
+  kept.set(sc, made);
+  return made;
 }
+/** lines the browser must not wrap, or, for words that fit no line, must */
+const lineStyle = (loose: boolean | undefined): CSSProperties => (loose ? { width: "100%", textAlign: "center", overflowWrap: "anywhere" } : { whiteSpace: "pre" });
 
 /**
  * The amounts said earlier, kept on one line above the picture (owner, 2026-12-20: a wrapped one ran under the speech
@@ -440,11 +443,14 @@ function Hero({ sc, t }: { sc: StickScene; t: number }) {
   if (sc.hookWords && t < hookEnd(sc) + 0.3) {
     // the opening question in letters small enough to stay inside its box, under the chapter line and above the
     // picture (owner, 2026-12-18: lines and words crossed each other at the start), whatever its length
-    const letters = sc.words.slice(0, sc.hookWords).join(" ").length;
-    const hookSize = hookSizeFor(letters);
+    const hook = keptFor(hooks, sc, () => hookLines(sc.words.slice(0, sc.hookWords), W - 120, HOOK_H));
     return (
-      <div style={box({ ...wrap, top: HOOK_TOP, height: HOOK_H, flexDirection: "row", flexWrap: "wrap", alignContent: "center", justifyContent: "center", opacity: ramp(t, 0, 0.3) })}>
-        {sc.words.slice(0, sc.hookWords).map((w, k) => <span key={k} style={{ fontSize: hookSize, fontWeight: 600, lineHeight: 1.3, marginRight: 18, color: saidAt(sc, k) <= t ? S.ink : S.faint }}>{w}</span>)}
+      <div style={box({ ...wrap, top: HOOK_TOP, height: HOOK_H, opacity: ramp(t, 0, 0.3) })}>
+        {hook.lines.map((l, i) => (
+          <div key={i} style={{ ...lineStyle(hook.loose), fontSize: hook.size, fontWeight: 600, lineHeight: HOOK_LINE }}>
+            {l.map((r) => <span key={r.k} style={{ color: saidAt(sc, r.k) <= t ? S.ink : S.faint }}>{r.text}</span>)}
+          </div>
+        ))}
       </div>
     );
   }
@@ -479,26 +485,18 @@ function Hero({ sc, t }: { sc: StickScene; t: number }) {
 function Words({ sc, t }: { sc: StickScene; t: number }) {
   // the opening question is already written large above, so the line below waits until it is asked
   if (sc.hookWords && t < hookEnd(sc) + 0.3) return null;
-  const lines: number[][] = [];
-  let len = 0;
-  sc.words.forEach((w, k) => {
-    // the opening question was written large already, so the line below starts after it
-    if (k < (sc.hookWords ?? 0)) return;
-    if (!lines.length || len + w.length > 30) { lines.push([]); len = 0; }
-    lines[lines.length - 1].push(k);
-    len += w.length + 1;
-  });
+  // the opening question was written large already, so the line below starts after it
+  const pages = keptFor(captions, sc, () => captionPages(sc.words, sc.hookWords ?? 0, W - 120, 44));
   let now = -1;
   sc.words.forEach((_, k) => { if (saidAt(sc, k) <= t) now = k; });
   if (now < 0) return null;
-  const line = lines.findIndex((l) => l.includes(now));
-  if (line < 0) return null;
-  const pair = lines.slice(Math.floor(line / 2) * 2, Math.floor(line / 2) * 2 + 2);
+  const page = pages.find((p) => p.ks.includes(now));
+  if (!page) return null;
   return (
     <div style={box({ position: "absolute", left: 60, top: 1500, width: W - 120, flexDirection: "column", alignItems: "center", fontFamily: "Prompt" })}>
-      {pair.map((l, i) => (
-        <div key={i} style={box({ flexWrap: "wrap", justifyContent: "center" })}>
-          {l.map((k) => <span key={k} style={{ fontSize: 44, lineHeight: 1.45, marginRight: 12, color: k <= now ? S.ink : S.faint }}>{sc.words[k]}</span>)}
+      {page.lines.map((l, i) => (
+        <div key={i} style={{ ...lineStyle(page.loose), fontSize: 44, lineHeight: 1.45 }}>
+          {l.map((r) => <span key={r.k} style={{ color: r.k <= now ? S.ink : S.faint }}>{r.text}</span>)}
         </div>
       ))}
     </div>

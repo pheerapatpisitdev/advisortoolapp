@@ -59,7 +59,7 @@ export type WrittenPromptStory =
 
 // stageLook rides along with the page's write call but is drawing-only: the script is the same in both looks, so it is
 // neither read here nor stored on the draft (makePromptStory carries it to the clip)
-export async function writePromptStory(v: { brief: string; scenes: SceneCount; figure?: unknown; format?: unknown; design?: unknown; stageLook?: unknown; family?:boolean; dynamic?:boolean }): Promise<WrittenPromptStory> {
+export async function writePromptStory(v: { creative?: boolean; brief: string; scenes: SceneCount; figure?: unknown; format?: unknown; design?: unknown; stageLook?: unknown; family?:boolean; dynamic?:boolean }): Promise<WrittenPromptStory> {
   const viewer = await requireMember();
   if (!mayPromptStory(viewer)) return { ok: false, error: PROMPT_STORY_CLOSED };
   const closed = await closedFor(viewer, "prompt-story");
@@ -71,6 +71,10 @@ export async function writePromptStory(v: { brief: string; scenes: SceneCount; f
   if (brief.length > BRIEF_MAX) return { ok: false, error: `โจทย์ยาวเกินไป ใส่ได้ไม่เกิน ${BRIEF_MAX} ตัวอักษร` };
   if (!isSceneCount(v.scenes)) return { ok: false, error: `เลือกจำนวนฉาก ${SCENE_COUNTS.join(", ")}` };
 
+  const mode = v.creative === true ? { creative: true } : {};
+  if (mode.creative && (v.figure || v.format === "claimreview")) {
+    return { ok: false, error: "เลือก Insurance Story เพื่อรีวิวเคสเคลมหรือใส่เบี้ยจริง" };
+  }
   let figure: StoryFigure | undefined;
   if (v.figure) {
     const f = storyFigure(v.figure as Parameters<typeof storyFigure>[0]);
@@ -84,7 +88,7 @@ export async function writePromptStory(v: { brief: string; scenes: SceneCount; f
   const design = v.design === "motion" || v.design === "stage" ? v.design : undefined;
   const family = design==="stage" && v.family===true;
   const dynamic=family && v.dynamic===true;
-  const asked = { ...(dynamic?{dynamic:true}:{}), ...(family?{family:true}:{}), brief, scenes: v.scenes, figure: figure ?? null, ...(format ? { format } : {}), ...(design ? { design } : {}) };
+  const asked = { ...mode, ...(dynamic?{dynamic:true}:{}), ...(family?{family:true}:{}), brief, scenes: v.scenes, figure: figure ?? null, ...(format ? { format } : {}), ...(design ? { design } : {}) };
   // the draft's row is taken first and then counted, so presses at once each see the others
   // and the hour's cap holds (owner, 2026-10-18); one over the cap gives its row back
   const id = await saveDraft(viewer.agentId, asked, { pending: true });
@@ -93,7 +97,7 @@ export async function writePromptStory(v: { brief: string; scenes: SceneCount; f
     return { ok: false, error: `เขียนบทครบ ${HOURLY_LIMIT} ครั้งในชั่วโมงนี้แล้ว รอสักครู่แล้วลองใหม่นะครับ` };
   }
 
-  const w = await writeStory({ ...(family?{direction:dynamic?writingDirection:familyWriting}:{}), brief, scenes: v.scenes, figure, format, ...(design ? { design } : {}) });
+  const w = await writeStory({ ...mode, ...(family?{direction:dynamic?writingDirection:familyWriting}:{}), brief, scenes: v.scenes, figure, format, ...(design ? { design } : {}) });
   // a refused brief cost a model call too: kept, marked refused, so the hour counts it
   if (!w.ok) {
     await writeDraft(id, { refused: true, refusal: w.refusal });
@@ -192,6 +196,7 @@ export async function rewritePromptScene(draftId: string, scene: number): Promis
     const a = taken.asked;
     const f = a.figure && typeof a.figure === "object" ? storyFigure(a.figure as Parameters<typeof storyFigure>[0]) : undefined;
     const r = await rewriteScene({
+      ...(a.creative === true ? { creative: true } : {}),
       brief: typeof a.brief === "string" ? a.brief : "",
       scenes: taken.scenes,
       scene,

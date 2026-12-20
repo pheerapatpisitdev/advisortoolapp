@@ -93,3 +93,25 @@ describe("prompt-story writer", () => {
     expect(r.title).toBe("วางแผนดูแลครอบครัว");
   });
 });
+
+describe("Creative Story", () => {
+  const brief = "เส้นชัยของพ่อ ครอบครัวออกวิ่งด้วยกัน";
+  const scenes = ["พ่อชวนลูกออกวิ่ง", "พ่อหยุดรอลูก", "ทั้งคู่เข้าเส้นชัยพร้อมกัน"].map(voice => ({voice, screen:voice}));
+  it("accepts a general story in line art without the insurance scope or sales caption", async () => {
+    const ask = vi.fn().mockResolvedValue(JSON.stringify({onTopic:true, scenes}));
+    const r = await writeStory({brief, scenes:3, design:"stage", direction:"ลายเส้น A", creative:true, ask});
+    expect(ask.mock.calls[0][0]).toContain("Creative Story");
+    expect(ask.mock.calls[0][0]).not.toContain("ขอบเขต: ประกัน");
+    expect(r).toMatchObject({ok:true, caption:scenes[0].screen, scenes, notes:[]});
+  });
+  it("keeps the insurance restriction on old requests", async () => {
+    const ask = vi.fn().mockResolvedValue('{"onTopic":false}');
+    expect((await writeStory({brief, scenes:3, ask})).ok).toBe(false);
+    expect(ask.mock.calls[0][0]).toContain("ขอบเขต: ประกัน");
+  });
+  it("does not insert insurance scenes when the creative retry fails", async () => {
+    const ask = vi.fn().mockResolvedValue('{"onTopic":true,"scenes":[]}');
+    expect(await writeStory({brief, scenes:3, creative:true, ask})).toEqual({ok:false, refusal:WRITE_FAILED});
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+});
