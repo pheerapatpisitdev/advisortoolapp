@@ -11,9 +11,11 @@ const PHONE = [0, 40, 27, 18.5, 15.5, 13, 11];
  * fewer plans: the cells are merged over the plans on the table, so two widths are two tables.
  */
 export function ScreenTable(
-  { sheet, phone = sheet, ...marks }: {
+  { sheet, phone = sheet, numberWidth = "52px", ...marks }: {
     sheet: BrochureSheet;
     phone?: BrochureSheet;
+    /** the category numbers' column on a computer */
+    numberWidth?: string;
     picked?: string;
     lead?: { label: string; cells: string[] };
     labelNote?: { label: string; note: string };
@@ -27,7 +29,7 @@ export function ScreenTable(
       />
       <SheetTable
         sheet={sheet} className="ihb-on hidden sm:table" {...marks}
-        numberWidth="52px" planWidth={`${WIDE[sheet.plans.length]}%`}
+        numberWidth={numberWidth} planWidth={`${WIDE[sheet.plans.length]}%`}
       />
     </>
   );

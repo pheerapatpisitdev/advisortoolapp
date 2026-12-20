@@ -43,7 +43,10 @@
 /* ── the benefit table steps out of the reading measure ─────────────────────────────────
  *
  * Six columns do not fit the measure prose is set in, so on a wide screen the table alone
- * takes the window while the paragraphs around it keep their column.
+ * takes more room than the paragraphs around it: up to a sheet of A4 held upright (owner,
+ * 2026-12-20, mockup https://claude.ai/artifact/RcwVSRhvmadv2HBgN92yTE), which is `.ihu-paper`
+ * below, and the window where the window is narrower. It took the whole window before, and the
+ * names stood too far from their figures on a large screen.
  *
  * The window here is the window minus the menu. A plain full-bleed — `50% - 50vw` against
  * `100vw` — assumes the column it breaks out of is centred in the window, and this one is
@@ -55,9 +58,10 @@
  */
 @media (min-width: 40rem) {
   .ihu-bleed {
-    margin-inline: calc(50% - 50vw + var(--shell-gutter) / 2);
-    width: calc(100vw - var(--shell-gutter));
-    padding-inline: 1.5rem;
+    --ihu-wide: min(920px, 100vw - var(--shell-gutter) - 3rem);
+    container: ihu-bleed / inline-size;
+    width: var(--ihu-wide);
+    margin-inline: calc(50% - var(--ihu-wide) / 2);
   }
 }
 
@@ -217,6 +221,20 @@
 @media (min-width: 1280px) {
   .ihealthy-scope .ihb-on { font-size: 14px; }
   .ihealthy-scope .ihb-on .ihb-range { white-space: nowrap; }
+}
+/* The calculator's table as a sheet of paper, where there is room for one. The air between the
+   rows is what brings all 28 categories and the bill to A4's own proportion at 920px; a longer
+   list of riders makes the sheet longer. */
+@container ihu-bleed (min-width: 860px) {
+  .ihu-paper {
+    padding: 24px; background: #fff;
+    border: 1px solid #c9d3de; box-shadow: 0 2px 14px rgb(19 44 76 / 0.14);
+  }
+  .ihealthy-scope .ihu-paper .ihb-on { font-size: 12.5px; }
+  .ihealthy-scope .ihu-paper .ihb-on :is(th, td) { padding-block: 3.1px; }
+  .ihealthy-scope .ihu-paper .ihb-on .ihb-label { padding-inline: 10px 4px; }
+  .ihealthy-scope .ihu-paper .ihb-on .ihb-sub { padding-left: 20px; }
+  .ihealthy-scope .ihu-paper .ihb-on .ihb-band { padding-left: 10px; }
 }
 
 /* the short quote's PDF, the one of the two pressed most */

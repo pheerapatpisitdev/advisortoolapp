@@ -867,15 +867,19 @@ export function IHealthyCalculator(
         />
       )}
 
-      {/* On a wide screen the table steps out of the page's reading measure and takes the
-          window that the menu has left: all six plans fit there, and scrolling sideways
-          would be a cost with nothing to buy. The prose around it keeps the narrow measure,
+      {/* On a wide screen the table steps out of the page's reading measure and takes a sheet
+          of A4 held upright, or what the menu has left of a narrower window: all six plans fit
+          there, and scrolling sideways would be a cost with nothing to buy. The prose around it keeps the narrow measure,
           which is what makes prose readable. On a phone the table stays in the column and
           scrolls. The arithmetic is `.ihu-bleed`, which has the menu's width to subtract and
           so cannot be written as a utility here. */}
       <div className="ihu-bleed print:hidden">
         <RealRoomSwitch on={realRoom} onChange={setRealRoom} label={REAL_ROOM_WORDS[lang].toggle} />
-        {onScreen && onPhone && <ScreenTable sheet={onScreen} phone={onPhone} picked={plan && planLabel(plan.code)} />}
+        {onScreen && onPhone && (
+          <div className="ihu-paper">
+            <ScreenTable sheet={onScreen} phone={onPhone} numberWidth="40px" picked={plan && planLabel(plan.code)} />
+          </div>
+        )}
         {unseen && (
           <p className="mt-2 text-xs font-medium leading-relaxed text-[var(--lg-white)] sm:hidden">
             {SHORT_WORDS[lang].onlyOn(unseen.categories, unseen.plans)}
