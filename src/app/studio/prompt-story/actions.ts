@@ -16,8 +16,8 @@ import { hiddenFor } from "@/lib/pay-prefs-store";
  * check never allows it, and the clip keeps `hide` so a re-render says the same.
  */
 const withoutMonthly = (f: StoryFigure, hide: readonly string[]): StoryFigure => (hide.includes("monthly") ? { ...f, monthly: 0 } : f);
-import { voiceAsked, voiceRefusal } from "@/lib/quote-video/voice-check";
-import { geminiVoice } from "@/lib/voice/gemini";
+import { voiceRefusal } from "@/lib/quote-video/voice-check";
+import { pickedVoice } from "@/lib/voice/picked";
 import { mayPromptStory, PROMPT_STORY_CLOSED } from "@/lib/prompt-story/access";
 import { BRIEF_MAX, checkedPromptStory, HOURLY_LIMIT, REWRITES_PER_DRAFT, SCENE_COUNTS } from "@/lib/prompt-story/checked";
 import { isPromptFormat, isSceneCount, type SceneCount } from "@/lib/prompt-story/types";
@@ -112,17 +112,15 @@ export async function makePromptStory(v: Record<string, unknown>, customer: stri
   if (!mayPromptStory(viewer)) return { ok: false, error: PROMPT_STORY_CLOSED };
   const closed = await closedFor(viewer, "prompt-story");
   if (closed) return { ok: false, error: closed };
-  const eleven = voiceAsked(v?.voice);
-  // one of Gemini's 30 voices (owner, 2026-10-17)
-  const gemini = eleven ? undefined : geminiVoice(v?.gemini);
-  const asked = checkedPromptStory(v ?? {}, eleven ? eleven.sex : gemini ? gemini.sex : v?.narrator === "M" ? "M" : "F", eleven?.id);
+  const voice = pickedVoice(v);
+  const asked = checkedPromptStory(v ?? {}, voice.narrator, voice.voice);
   if (typeof asked === "string") return { ok: false, error: asked };
   const gone = await withdrawnPart(asked.scenes);
   if (gone !== null) return { ok: false, error: `ภาพจากคลังของฉากที่ ${gone + 1} ใช้ไม่ได้แล้ว เลือกภาพใหม่` };
   if (asked.styleRef && !(await styleStillOk(asked.styleRef))) return { ok: false, error: "ภาพสไตล์ที่เลือกใช้ไม่ได้แล้ว เลือกใหม่หรือเอาออก" };
   const hide = await hiddenFor(viewer.agentId);
   const kept = { ...asked, ...(asked.figure ? { figure: withoutMonthly(asked.figure, hide) } : {}), ...(hide.length ? { hide } : {}) };
-  const input = gemini ? { ...kept, gemini: gemini.name } : kept;
+  const input = { ...kept, ...voice };
   if(input.familyRevision){
     const row=await familyDraft(viewer.agentId,input.draftId!);
     if(!row || !matchesApproval(row.script,row.brief,input))return {ok:false,error:"สตอรีบอร์ดไม่ตรงกับฉบับอนุมัติ เปิดฉบับล่าสุดก่อนสร้างคลิป"};
@@ -131,7 +129,7 @@ export async function makePromptStory(v: Record<string, unknown>, customer: stri
   if (!(contact.name || viewer.name).trim() || !contact.phone) {
     return { ok: false, needContact: true, error: "ใส่ชื่อและเบอร์ในบัญชีของฉันก่อน ลูกค้าจะเห็นตอนท้ายวิดีโอนะครับ" };
   }
-  const full = await voiceRefusal(input.voice);
+  const full = await voiceRefusal(voice);
   if (full) return { ok: false, error: full };
   try {
     const made = await createPromptStory(viewer, input, cleanCustomerName(typeof customer === "string" ? customer : ""));

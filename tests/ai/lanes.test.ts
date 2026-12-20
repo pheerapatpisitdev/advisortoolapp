@@ -71,7 +71,7 @@ describe("a lane's defaults", () => {
     expect(laneIds({}, "write-post")).toEqual(["claude-sonnet-5", "gpt-5", "gemini-3.7-flash"]);
     expect(laneIds({}, "image-plain")).toEqual(["gpt-image-medium", "gemini-image-lite"]);
     expect(laneIds({}, "image-face")).toEqual(["gemini-image", "gpt-image-medium", "gemini-image-lite"]);
-    expect(laneIds({}, "voice")).toEqual(["gemini-api", "gemini-cloud", "elevenlabs"]);
+    expect(laneIds({}, "voice")).toEqual(["paxa", "gemini-cloud", "gemini-api", "elevenlabs"]);
   });
 
   it("cover all five groups (วิดีโอ added 2026-10-27)", () => {
@@ -150,7 +150,7 @@ describe("chat follows the saved lane", () => {
   it("uses the defaults while the column cannot be read (before its migration)", async () => {
     lanesError = { message: "column ins_ai_settings.lanes does not exist" };
     expect((await ask("route")).model).toBe("gemini-3.1-flash-lite");
-    expect(await voiceLane()).toEqual(["gemini-api", "gemini-cloud", "elevenlabs"]);
+    expect(await voiceLane()).toEqual(["paxa", "gemini-cloud", "gemini-api", "elevenlabs"]);
   });
 
   it("gives the voice lane as saved", async () => {

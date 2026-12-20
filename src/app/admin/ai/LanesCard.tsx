@@ -53,7 +53,7 @@ type Draft = Record<LaneKey, LaneEntry[]>;
 /** a lane row's company label (PROVIDER_LABEL, or the voice list's "Google" / "Google Cloud" / "ElevenLabs") → the mark to draw */
 const MARK_OF: Record<string, string> = {
   ...Object.fromEntries(Object.entries(PROVIDER_LABEL).map(([id, label]) => [label, id])),
-  Google: "google", "Google Cloud": "gcp", ElevenLabs: "elevenlabs",
+  Google: "google", "Google Cloud": "gcp", ElevenLabs: "elevenlabs", "Paxa Labs": "paxa",
 };
 
 export function LanesCard({ lanes, savable, video }: {

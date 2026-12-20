@@ -7,6 +7,7 @@ import { gatePage } from "@/lib/auth/viewer";
 import { mayPromptStory, PROMPT_STORY_CLOSED } from "@/lib/prompt-story/access";
 import Link from "next/link";
 import { ELEVEN_VOICES, ELEVENLABS } from "@/lib/voice/elevenlabs";
+import { paxaOffer } from "@/lib/quote-video/speak";
 import { walletPrices } from "@/lib/wallet/store";
 import { myCost, myVideos, voiceQuota } from "../quote-video/actions";
 import { PromptStoryBoard } from "./PromptStoryBoard";
@@ -48,6 +49,8 @@ export default async function PromptStoryPage({ searchParams }: { searchParams: 
   const pages = can(viewer, "owner") ? (await myPages().catch(() => [])).map((p) => ({ id: p.pageId, name: p.pageName })) : [];
   const keyed = Boolean(await providerKey(ELEVENLABS).catch(() => null));
   const eleven = keyed ? ELEVEN_VOICES : [];
+  // Paxa's voices, and whether it reads first (owner, 2026-12-20)
+  const paxa = await paxaOffer();
   // คลังแอนิเมชัน's approved parts and styles, for a scene's ภาพจากคลัง and the ภาพสไตล์ (spec
   // 2026-11-14-library-uploads), from one read beside the others; none of either when unreadable
   const [cost, prices, quota, shared] = await Promise.all([
@@ -77,7 +80,7 @@ export default async function PromptStoryPage({ searchParams }: { searchParams: 
         พิมพ์โจทย์ของลูกค้าเอง AI เขียนบทให้ฟรี แก้ได้ทุกช่อง แล้วค่อยสร้างเป็นคลิปพร้อมรูป เสียง และการ์ดตัวแทนท้ายคลิป
       </p>
       <ClosedNotice viewer={viewer} feature="prompt-story" />
-      <PromptStoryBoard initial={initial} cost={cost} prices={prices} quota={quota} pages={pages} eleven={eleven} start={start} assets={assets} startAsset={start.asset} styles={styles} startRef={startRef} />
+      <PromptStoryBoard initial={initial} cost={cost} prices={prices} quota={quota} pages={pages} eleven={eleven} paxa={paxa} start={start} assets={assets} startAsset={start.asset} styles={styles} startRef={startRef} />
     </div>
   );
 }

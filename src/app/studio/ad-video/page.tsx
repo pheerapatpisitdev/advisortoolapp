@@ -10,6 +10,7 @@ import { iShieldTable } from "@/lib/ishield-table";
 import { lifeProtectTable } from "@/lib/lifeprotect-table";
 import { planLabel } from "@/lib/ihealthy-facts";
 import { ELEVEN_VOICES, ELEVENLABS } from "@/lib/voice/elevenlabs";
+import { paxaOffer } from "@/lib/quote-video/speak";
 import { walletPrices } from "@/lib/wallet/store";
 import { myCost, voiceQuota } from "../quote-video/actions";
 import { myAdVideos } from "./actions";
@@ -48,6 +49,8 @@ export default async function AdVideoPage() {
   // the ElevenLabs voices, only while a key is saved, as วิดีโอนำเสนอ offers them
   const keyed = Boolean(await providerKey(ELEVENLABS).catch(() => null));
   const eleven = keyed ? ELEVEN_VOICES : [];
+  // Paxa's voices, and whether it reads first (owner, 2026-12-20)
+  const paxa = await paxaOffer();
   const [cost, prices, quota] = await Promise.all([myCost(), walletPrices(), voiceQuota()]);
   const initial = await myAdVideos().catch((e) => {
     console.error("ad videos not read:", e);
@@ -60,7 +63,7 @@ export default async function AdVideoPage() {
         เลือกแบบประกัน ใส่อายุและทุน ระบบดึงตัวเลขจริงจากตารางเบี้ย แล้วต่อคลิป 9:16 เป็น 3 ท่อน: Hook (3 วินาทีแรก) · เนื้อหา (1–3 ฉาก) · ปิดท้าย
       </p>
       <ClosedNotice viewer={viewer} feature="ad-video" />
-      <AdVideoBoard ages={ages} ihuPlans={ihuPlans} prices={prices} cost={cost} eleven={eleven} quota={quota} pages={pages} initial={initial} />
+      <AdVideoBoard ages={ages} ihuPlans={ihuPlans} prices={prices} cost={cost} eleven={eleven} paxa={paxa} quota={quota} pages={pages} initial={initial} />
     </div>
   );
 }

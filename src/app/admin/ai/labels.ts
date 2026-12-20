@@ -2,7 +2,7 @@
 export const PROVIDER_LABEL: Record<string, string> = {
   anthropic: "Anthropic (Claude)", openai: "OpenAI (GPT)", google: "Google (Gemini)", zai: "Z.ai (GLM)",
   moonshot: "Kimi (Moonshot)", openrouter: "OpenRouter (สำรองรวมหลายเจ้า)",
-  typesafe: "TypeSafe (Jev)", elevenlabs: "ElevenLabs (เสียงพากย์)",
+  typesafe: "TypeSafe (Jev)", elevenlabs: "ElevenLabs (เสียงพากย์)", paxa: "Paxa Labs (เสียงพากย์)",
   // the clip renderers write to the same ledger; named here for the all-provider breakdown
   gcp: "Google Cloud Run",
 };

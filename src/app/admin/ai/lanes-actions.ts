@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { clearAiConfigCache } from "@/lib/ai/client";
 import { CLOUD_TTS_MODEL, TTS_MODEL } from "@/lib/ai/tts";
 import { ELEVEN_MODEL, ELEVENLABS } from "@/lib/voice/elevenlabs";
+import { PAXA, PAXA_MODEL } from "@/lib/voice/paxa";
 import { requireStaff } from "@/lib/auth/viewer";
 import { WRITERS, shortModel } from "@/lib/content/models";
 import {
@@ -51,8 +52,9 @@ const DAYS = 30;
 const READS_PICTURES = new Set(["anthropic", "openai", "google", "openrouter"]);
 const readsPictures = (m: { provider: string }) => READS_PICTURES.has(m.provider);
 
-/** what the voice services cost, as measured (cloud-tts-move, 2026-10-20) */
+/** what the voice services cost, as measured (cloud-tts-move, 2026-10-20); Paxa from its price list, a minute being about 670 letters (2026-12-20) */
 const VOICE: Record<VoiceService, { name: string; company: string; price: string; model: string }> = {
+  paxa: { name: "Paxa Labs (ฝอยทอง / กะเพรา)", company: "Paxa Labs", price: "≈ ฿0.22 / นาที", model: PAXA_MODEL },
   "gemini-api": { name: "เสียง Gemini (API)", company: "Google", price: "≈ ฿0.54 / นาที", model: TTS_MODEL },
   "gemini-cloud": { name: "เสียง Gemini ผ่าน Google Cloud", company: "Google Cloud", price: "≈ ฿0.54 / นาที", model: CLOUD_TTS_MODEL },
   elevenlabs: { name: "ElevenLabs (อ้อม / สมชาย)", company: "ElevenLabs", price: "ตามเครดิต", model: ELEVEN_MODEL },
@@ -200,7 +202,7 @@ function optionsOf(key: LaneKey, ctx: Awaited<ReturnType<typeof context>>, video
   if (def.kind === "voice") {
     return (Object.keys(VOICE) as VoiceService[]).map((id) => ({
       id, name: VOICE[id].name, company: VOICE[id].company, price: VOICE[id].price,
-      status: id === "gemini-api" ? ctx.status("google") : id === "gemini-cloud" ? ctx.status("gcp") : ctx.status(ELEVENLABS),
+      status: id === "gemini-api" ? ctx.status("google") : id === "gemini-cloud" ? ctx.status("gcp") : ctx.status(id === "paxa" ? PAXA : ELEVENLABS),
     }));
   }
   return ctx.lines

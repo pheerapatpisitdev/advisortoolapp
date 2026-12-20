@@ -64,3 +64,36 @@ describe("the ElevenLabs key test", () => {
     expect(check.error).not.toMatch(/abcdefghijklmnopqrstuvwxyz/);
   });
 });
+
+describe("the Paxa key test (owner, 2026-12-20)", () => {
+  const me = (total: number, plan = "starter") => new Response(JSON.stringify({ balance: { wallet: 0, plan: total, total }, plan: { key: plan } }));
+  beforeEach(() => { keyRows = [{ provider: "paxa", api_key: "pxa_secret-1234" }]; });
+
+  it("asks for the balance, which spends nothing, and shows what is left", async () => {
+    fetchMock.mockResolvedValue(me(8100.4));
+    const [check] = await testProviders(["paxa"]);
+    expect(check).toMatchObject({ provider: "paxa", state: "ok", note: "เหลือ 8,100 เครดิต" });
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://api.paxalabs.com/v1/me");
+    expect(init.headers).toEqual({ Authorization: "Bearer pxa_secret-1234" });
+    expect(inserted).toHaveLength(0);
+  });
+
+  it("says when the plan is the free one, which is for trying only", async () => {
+    fetchMock.mockResolvedValue(me(100, "free"));
+    expect((await testProviders(["paxa"]))[0].note).toContain("แพ็กฟรี");
+  });
+
+  it("an empty balance is a failure: no clip can be read on it", async () => {
+    fetchMock.mockResolvedValue(me(0));
+    expect((await testProviders(["paxa"]))[0]).toMatchObject({ state: "failed", error: expect.stringContaining("402") });
+  });
+
+  it("carries the refusal back without the key", async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ title: "unauthorized", detail: "bad key pxa_secret-1234" }), { status: 401 }));
+    const [check] = await testProviders(["paxa"]);
+    expect(check.error).toMatch(/401.*unauthorized/);
+    expect(check.error).not.toContain("secret");
+  });
+});

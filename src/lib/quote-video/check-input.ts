@@ -3,8 +3,7 @@
  * src/app/studio/quote-video/actions.ts, 2026-11-22, R7): a "use server" file may export async functions only, and
  * วิดีโอโฆษณา (src/app/studio/ad-video/actions.ts) checks its quote the same way.
  */
-import { elevenVoice } from "@/lib/voice/elevenlabs";
-import { geminiVoice } from "@/lib/voice/gemini";
+import { pickedVoice } from "@/lib/voice/picked";
 import { GROUP_NO_BUDGET, PA_NO_BUDGET, RIDERS_NOT_SOLD, cleanBudget, resolveBudget } from "@/lib/quote-video/budget";
 import { iHealthyTable } from "@/lib/ihealthy-table";
 import { cleanSetup } from "@/lib/quote-video/ihealthy-setup";
@@ -107,11 +106,8 @@ export function checked(v: VideoInput, hide: PayMode[] = [], pen = true): VideoI
   const c: VideoInput = { ...worked, ...(hide.length ? { hide } : {}), ...(pen ? {} : { pen: false }) };
   // another language (owner, 2026-10-15): Gemini's narrator, fixed lines, the 15-second clip or the whole one
   const foreign = c.product === "IHEALTHY" && readVideoLang(c.lang) !== "th";
-  // an ElevenLabs voice sets the endings itself: a man's voice says ครับ
-  const eleven = foreign ? undefined : elevenVoice(v.voice);
-  // one of Gemini's 30 voices (owner, 2026-10-17), in every language; its sex sets the endings
-  const gemini = eleven ? undefined : geminiVoice(v.gemini);
-  const narrator = eleven ? eleven.sex : gemini ? gemini.sex : v.narrator === "M" ? "M" : "F";
+  // the voice picked, where it reads the clip's language; its sex sets the endings: a man's voice says ครับ
+  const voice = pickedVoice(v, foreign ? readVideoLang(c.lang) : "th");
   // แชทถาม-ตอบ came off the form (owner, 2026-11-21, ก): a request for it — an older tab — is made แบบปกติ.
   // Its drawing (chat.tsx) stays, so a chat clip already queued still finishes.
   const style = all || v.style === "motion" ? "motion" : "classic";
@@ -135,7 +131,7 @@ export function checked(v: VideoInput, hide: PayMode[] = [], pen = true): VideoI
     if (first) return `${FIELD_WORD[first[0]] ?? "ประโยค"}: ${first[1]}`;
     lines = l;
   }
-  const made: VideoInput = { ...c, narrator, ...(eleven ? { voice: eleven.id } : {}), ...(gemini ? { gemini: gemini.name } : {}), style, ...look, ...(style === "motion" && v.mascot === true ? { mascot: true } : {}), ...(style === "motion" && v.carry === true ? { carry: true } : {}), length, size, ...(brief ? { brief } : {}), ...(lines ? { lines } : {}), ...(v.noMusic === true ? { noMusic: true } : {}), ...(style === "classic" && !foreign ? { tell: 2 as const } : {}), ...(style === "classic" && !foreign && size === "portrait" && v.art === "stick" ? { art: "stick" as const } : {}) };
+  const made: VideoInput = { ...c, ...voice, style, ...look, ...(style === "motion" && v.mascot === true ? { mascot: true } : {}), ...(style === "motion" && v.carry === true ? { carry: true } : {}), length, size, ...(brief ? { brief } : {}), ...(lines ? { lines } : {}), ...(v.noMusic === true ? { noMusic: true } : {}), ...(style === "classic" && !foreign ? { tell: 2 as const } : {}), ...(style === "classic" && !foreign && size === "portrait" && v.art === "stick" ? { art: "stick" as const } : {}) };
   // สูตรคลิป Motion (owner, 2026-11-11, ก ก ก): kept only where it fits this quote, else the standing Motion clip is made (spec, Errors)
   return recipeInput(made, v.recipe, facts);
 }

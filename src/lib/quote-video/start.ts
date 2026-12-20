@@ -35,7 +35,7 @@ export async function startQuoteClip(viewer: Viewer, v: VideoInput, customer: st
   if (!quoteVideoFacts(c)) return { ok: false, error: NOT_PRICED };
   const contact = await getContact(viewer.agentId);
   if (!(contact.name || viewer.name).trim() || !contact.phone) return { ok: false, needContact: true, error: NEED_CONTACT };
-  const full = await voiceRefusal(c.voice, langOfInput(c) === "th");
+  const full = await voiceRefusal(c, langOfInput(c));
   if (full) return { ok: false, error: full };
   try {
     const made = await createVideo(viewer, c, c.length === "short" ? "" : cleanCustomerName(customer), pressId(opts.press), opts.ask);

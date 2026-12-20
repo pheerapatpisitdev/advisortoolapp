@@ -1,5 +1,8 @@
 import { providerKey, voiceLane } from "@/lib/ai/client";
-import { cloudVoiceKey, speakLine, TtsError, TTS_VOICES, type Narrator, type SpeechLang } from "@/lib/ai/tts";
+import { cloudVoiceKey, speakLine, TtsError, TtsQuotaError, TTS_VOICES, type Narrator, type Reader, type SpeechLang } from "@/lib/ai/tts";
+import { VOICE_SERVICES } from "@/lib/ai/lanes";
+import { PAXA, PAXA_DEFAULT, paxaSpeaks, paxaVoice, type PaxaOffer } from "@/lib/voice/paxa";
+import { paxaAccount, paxaCredits } from "@/lib/voice/paxa-speak";
 import { elevenAccount, elevenVoice, ELEVEN_RESERVE, ELEVENLABS, type ElevenChoice } from "@/lib/voice/elevenlabs";
 
 /**
@@ -41,67 +44,120 @@ export async function fallbackReader(narrator: Narrator, f?: typeof fetch): Prom
 
 export interface Spoken { pcm: Buffer; costThb: number }
 
+/** the voice order as set on ตั้งค่า AI; the owner's own when it cannot be read */
+const orderNow = () => voiceLane().catch((): string[] => [...VOICE_SERVICES]);
+
 /**
- * Every line of a clip spoken. A clip that named an ElevenLabs voice is read by it; any other is
- * read by Gemini (the API, then Cloud, line by line: speakGemini), and if that cannot be done a Thai clip is read again, whole, by the fallback
- * reader, so one clip never has two voices. Another language keeps Gemini's failure for now (the
- * Thai voices have not been heard on it). `fellBackTo` names the reader when the switch happened.
- * A chosen ElevenLabs voice that cannot speak goes the other way (owner, 2026-10-20, mockup
- * https://claude.ai/artifact/J34jDCp3JK3adTytUcZ36f, ก ก): the whole clip again in Google's
- * narrator of the same sex, Kore or Orus, named by `google`.
+ * Paxa Labs can read these lines now: a key, and credits for all of them, so a clip is never left half
+ * read. An account that cannot be read counts as ready: the clip itself still switches if it is not.
+ */
+export async function paxaReady(lines: string[] = [], f?: typeof fetch): Promise<boolean> {
+  const key = await providerKey(PAXA).catch(() => null);
+  if (!key) return false;
+  const left = await paxaAccount(key, { fetch: f }).then((a) => a.left, (e) => {
+    console.error("paxa account not read:", e instanceof Error ? e.message : "unknown error");
+    return Infinity;
+  });
+  return left >= Math.max(paxaCredits(lines), PAXA_RESERVE);
+}
+/** credits a clip is not started under: about one clip's lines */
+const PAXA_RESERVE = 20;
+
+/** Paxa may read a clip that named no voice of its, in this language: on in the order, and ready */
+export async function paxaUsable(lang: SpeechLang = "th"): Promise<boolean> {
+  return paxaSpeaks(lang) && (await orderNow()).includes("paxa") && (await paxaReady());
+}
+
+/** what a clip form shows of Paxa: its voices with a key held, and whether it stands before every other voice that has one */
+export async function paxaOffer(): Promise<PaxaOffer> {
+  const has = (p: string) => providerKey(p).then(Boolean, () => false);
+  const [paxa, api, cloud, eleven, order] = await Promise.all([has(PAXA), has("google"), cloudUsable(), has(ELEVENLABS), orderNow()]);
+  const held: Record<string, boolean> = { paxa, "gemini-api": api, "gemini-cloud": cloud, elevenlabs: eleven };
+  return { on: paxa, first: order.find((w) => held[w]) === "paxa" };
+}
+
+/** one company's turn at a clip */
+type Step = { by: "paxa" } | { by: "elevenlabs" } | { by: "gemini"; ways: string[] };
+
+/** the order as steps, one company each: the two Gemini ways side by side are one, being the same voice */
+function stepsOf(order: string[]): Step[] {
+  const steps: Step[] = [];
+  for (const way of order) {
+    const last = steps.at(-1);
+    if (way === "paxa" || way === "elevenlabs") steps.push({ by: way });
+    else if (last?.by === "gemini") last.ways.push(way);
+    else steps.push({ by: "gemini", ways: [way] });
+  }
+  return steps;
+}
+
+/**
+ * Every line of a clip spoken. The voice the member chose goes first; then the order เสียงพากย์คลิป on
+ * ตั้งค่า AI, exactly as it stands there (owner, 2026-12-20: until then ElevenLabs waited behind both
+ * Gemini ways wherever it was put). A company that fails part way hands the WHOLE clip to the next, so one
+ * clip never has two voices; the two Gemini ways may share one, being the same voice. Paxa reads Thai,
+ * English and Chinese, ElevenLabs Thai alone; other languages are Gemini's.
  *
- * The lane เสียงพากย์คลิป on ตั้งค่า AI (owner, 2026-10-21) sets where ElevenLabs stands: switched
- * off, a Thai clip never falls back to it; above both Gemini ways, a Thai clip with no voice of its
- * own is read by it first and by Gemini if it cannot. A voice the member chose is never overruled.
+ * A chosen ElevenLabs voice that cannot speak goes to Google's narrator of the same sex, Kore or Orus
+ * (owner, 2026-10-20, mockup https://claude.ai/artifact/J34jDCp3JK3adTytUcZ36f, ก ก), and only then to
+ * Paxa. `instead` names who read in place of a chosen ElevenLabs or Paxa voice, for the clip's card;
+ * `fellBackTo` the ElevenLabs reader of a clip that did not ask for it; `by` who read it.
  */
 export async function speakClip(lines: string[], o: {
   task: string; narrator: Narrator; lang: SpeechLang; voice?: string; fetch?: typeof fetch;
   /** one of Gemini's 30 voices by name; without it the narrator's own */
   gemini?: string;
+  /** one of Paxa's voices by id */
+  paxa?: string;
   /** runs `fn` over the lines, `n` at a time */
   pool: <T, R>(items: T[], n: number, fn: (t: T, i: number) => Promise<R>) => Promise<R[]>;
   onLine?: () => void; onSwitch?: () => void;
-}): Promise<{ spoken: Spoken[]; fellBackTo: ElevenChoice | null; google: string | null }> {
-  // ElevenLabs' Starter plan takes three lines at a time: two at once stays under it. Gemini three
-  // at a time, not every line at once, which ran into its per-minute limit (owner, 2026-10-18)
-  const run = (voice?: string, gemini = o.gemini) => o.pool(lines, voice ? 2 : 3, (line) =>
-    speakLine(line, o.task, { narrator: o.narrator, gemini, voice, lang: o.lang, fetch: o.fetch }).then((r) => { o.onLine?.(); return r; }));
-  if (o.voice) {
-    const google = TTS_VOICES[o.narrator];
-    // known not to speak (no key, free plan, out of credits): straight to Google, nothing spent on it
-    if (!(await elevenReady(o.fetch))) return { spoken: await run(undefined, undefined), fellBackTo: null, google };
+}): Promise<{ spoken: Spoken[]; fellBackTo: ElevenChoice | null; instead: string | null; by: Step["by"] }> {
+  // ElevenLabs' Starter plan takes three lines at a time: two at once stays under it. The others three
+  // at a time, not every line at once, which ran into Gemini's per-minute limit (owner, 2026-10-18)
+  const run = (as: Reader) => o.pool(lines, as.voice ? 2 : 3, (line) =>
+    speakLine(line, o.task, { ...as, narrator: o.narrator, lang: o.lang, fetch: o.fetch }).then((r) => { o.onLine?.(); return r; }));
+
+  const order = await orderNow();
+  const ways = order.filter((w): w is string => w === "gemini-api" || w === "gemini-cloud");
+  const gemini: Step[] = ways.length ? [{ by: "gemini", ways }] : [];
+  const others = (by: Step["by"]) => stepsOf(order.filter((w) => (by === "gemini" ? !ways.includes(w) : w !== by)));
+  const chosen: Step["by"] | null = o.voice ? "elevenlabs" : o.paxa ? "paxa" : o.gemini ? "gemini" : null;
+  const steps: Step[] = chosen === "elevenlabs" ? [{ by: "elevenlabs" }, ...gemini, ...stepsOf(order.filter((w) => w === "paxa"))]
+    : chosen === "paxa" ? [{ by: "paxa" }, ...others("paxa")]
+    : chosen === "gemini" ? [...gemini, ...others("gemini")]
+    : stepsOf(order);
+
+  let failed: TtsError | undefined;
+  for (const step of steps) {
+    const own = step.by === chosen;
+    let as: Reader;
+    let name: string;
+    let fellBackTo: ElevenChoice | null = null;
+    if (step.by === "paxa") {
+      if (!paxaSpeaks(o.lang) || !(await paxaReady(lines, o.fetch))) continue;
+      as = { paxa: own ? o.paxa! : PAXA_DEFAULT[o.narrator] };
+      name = `Paxa (${paxaVoice(as.paxa)?.name ?? as.paxa})`;
+    } else if (step.by === "elevenlabs") {
+      // known not to speak (no key, free plan, out of credits): passed over, nothing spent on it
+      if (o.lang !== "th" || !(await elevenReady(o.fetch))) continue;
+      fellBackTo = own ? null : elevenVoice(FALLBACK_VOICE[o.narrator]) ?? null;
+      as = { voice: own ? o.voice! : FALLBACK_VOICE[o.narrator] };
+      name = `ElevenLabs (${elevenVoice(as.voice)?.name ?? as.voice})`;
+    } else {
+      as = { gemini: own ? o.gemini : undefined, only: step.ways };
+      name = `Google (${as.gemini ?? TTS_VOICES[o.narrator]})`;
+    }
+    if (failed) o.onSwitch?.();
     try {
-      return { spoken: await run(o.voice), fellBackTo: null, google: null };
+      const spoken = await run(as);
+      return { spoken, fellBackTo, instead: (o.voice || o.paxa) && !own ? name : null, by: step.by };
     } catch (e) {
       if (!(e instanceof TtsError)) throw e;
-      console.error("tts: ElevenLabs voice not usable, switching to Google", google, "-", e.message);
-      o.onSwitch?.();
-      return { spoken: await run(undefined, undefined), fellBackTo: null, google };
+      console.error(`tts: ${step.by} not usable, on to the next in the order -`, e.message);
+      // the day's cap is the reason the clip's card needs (voiceFullUntil), whoever failed after it
+      if (!(failed instanceof TtsQuotaError)) failed = e;
     }
   }
-  const lane = await voiceLane().catch(() => ["gemini-api", "gemini-cloud", "elevenlabs"]);
-  const at = (w: string) => (lane.includes(w) ? lane.indexOf(w) : Infinity);
-  const eleven = o.lang === "th" && lane.includes("elevenlabs");
-  if (eleven && at("elevenlabs") < Math.min(at("gemini-api"), at("gemini-cloud"))) {
-    const first = await fallbackReader(o.narrator, o.fetch);
-    if (first) {
-      try {
-        return { spoken: await run(first.id), fellBackTo: first, google: null };
-      } catch (e) {
-        if (!(e instanceof TtsError)) throw e;
-        console.error("tts: ElevenLabs first in the lane but not usable, switching to Gemini -", e.message);
-        o.onSwitch?.();
-      }
-    }
-    return { spoken: await run(), fellBackTo: null, google: null };
-  }
-  try {
-    return { spoken: await run(), fellBackTo: null, google: null };
-  } catch (e) {
-    const to = eleven && e instanceof TtsError ? await fallbackReader(o.narrator, o.fetch) : null;
-    if (!to) throw e;
-    console.error("tts: Gemini voice not usable, switching to", to.name, "-", (e as Error).message);
-    o.onSwitch?.();
-    return { spoken: await run(to.id), fellBackTo: to, google: null };
-  }
+  throw failed ?? new TtsError("ไม่มีเสียงพากย์ที่ใช้ได้ตอนนี้ ลองใหม่ภายหลัง");
 }

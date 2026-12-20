@@ -40,13 +40,16 @@ export function wavOf(pcm: Buffer, rate = TTS_RATE): Buffer {
 }
 
 /** A link to the line spoken: the kept one when there is one, otherwise made now and kept. */
-export async function surveyVoiceUrl(text: string, female: boolean): Promise<string> {
+export const surveyVoiceUrl = (text: string, female: boolean): Promise<string> =>
+  keptVoiceUrl(voicePath(text, female), () => speakGemini(text, SURVEY_VOICE_TASK, { narrator: female ? "F" : "M" }));
+
+/** A link to the voice kept at `path`, spoken now and kept when it is not there yet (a Paxa voice's sample too) */
+export async function keptVoiceUrl(path: string, speak: () => Promise<{ pcm: Buffer }>): Promise<string> {
   const store = supabaseAdmin().storage.from(BUCKET);
-  const path = voicePath(text, female);
   const kept = await store.createSignedUrl(path, LINK_SECONDS);
   if (kept.data?.signedUrl) return kept.data.signedUrl;
 
-  const { pcm } = await speakGemini(text, SURVEY_VOICE_TASK, { narrator: female ? "F" : "M" });
+  const { pcm } = await speak();
   // two agents asking for the same new line at once both make it; the second simply writes it again
   const up = await store.upload(path, wavOf(pcm), { contentType: "audio/wav", upsert: true });
   if (up.error) throw new Error(`เก็บเสียงไม่ได้: ${up.error.message}`);

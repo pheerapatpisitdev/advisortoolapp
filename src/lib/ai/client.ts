@@ -7,6 +7,8 @@ import { monthSpend, recordUsage, spendSince } from "./ledger";
 import { IMAGE_CALLERS, TAKES_REFERENCES, withAspect, type Aspect, type DrawnImage, type ReferenceImage } from "./images";
 import { CALLERS, EMBEDDERS, JUDGE, type JudgeAnswer, type JudgeQuestion } from "./providers";
 import { ELEVENLABS, listVoices } from "@/lib/voice/elevenlabs";
+import { PAXA } from "@/lib/voice/paxa";
+import { paxaAccount } from "@/lib/voice/paxa-speak";
 import { laneIds, laneOf, parseLanes, type SavedLanes } from "./lanes";
 import { isRetiredError, resolveName } from "./retired";
 import { madeSwaps, readSwaps, replaceRetired, saveSwap, swapMap, unrecordedKnown, withReplacements } from "./swaps";
@@ -552,7 +554,7 @@ const CHECK_MAX_TOKENS = 64;
  */
 function scrub(message: string): string {
   return message
-    .replace(/\b(sk|xai|gsk)-[A-Za-z0-9_-]{8,}/g, "[คีย์]")
+    .replace(/\b(?:(?:sk|xai|gsk)-|pxa_)[A-Za-z0-9_-]{8,}/g, "[คีย์]")
     .replace(/\b[A-Za-z0-9_-]{32,}\b/g, "[คีย์]")
     .slice(0, 200);
 }
@@ -620,6 +622,23 @@ async function checkElevenLabs(apiKey: string): Promise<ProviderCheck> {
   }
 }
 
+/** Paxa Labs speaks too: it is asked for its balance, which costs nothing. An empty one is a failure, as no clip can be read on it. */
+async function checkPaxa(apiKey: string): Promise<ProviderCheck> {
+  const provider = PAXA;
+  const began = Date.now();
+  try {
+    const { left, plan } = await paxaAccount(apiKey, { signal: AbortSignal.timeout(CHECK_TIMEOUT_MS) });
+    if (left < 1) return { provider, state: "failed", ms: Date.now() - began, error: "402: เครดิต Paxa หมด ต้องเติม (insufficient credits)" };
+    return { provider, state: "ok", ms: Date.now() - began, note: `เหลือ ${Math.floor(left).toLocaleString("th-TH")} เครดิต${plan === "free" ? " · แพ็กฟรี ใช้ทดลองเท่านั้น" : ""}` };
+  } catch (e) {
+    const raw = e instanceof Error ? e.message : String(e);
+    return {
+      provider, state: "failed", ms: Date.now() - began,
+      error: scrub(raw.includes("timeout") || raw.includes("abort") ? `ไม่ตอบภายใน ${CHECK_TIMEOUT_MS / 1000} วินาที` : raw),
+    };
+  }
+}
+
 export async function testProviders(providers: string[]): Promise<ProviderCheck[]> {
   const config = await loadConfig();
   return Promise.all(providers.map(async (provider): Promise<ProviderCheck> => {
@@ -627,6 +646,7 @@ export async function testProviders(providers: string[]): Promise<ProviderCheck[
     if (!apiKey) return { provider, state: "no-key", ms: 0 };
     if (provider === JUDGE.provider) return checkJudge(apiKey);
     if (provider === ELEVENLABS) return checkElevenLabs(apiKey);
+    if (provider === PAXA) return checkPaxa(apiKey);
     if (provider === GCP) return checkGcp(apiKey);
 
     // an enabled model first, because that is what the bot would actually reach for; a

@@ -72,7 +72,7 @@ describe("speakClip", () => {
     const { f, asked } = net(geminiFull);
     const out = await speakClip(["หนึ่ง"], { ...base, narrator: "M", lang: "th", voice: "abc", fetch: f });
     expect(out.fellBackTo).toBeNull();
-    expect(out.google).toBeNull();
+    expect(out.instead).toBeNull();
     // the account is read first (elevenReady), then the voice speaks
     expect(asked).toEqual(["credits", "abc"]);
   });

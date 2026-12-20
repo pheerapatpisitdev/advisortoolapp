@@ -24,6 +24,7 @@ import { DEFAULT_FIGURE, FigurePicker, type FigureChoice } from "./FigurePicker"
 import { LookStep, type Look } from "./LookStep";
 import { designArg, isStale, makeArgs, readDesign, staleWords, writeArgs, type FormDesign } from "@/lib/prompt-story/form-design";
 import { geminiVoice } from "@/lib/voice/gemini";
+import { paxaVoice, type PaxaOffer } from "@/lib/voice/paxa";
 import { ScriptEditor, type Draft, type LibraryPart } from "./ScriptEditor";
 import type { PromptStart } from "@/lib/scene-library/links";
 import { shelfSize } from "../quote-video/shelf";
@@ -54,7 +55,7 @@ const STAGE_LOOKS: { id: StageLook; name: string; tag?: string }[] = [
   { id: "cream", name: "กระดาษครีม เส้นหมึก", tag: "ใหม่" },
   { id: "cinematic", name: "ฉากลึก แสงภาพยนตร์", tag: "ใหม่" },
 ];
-const DEFAULT_LOOK: Look = { size: "portrait", narrator: "F", voice: "", gemini: "" };
+const DEFAULT_LOOK: Look = { size: "portrait", narrator: "F", voice: "", paxa: "", gemini: "" };
 
 /** the remembered look and, with it, the remembered design (read from the same stored object) */
 function readDesignKept(): FormDesign {
@@ -90,7 +91,7 @@ function readLook(): Look {
     if (!raw) return DEFAULT_LOOK;
     return {
       size: raw.size === "square" || raw.size === "landscape" ? raw.size : "portrait", narrator: raw.narrator === "M" ? "M" : "F",
-      voice: typeof raw.voice === "string" ? raw.voice : "", gemini: geminiVoice(raw.gemini)?.name ?? "",
+      voice: typeof raw.voice === "string" ? raw.voice : "", paxa: paxaVoice(raw.paxa)?.id ?? "", gemini: geminiVoice(raw.gemini)?.name ?? "",
     };
   } catch {
     return DEFAULT_LOOK;
@@ -141,13 +142,14 @@ interface Written {
   nums: FigureNums | null;
 }
 
-export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firstQuota, pages, eleven, start, assets = [], startAsset, styles = [], startRef }: {
+export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firstQuota, pages, eleven, paxa, start, assets = [], startAsset, styles = [], startRef }: {
   initial: VideoItem[] | null;
   cost: CostView | null;
   prices: Prices;
   quota: VoiceQuota | null;
   pages: { id: string; name: string }[];
   eleven: ElevenChoice[];
+  paxa?: PaxaOffer;
   /** คลังแอนิเมชัน's link: the format and style to open on (links.ts has checked them); neither is remembered in this browser, so nothing restored overrides them */
   start?: PromptStart;
   /** คลังแอนิเมชัน's approved parts, for a scene's ภาพจากคลัง; none when the library cannot be read */
@@ -339,7 +341,7 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
     try {
       const r = await pressing.run(() => makePromptStory({
         draftId: draft.id, brief: written.brief, title: draft.title, caption: draft.caption, scenes: draft.scenes, format: written.format,
-        style, ...(styleRef && written.design !== "stage" ? { styleRef } : {}), painter, size: board?"portrait":look.size, narrator: look.narrator, ...(look.voice ? { voice: look.voice } : {}), ...(look.gemini ? { gemini: look.gemini } : {}),
+        style, ...(styleRef && written.design !== "stage" ? { styleRef } : {}), painter, size: board?"portrait":look.size, narrator: look.narrator, ...(look.voice ? { voice: look.voice } : {}), ...(look.paxa ? { paxa: look.paxa } : {}), ...(look.gemini ? { gemini: look.gemini } : {}),
         ...makeArgs(written.design, board?"cream":stageLook), ...(board?{familyRevision:board.revision}:{}), faces: { narrator: narratorFaceFor(look.narrator) }, ...(written.figure ? { figure: written.figure } : {}),
       }, customer));
       if (!r) return;
@@ -432,7 +434,7 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
           {withFigure && <FigurePicker value={figure} onChange={setFigure} onPremium={setPremium} />}
         </Step>
         <Step n={4} title={design === "stage" ? "เสียงและขนาด" : "หน้าตาคลิป"} summary="">
-          <LookStep portraitOnly={useFamily||!!board} look={look} pick={pickLook} customer={customer} setCustomer={setCustomer} eleven={eleven} prices={prices} />
+          <LookStep portraitOnly={useFamily||!!board} look={look} pick={pickLook} customer={customer} setCustomer={setCustomer} eleven={eleven} paxa={paxa} prices={prices} />
         </Step>
 
         {/* what it costs and the buttons: pinned to the foot of the tools, always in view */}

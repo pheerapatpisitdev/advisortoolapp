@@ -10,14 +10,16 @@ import { can } from "@/lib/auth/access";
 import { requireMember, requireStaff } from "@/lib/auth/viewer";
 import { elevenVoice } from "@/lib/voice/elevenlabs";
 import { GEMINI_DEFAULT, geminiVoice } from "@/lib/voice/gemini";
+import { paxaVoice } from "@/lib/voice/paxa";
+import { pickedVoice } from "@/lib/voice/picked";
 import { NAMED, sendToCalendar } from "@/lib/quote-video/calendar";
 import { REEL_MAX_SEC } from "@/lib/content/clip";
 import { iHealthyCard } from "@/lib/ihealthy-card";
 import { setupQuery } from "@/lib/quote-video/ihealthy-setup";
 import { WORDS as IH_WORDS } from "@/lib/ihealthy-words";
 import { getContact } from "@/lib/quote-video/contact";
-import { voiceAsked, voiceRefusal } from "@/lib/quote-video/voice-check";
-import { cloudUsable, elevenReady, fallbackReader, geminiUsable } from "@/lib/quote-video/speak";
+import { voiceRefusal } from "@/lib/quote-video/voice-check";
+import { cloudUsable, elevenReady, fallbackReader, geminiUsable, paxaUsable } from "@/lib/quote-video/speak";
 import { promptStoryCaption } from "@/lib/prompt-story/caption";
 import { isPromptStory, paints, promptPicturePrice } from "@/lib/prompt-story/types";
 import { formatBaht } from "@/lib/wallet/money";
@@ -28,7 +30,7 @@ import { paidLine } from "@/lib/quote-video/paid-line";
 import { boardClipDays, clipStates } from "@/lib/quote-video/rows";
 import { CANCELLED, cancelVideo, clipEstimates, clipSize, costView, createVideo, pressId, videoPrice, deleteVideo, listVideos, savePost, videoLink, videoOf, voiceFullUntil, type CostView, type VideoRow, type VideoStatus } from "@/lib/quote-video/make";
 import { clipKind, DEFAULT_ESTIMATES, readNote, type ProgressState } from "@/lib/quote-video/progress";
-import { bangkokClock, googleInPlace, VOICE_FULL } from "@/lib/quote-video/voice-quota";
+import { bangkokClock, readInPlace, VOICE_FULL } from "@/lib/quote-video/voice-quota";
 import { sizeOf, type VideoSize } from "@/lib/quote-video/timeline";
 import { cleanCustomerName, pageCaption, personOf, planInput, productOf, quoteVideoFacts, riderShort, type Product, type VideoInput } from "@/lib/quote-video/script";
 import { paPlanOf } from "@/lib/quote-video/pa";
@@ -138,8 +140,10 @@ export type Made = { ok: true; id: string } | { ok: false; error: string; needCo
 /** how a clip's voice reads in the list of clips; a voice no longer listed reads as ElevenLabs */
 const voiceLabel = (id: string) => (elevenVoice(id) ? `เสียง ${elevenVoice(id)!.name}` : "เสียง ElevenLabs");
 /** " · เสียง X" for the voice a clip asked for */
-const voiceWord = (input: { voice?: string; gemini?: string }) => {
+const voiceWord = (input: { voice?: string; paxa?: string; gemini?: string }) => {
   if (input.voice) return ` · ${voiceLabel(input.voice)}`;
+  const paxa = paxaVoice(input.paxa);
+  if (paxa) return ` · เสียง ${paxa.name}`;
   // one of Gemini's 30 by name (owner, 2026-10-17); Kore and Orus were never named
   const gemini = geminiVoice(input.gemini);
   return gemini && gemini.name !== GEMINI_DEFAULT[gemini.sex] ? ` · เสียง ${gemini.name}` : "";
@@ -204,7 +208,7 @@ export interface VoiceQuota { until: string | null; clock: string | null; fallba
 export async function voiceQuota(): Promise<VoiceQuota | null> {
   await requireMember();
   // the Gemini voice on Cloud has no day cap: nothing to warn about (owner, 2026-10-20)
-  if (await cloudUsable()) return null;
+  if ((await cloudUsable()) || (await paxaUsable())) return null;
   const [until, on] = await Promise.all([
     voiceFullUntil().catch((e) => {
       console.error("voice quota not read:", e instanceof Error ? e.message : "unknown error");
@@ -259,24 +263,23 @@ export async function fhcChoices(also?: string): Promise<FhcChoice[]> {
  * วิดีโอสรุป FHC (owner, 2026-10-12): one saved customer's check as a clip. The figures are copied
  * from the check as it was saved; the name goes in only when the agent leaves it ticked.
  */
-export async function makeFhcVideo(customerId: string, withName: boolean, v: { narrator?: "F" | "M"; voice?: string; gemini?: string; size?: VideoSize; theme?: string; myColor?: string; mascot?: boolean; noMusic?: boolean }, press?: string, dupOk?: boolean): Promise<Made> {
+export async function makeFhcVideo(customerId: string, withName: boolean, v: { narrator?: "F" | "M"; voice?: string; paxa?: string; gemini?: string; size?: VideoSize; theme?: string; myColor?: string; mascot?: boolean; noMusic?: boolean }, press?: string, dupOk?: boolean): Promise<Made> {
   const viewer = await requireMember();
   const closed = await closedFor(viewer, "quote-video");
   if (closed) return { ok: false, error: closed };
   if (typeof customerId !== "string") return { ok: false, error: "เลือกลูกค้า" };
   const c = await getCustomer(viewer, customerId, can(viewer, "owner")).catch(() => null);
   if (!c || c.kind !== "fhc") return { ok: false, error: "ไม่พบลูกค้าคนนี้ในรายชื่อ FHC ของคุณ" };
-  const eleven = voiceAsked(v?.voice);
-  const gemini = eleven ? undefined : geminiVoice(v?.gemini);
+  const voice = pickedVoice(v);
   const contact = await getContact(viewer.agentId);
   if (!(contact.name || viewer.name).trim() || !contact.phone) {
     return { ok: false, needContact: true, error: "ใส่ชื่อและเบอร์ในบัญชีของฉันก่อน ลูกค้าจะเห็นตอนท้ายวิดีโอนะครับ" };
   }
-  const full = await voiceRefusal(eleven?.id);
+  const full = await voiceRefusal(voice);
   if (full) return { ok: false, error: full };
   const input: FhcVideoInput = {
     product: "FHC", customerId: c.id, age: c.age, sex: c.sex,
-    narrator: eleven ? eleven.sex : gemini ? gemini.sex : v?.narrator === "M" ? "M" : "F", ...(eleven ? { voice: eleven.id } : {}), ...(gemini ? { gemini: gemini.name } : {}),
+    ...voice,
     style: "motion", length: "full", size: sizeOf(v ?? {}), fhc: fhcVideoFacts(c),
     // the Motion Graphic look, as วิดีโอนำเสนอ's (owner, 2026-10-17); น้ำเงินทอง is no field at all
     ...lookOf(v?.theme, v?.myColor),
@@ -326,19 +329,17 @@ export async function makeStoryVideo(v: Omit<Partial<StoryVideoInput>, "figure" 
   const viewer = await requireMember();
   const closed = await closedFor(viewer, "story-clip");
   if (closed) return { ok: false, error: closed };
-  const eleven = voiceAsked(v?.voice);
-  const gemini = eleven ? undefined : geminiVoice(v?.gemini);
-  const asked = checkedStory(v ?? {}, eleven ? eleven.sex : gemini ? gemini.sex : v?.narrator === "M" ? "M" : "F", eleven?.id);
+  const voice = pickedVoice(v);
+  const asked = checkedStory(v ?? {}, voice.narrator, voice.voice);
   if (typeof asked === "string") return { ok: false, error: asked };
   // ตั้งค่าส่วนตัว (owner, 2026-11-14): what the agent hid goes with the clip (story-objection.ts, story-knowledge.ts)
   const hide = await hiddenFor(viewer.agentId);
-  const kept: StoryVideoInput = hide.length ? { ...asked, hide } : asked;
-  const input: StoryVideoInput = gemini ? { ...kept, gemini: gemini.name } : kept;
+  const input: StoryVideoInput = { ...asked, ...voice, ...(hide.length ? { hide } : {}) };
   const contact = await getContact(viewer.agentId);
   if (!(contact.name || viewer.name).trim() || !contact.phone) {
     return { ok: false, needContact: true, error: "ใส่ชื่อและเบอร์ในบัญชีของฉันก่อน ลูกค้าจะเห็นตอนท้ายวิดีโอนะครับ" };
   }
-  const full = await voiceRefusal(input.voice);
+  const full = await voiceRefusal(voice);
   if (full) return { ok: false, error: full };
   try {
     const made = await createVideo(viewer, input, cleanCustomerName(customer), pressId(press), { dupOk: dupOk === true });
@@ -751,7 +752,10 @@ export async function keepPostText(id: string, text: unknown): Promise<{ ok: tru
 
 const voiceSwapOf = (v: VideoRow): string | null => {
   const google = v.cost_parts?.googleVoice;
-  return google ? googleInPlace(elevenVoice((v.input as { voice?: string }).voice)?.name ?? "ElevenLabs", google) : null;
+  const by = v.cost_parts?.readBy ?? (google ? `Google (${google})` : null);
+  if (!by) return null;
+  const { voice, paxa } = v.input as { voice?: string; paxa?: string };
+  return readInPlace((paxa && !voice ? paxaVoice(paxa)?.name : elevenVoice(voice)?.name) ?? (voice ? "ElevenLabs" : "Paxa"), by, Boolean(voice) || !paxa);
 };
 const isVoiceFull = (v: VideoRow) => v.status === "failed" && Boolean(v.error?.startsWith(VOICE_FULL));
 
