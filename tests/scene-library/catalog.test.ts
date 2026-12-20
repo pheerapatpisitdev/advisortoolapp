@@ -118,11 +118,11 @@ describe("catalogue", () => {
     // โน้ตแปะ left วิดีโอนำเสนอ (owner, 2026-11-21, ก ก)
     expect(libraryItem("look-sticky")).toBeUndefined();
     for (const m of MUSIC_MOODS) expect(libraryItem(`fx-music-${m}`)?.ready).toBe(true);
-    // เสียงเอฟเฟกต์ตรงจังหวะสำคัญ = the clip's own sounds: a whoosh at each join, a ding as a figure lands
+    // เสียงเอฟเฟกต์ตรงจังหวะสำคัญ = the clip's own sounds: a click at each join, a ding as a figure lands
     expect(libraryItem("fx-sound-beats")?.ready).toBe(true);
-    expect(SOUNDS).toContain("whoosh");
+    expect(SOUNDS).toContain("click");
     expect(SOUNDS).toContain("ding");
-    expect(joinCues([{ start: 0 }, { start: 3 }]).map((c) => c.sound)).toEqual(["whoosh"]);
+    expect(joinCues([{ start: 0 }, { start: 3 }]).map((c) => c.sound)).toEqual(["click"]);
     for (const s of SOUNDS) expect(existsSync(join(process.cwd(), "remotion/public/fx", `${s}.mp3`)), s).toBe(true);
   });
   it("ไวต์บอร์ด นีออน บลูพริ้นท์ are ready, with a still and links into both forms", () => {

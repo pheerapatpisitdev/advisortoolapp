@@ -215,8 +215,8 @@ export function Clip(p: ClipProps) {
           );
         })}
         <Audio src={/^https?:\/\//.test(p.audio) ? p.audio : staticFile(p.audio)} />
-        {/* the whooshes alone, as ตัวหนังสือเด้ง has them: the recipe's own entrances carry the rest */}
-        {p.fx ? <FxSound music={p.fx.music} cues={quoteCues(p.scenes, p.facts, false).filter((c) => c.sound === "whoosh")} scenes={p.scenes} total={p.total} fps={fps} /> : null}
+        {/* the joins' clicks alone, as ตัวหนังสือเด้ง has them: the recipe's own entrances carry the rest */}
+        {p.fx ? <FxSound music={p.fx.music} cues={quoteCues(p.scenes, p.facts, false).filter((c) => c.sound === "click")} scenes={p.scenes} total={p.total} fps={fps} /> : null}
       </AbsoluteFill>
     );
   }
@@ -291,7 +291,7 @@ export function Clip(p: ClipProps) {
       {fest ? festivalFront(fest.key, fest.greeting, w, h) : null}
       {p.theme === "mine" && p.myColor ? mineFront(p.myColor, p.contact, w, h) : null}
       <Audio src={/^https?:\/\//.test(p.audio) ? p.audio : staticFile(p.audio)} />
-      {p.fx ? <FxSound music={p.fx.music} cues={p.theme === "kinetic" ? quoteCues(p.scenes, p.facts, false).filter((c) => c.sound === "whoosh") : quoteCues(p.scenes, p.facts, !p.size || p.size === "portrait")} scenes={p.scenes} total={p.total} fps={fps} /> : null}
+      {p.fx ? <FxSound music={p.fx.music} cues={p.theme === "kinetic" ? quoteCues(p.scenes, p.facts, false).filter((c) => c.sound === "click") : quoteCues(p.scenes, p.facts, !p.size || p.size === "portrait")} scenes={p.scenes} total={p.total} fps={fps} /> : null}
     </AbsoluteFill>
   );
 }

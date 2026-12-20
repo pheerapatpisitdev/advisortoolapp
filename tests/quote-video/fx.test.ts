@@ -49,9 +49,9 @@ describe("the music", () => {
 });
 
 describe("the sound effects", () => {
-  it("whoosh at each join after the first, a little ahead of it", () => {
+  it("a click at each join after the first, on the join", () => {
     expect(joinCues([{ start: 0 }, { start: 5 }, { start: 9 }])).toEqual([
-      { at: 4.8, sound: "whoosh", volume: 0.5 }, { at: 8.8, sound: "whoosh", volume: 0.5 },
+      { at: 5, sound: "click", volume: 0.3 }, { at: 9, sound: "click", volume: 0.3 },
     ]);
   });
 
@@ -65,7 +65,7 @@ describe("the sound effects", () => {
     const at = (key: string, start: number) => ({ key, start, voiceSec: 6, voice: "" });
     const cues = quoteCues([at("lead", 0), at("price", 10), at("cover", 20), at("contact", 30)], facts, true);
     const sounds = cues.map((c) => c.sound);
-    expect(sounds.filter((s) => s === "whoosh")).toHaveLength(3);
+    expect(sounds.filter((s) => s === "click")).toHaveLength(3);
     expect(sounds).toContain("ding");
     expect(sounds).toContain("coins");
     // cover's house and contact's phone
