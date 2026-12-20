@@ -20,6 +20,7 @@ import { countAt, H, LEAD, W, wordTimes } from "./timeline";
 import type { Extra } from "./told";
 import { preparedLine, wordsOf } from "./video-words";
 import { allPlansFrame, allPlansSpec } from "./ihealthy-all-plans-motion";
+import { creditOf } from "@/lib/quote-video/credit";
 
 /**
  * The Motion Graphic style of วิดีโอนำเสนอ (owner, 2026-10-11: "แค่โมชันกราฟิกอธิบายแบบประกัน",
@@ -316,7 +317,7 @@ export interface MotionContext {
   extra?: Extra;
   customer: string;
   narrator?: "F" | "M";
-  contact: { name: string; phone: string; line?: string; more?: string; photo?: string };
+  contact: { name: string; phone: string; line?: string; more?: string; photo?: string; credit?: string };
   words: string[];
   voiceSec: number;
   /** the opening's picture where the clip's theme has its own (themes.tsx); the shield and the family otherwise */
@@ -1842,7 +1843,7 @@ export function motionFrame(key: SceneKey, c: MotionContext, t: number) {
         </div>
       ) : null}
       <Subtitle words={c.words} t={t} voiceSec={c.voiceSec} />
-      <div style={abs({ left: 0, width: W, bottom: 34, justifyContent: "center", fontSize: 26, color: WHITE, opacity: 0.6 })}>Application by www.advisortool.app</div>
+      {creditOf(c.contact) ? <div style={abs({ left: 0, width: W, bottom: 34, justifyContent: "center", fontSize: 26, color: WHITE, opacity: 0.6 })}>{creditOf(c.contact)}</div> : null}
     </div>
   );
 }

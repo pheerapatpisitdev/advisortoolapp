@@ -3,6 +3,7 @@ import type { Level } from "@/lib/fhc/health";
 import type { FhcSceneKey, FhcVideoFacts } from "./fhc";
 import { a, abs, box, El, look, stroke, Subtitle, type Anim } from "./motion";
 import { H, W } from "./timeline";
+import { creditOf } from "@/lib/quote-video/credit";
 
 /**
  * วิดีโอสรุป FHC's six scenes, in the Motion Graphic world of motion.tsx (the same navy, the
@@ -58,7 +59,7 @@ export interface FhcMotionContext {
   facts: FhcVideoFacts;
   customer: string;
   narrator?: "F" | "M";
-  contact: { name: string; phone: string; line?: string; more?: string; photo?: string };
+  contact: { name: string; phone: string; line?: string; more?: string; photo?: string; credit?: string };
   words: string[];
   voiceSec: number;
 }
@@ -293,7 +294,7 @@ export function fhcFrame(key: FhcSceneKey, c: FhcMotionContext, t: number) {
     <div style={{ display: "flex", position: "relative", width: W, height: H, background: "transparent", fontFamily: "Plex", color: WHITE }}>
       {body}
       <Subtitle words={c.words} t={t} voiceSec={c.voiceSec} />
-      <div style={abs({ left: 0, width: W, bottom: 34, justifyContent: "center", fontSize: 26, color: WHITE, opacity: 0.6 })}>Application by www.advisortool.app</div>
+      {creditOf(c.contact) ? <div style={abs({ left: 0, width: W, bottom: 34, justifyContent: "center", fontSize: 26, color: WHITE, opacity: 0.6 })}>{creditOf(c.contact)}</div> : null}
     </div>
   );
 }

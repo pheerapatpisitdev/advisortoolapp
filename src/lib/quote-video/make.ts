@@ -393,6 +393,8 @@ async function contactOf(agentId: string, agentName: string): Promise<Contact> {
     name: contactRow.name || agentName, phone: contactRow.phone,
     ...(contactRow.line ? { line: contactRow.line } : {}),
     ...(contactRow.more ? { more: contactRow.more } : {}),
+    // the agent's own credit line at the foot of the clip, in place of the site's (owner, 2026-12-21)
+    ...(contactRow.credit ? { credit: contactRow.credit } : {}),
     ...(await photoDataUri(contactRow.photoPath).then((p) => (p ? { photo: p } : {}))),
   };
 }

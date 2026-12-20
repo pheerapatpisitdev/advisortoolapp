@@ -5,6 +5,7 @@ import { gatePage } from "@/lib/auth/viewer";
 import { getContact, photoUrl } from "@/lib/quote-video/contact";
 import { AccountForm } from "./AccountForm";
 import { ContactForm } from "./ContactForm";
+import { CreditForm } from "./CreditForm";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "บัญชีของฉัน | AdvisorTool" };
@@ -18,7 +19,7 @@ export default async function AccountPage() {
   const viewer = await gatePage("/studio/account");
   const contact = await getContact(viewer.agentId).catch((e) => {
     console.error("contact not read:", e);
-    return { name: "", phone: "", line: "", more: "", photoPath: null };
+    return { name: "", phone: "", line: "", more: "", photoPath: null, credit: "" };
   });
   const photo = await photoUrl(contact.photoPath);
   // the gate has already sent a member with no สำนักงาน to สมัครสมาชิก
@@ -31,6 +32,7 @@ export default async function AccountPage() {
         <h1 className="text-xl font-semibold">บัญชีของฉัน</h1>
       )}
       <ContactForm accountName={viewer.name} name={contact.name} phone={contact.phone} line={contact.line} more={contact.more} photo={photo} />
+      <CreditForm credit={contact.credit} />
     </div>
   );
 }

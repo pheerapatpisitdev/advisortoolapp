@@ -3,7 +3,8 @@ import { revalidatePath } from "next/cache";
 import { cleanName, cleanOffice } from "@/lib/auth/member";
 import { setProfile } from "@/lib/auth/member-store";
 import { requireMember } from "@/lib/auth/viewer";
-import { cleanContactName, cleanLine, cleanMore, cleanPhone, MORE_MAX, NAME_MAX, photoUrl, saveContact, savePhoto } from "@/lib/quote-video/contact";
+import { cleanContactName, cleanLine, cleanMore, cleanPhone, MORE_MAX, NAME_MAX, photoUrl, saveContact, saveCredit, savePhoto } from "@/lib/quote-video/contact";
+import { cleanCredit, CREDIT_MAX } from "@/lib/quote-video/credit";
 
 export type Result = { ok: true } | { ok: false; error: string };
 
@@ -68,4 +69,21 @@ export async function saveMyPhoto(form: FormData): Promise<Result & { url?: stri
     console.error("photo not saved:", e);
     return { ok: false, error: "บันทึกรูปไม่สำเร็จ ลองใหม่อีกครั้ง" };
   }
+}
+
+/**
+ * The line at the foot of every Studio clip (owner, 2026-12-21): the agent's own name, phone or licence number in place
+ * of "Application by www.advisortool.app". Empty leaves the foot bare.
+ */
+export async function saveMyCredit(credit: string): Promise<Result> {
+  const viewer = await requireMember();
+  const c = cleanCredit(credit);
+  if (c === null) return { ok: false, error: `ลายน้ำได้ไม่เกิน ${CREDIT_MAX} ตัวอักษร บรรทัดเดียว` };
+  try {
+    await saveCredit(viewer.agentId, c);
+  } catch (e) {
+    console.error("credit not saved:", e);
+    return { ok: false, error: "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง" };
+  }
+  return { ok: true };
 }
