@@ -81,8 +81,11 @@ for p in "${pids[@]}"; do
 done
 
 # 4. the job the app will start
-g run jobs create "$JOB" --region "$REGION" --image "$IMAGE" --cpu 8 --memory 8Gi --max-retries 0 --task-timeout 900 \
-  --service-account "clip-runner@$PROJECT.iam.gserviceaccount.com"
+#    (another run of this script for the same drawing may have made it while this one rendered)
+if ! g run jobs describe "$JOB" --region "$REGION" >/dev/null 2>&1; then
+  g run jobs create "$JOB" --region "$REGION" --image "$IMAGE" --cpu 8 --memory 8Gi --max-retries 0 --task-timeout 900 \
+    --service-account "clip-runner@$PROJECT.iam.gserviceaccount.com"
+fi
 g run jobs add-iam-policy-binding "$JOB" --region "$REGION" \
   --member "serviceAccount:clip-render@$PROJECT.iam.gserviceaccount.com" --role roles/run.jobsExecutorWithOverrides >/dev/null
 
