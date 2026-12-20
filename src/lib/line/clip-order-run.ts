@@ -17,6 +17,7 @@ import { quoteVideoFacts, type VideoInput } from "@/lib/quote-video/script";
 import { NOT_PRICED, startQuoteClip } from "@/lib/quote-video/start";
 import { siteUrl } from "@/lib/site-url";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { FREE_USE } from "@/lib/wallet/note";
 import { walletPrices } from "@/lib/wallet/store";
 
 /**
@@ -124,7 +125,7 @@ export async function orderCost(viewer: Viewer, input: VideoInput): Promise<Orde
   const view = await costView(viewer);
   switch (view.kind) {
     case "staff":
-      return { ok: true, line: "ไม่ตัดเงิน (บัญชีแอดมิน)", price: "" };
+      return { ok: true, line: view.freeUse ? `ไม่ตัดเงิน (${FREE_USE})` : "ไม่ตัดเงิน (บัญชีแอดมิน)", price: "" };
     case "free":
       return { ok: true, line: `ใช้สิทธิ์ฟรี · เหลือ ${view.left} ครั้ง`, price: "(ฟรี)" };
     case "closed":

@@ -45,6 +45,18 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
       </div>
     );
   }
+  if (viewer.freeUse) {
+    // ใช้ฟรี from /admin/team: nothing is charged, so no balance or top-up (owner chose ก, 2026-12-20, mockup https://claude.ai/artifact/Xk2SojrZdPKeyLwAnz7q4W)
+    return (
+      <div className="mx-auto max-w-xl space-y-3">
+        <div className="flex items-baseline justify-between rounded-lg border border-[var(--ct-line)] px-4 py-3">
+          <span>เครดิต</span>
+          <span className="text-xl font-bold text-[var(--ct-accent)]">ไม่จำกัด</span>
+        </div>
+        <p className="text-sm text-[var(--ct-mute)]">บัญชีนี้ใช้ AI ใน Studio ได้ฟรี ไม่ต้องเติมเงินครับ</p>
+      </div>
+    );
+  }
   // read first: it writes a UnitClub agent's starter credit the first time (owner, 2026-10-18)
   const wallet = await walletStatus(viewer.agentId).catch(() => ({ satang: 0, own: 0, credit: 0, frozen: false }));
   const [settings, entries, allowance, videosLeft, lots] = await Promise.all([

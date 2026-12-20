@@ -6,7 +6,7 @@ import { runLater } from "@/lib/later";
 import { NOT_PRICED, startQuoteClip } from "@/lib/quote-video/start";
 import { clipProduce } from "@/lib/quote-video/jobs";
 import { myPages } from "@/lib/auth/pages";
-import { can } from "@/lib/auth/access";
+import { can, paysNothing } from "@/lib/auth/access";
 import { requireMember, requireStaff } from "@/lib/auth/viewer";
 import { elevenVoice } from "@/lib/voice/elevenlabs";
 import { GEMINI_DEFAULT, geminiVoice } from "@/lib/voice/gemini";
@@ -556,9 +556,10 @@ export async function myVideos(board: Board = "quote", size: number = SHELF_STEP
   const making = (v: VideoRow) => v.status === "drawing" || v.status === "rendering";
   const est = list.some(making) ? await clipEstimates().catch(() => DEFAULT_ESTIMATES) : DEFAULT_ESTIMATES;
   const now = Date.now();
-  const owner = can(viewer, "owner");
+  // the owner, or an agent given ใช้ฟรี (2026-12-20): a redraw is named no price
+  const free = paysNothing(viewer);
   const mayRedraw = mayPromptStory(viewer);
-  const prices = !owner && list.some((v) => v.status === "done" && isPromptStory(v.input)) ? await walletPrices().catch(() => null) : null;
+  const prices = !free && list.some((v) => v.status === "done" && isPromptStory(v.input)) ? await walletPrices().catch(() => null) : null;
   const progressOf = (v: VideoRow) => progressAt(v, est, now);
   // ยกเลิกการสร้าง (owner chose 1ก, 2026-11-28): a clip being made for the first time may be cancelled; one cancelled says so
   const endOf = (v: VideoRow) => ({
@@ -606,7 +607,7 @@ export async function myVideos(board: Board = "quote", size: number = SHELF_STEP
         status: v.status, error: v.error, voiceFull: isVoiceFull(v), voiceSwap: voiceSwapOf(v), progress: progressOf(v), ...endOf(v),
         overReel: Number(v.duration_sec ?? 0) > REEL_MAX_SEC, fileName: file, ...(await links(file)), paid: paidLine(v), post: clipPost(v.post_text),
         // only who may make a คลิปตามโจทย์ may draw a scene again (redrawPicture refuses the rest, owner 2026-10-18)
-        ...(v.status === "done" && mayRedraw && (owner || prices) ? { redraw: { scenes: input.scenes.length, price: owner || !prices ? null : priceBaht(promptPicturePrice(input, prices)), devices: input.scenes.flatMap((x, i) => (!paints(x, input.design) ? [i] : [])) } } : {}),
+        ...(v.status === "done" && mayRedraw && (free || prices) ? { redraw: { scenes: input.scenes.length, price: free || !prices ? null : priceBaht(promptPicturePrice(input, prices)), devices: input.scenes.flatMap((x, i) => (!paints(x, input.design) ? [i] : [])) } } : {}),
       };
     }
     const input = v.input;

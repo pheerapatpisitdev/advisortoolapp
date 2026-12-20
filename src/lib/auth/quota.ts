@@ -4,7 +4,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { formatBaht, holdSatang, holdSatangFor } from "@/lib/wallet/money";
 import type { RoundPass } from "@/lib/wallet/round";
 import { holdWallet, walletFrozen, walletSettings } from "@/lib/wallet/store";
-import { can, type Viewer } from "./access";
+import { paysNothing, type Viewer } from "./access";
 import { demoRefusal } from "./demo";
 
 /**
@@ -33,7 +33,7 @@ export const AI_ROUNDS = ["ai-write", "ai-recruit", "ai-claim", "ai-draw", "ai-k
 export type AiRound = (typeof AI_ROUNDS)[number];
 
 export interface Allowance {
-  /** null for the owner: no allowance of their own */
+  /** null for the owner and an agent given ใช้ฟรี: no allowance of their own */
   limit: number | null;
   used: number;
 }
@@ -70,7 +70,7 @@ export async function freeWindow(viewer: Viewer): Promise<FreeWindow> {
 
 export async function allowanceOf(viewer: Viewer): Promise<Allowance> {
   // the บัญชีสาธิต has no allowance either: free under its daily cap (owner chose 2ข, 2026-11-11)
-  if (can(viewer, "owner") || viewer.kind === "demo") return { limit: null, used: 0 };
+  if (paysNothing(viewer) || viewer.kind === "demo") return { limit: null, used: 0 };
   // display pages: an unreadable pass throws, as an unreadable count does
   const { limit, from } = await freeWindow(viewer);
   const { count, error } = await supabaseAdmin().from("ins_audit").select("id", { count: "exact", head: true })
@@ -140,8 +140,9 @@ async function takeFreeRound(viewer: Viewer, round: AiRound, target: string | nu
  */
 export async function takeRound(viewer: Viewer, round: AiRound, target: string | null = null, hold?: number | { satang: number }): Promise<RoundPass> {
   // the owner has no allowance to count against; the content ceiling covers them. Assistants
-  // used to be let through here too, until the owner gave them wallets (2026-10-02)
-  if (can(viewer, "owner")) return { ok: true, paidBy: "staff", agentId: viewer.agentId };
+  // used to be let through here too, until the owner gave them wallets (2026-10-02). An agent
+  // given ใช้ฟรี on /admin/team is free the same way (owner, 2026-12-20)
+  if (paysNothing(viewer)) return { ok: true, paidBy: "staff", agentId: viewer.agentId };
   // the บัญชีสาธิต pays nothing, under the daily cap the owner set (owner chose 2ข, 2026-11-11)
   if (viewer.kind === "demo") {
     const refusal = await demoRefusal();

@@ -6,7 +6,7 @@ import { speakClip } from "./speak";
 import { spokenWordTimes } from "./voice-timing";
 import { sayNumbers } from "./say-numbers";
 import { valueTableChart } from "@/lib/quote-card";
-import { can } from "@/lib/auth/access";
+import { can, paysNothing } from "@/lib/auth/access";
 import type { Viewer } from "@/lib/auth/access";
 import { memberAccess, PASS_EXPIRED, PASS_UNREADABLE, passOpen } from "@/lib/members/access";
 import { siteUrl } from "@/lib/site-url";
@@ -120,7 +120,8 @@ export const isQuoteInput = (v: ClipInput): v is VideoInput => !isFhcInput(v) &&
 /** How the next clip would be paid for, as the board says it under the button. */
 export type CostView =
   /** demo: the บัญชีสาธิต, which says so instead of เจ้าของใช้ฟรี (2026-11-11) */
-  | { kind: "staff"; demo?: true }
+  /** freeUse: an agent given ใช้ฟรี (owner, 2026-12-20), who is not the owner either */
+  | { kind: "staff"; demo?: true; freeUse?: true }
   /** walletOff: the wallet is shut, so a คลิปตามโจทย์'s pictures (paid even on a free clip) cannot be */
   | { kind: "free"; left: number; of: number; walletOff?: true }
   /** the price of each look (an FHC summary its own), and whether the wallet holds it */
@@ -135,6 +136,7 @@ export async function costView(viewer: Viewer): Promise<CostView> {
   // the บัญชีสาธิต pays nothing, as the owner (owner chose 2ข, 2026-11-11); its daily cap is asked at the press
   if (viewer.kind === "demo") return { kind: "staff", demo: true };
   if (can(viewer, "owner")) return { kind: "staff" };
+  if (viewer.freeUse) return { kind: "staff", freeUse: true };
   const { limit, from } = await freeClips(viewer);
   const used = await freeUsed(viewer.agentId, from);
   const s = await walletSettings().catch(() => null);
@@ -210,7 +212,7 @@ export async function createVideo(viewer: Viewer, input: ClipInput, customer: st
     // free under the daily cap the owner set (owner chose 2ข, 2026-11-11)
     const refusal = await demoRefusal();
     if (refusal) return { refusal };
-  } else if (!can(viewer, "owner")) {
+  } else if (!paysNothing(viewer)) {
     // an outside member makes clips while their pass is live (owner, 2026-10-13); unreadable refuses
     access = await memberAccess(viewer).catch((e) => {
       console.error("quote video refused, pass unreadable:", e);
@@ -1158,7 +1160,7 @@ export async function redrawPicture(
   if (viewer.kind === "demo") {
     const refusal = await demoRefusal();
     if (refusal) return { ok: false, error: refusal };
-  } else if (!can(viewer, "owner")) {
+  } else if (!paysNothing(viewer)) {
     // as createVideo: an outside member pays while their pass is live
     const access = await memberAccess(viewer).catch(() => null);
     if (!access) return { ok: false, error: PASS_UNREADABLE };

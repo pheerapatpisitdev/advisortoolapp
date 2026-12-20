@@ -25,6 +25,7 @@ import { GI, PRODUCT_LIMITS } from "@/lib/group-insurance/data";
 import type { ElevenChoice } from "@/lib/voice/elevenlabs";
 import { priceBaht, videoPriceKey, type PriceKey, type Prices } from "@/lib/wallet/prices";
 import { formatBaht } from "@/lib/wallet/money";
+import { FREE_USE } from "@/lib/wallet/note";
 import type { VideoBrief, WrittenLines } from "@/lib/quote-video/brief";
 import { REWRITES, StoryBrief, type ScriptState } from "./StoryBrief";
 import type { VideoSize } from "@/lib/quote-video/timeline";
@@ -55,7 +56,7 @@ const label = "mb-1 block text-sm font-medium";
  */
 export function costLine(c: CostView | null, key: PriceKey, total?: number): { text: string; blocked: boolean; topUp: boolean } | null {
   if (!c) return null;
-  if (c.kind === "staff") return { text: c.demo ? "บัญชีทดลอง ใช้ฟรี" : "เจ้าของใช้ฟรี", blocked: false, topUp: false };
+  if (c.kind === "staff") return { text: c.demo ? "บัญชีทดลอง ใช้ฟรี" : c.freeUse ? FREE_USE : "เจ้าของใช้ฟรี", blocked: false, topUp: false };
   if (c.kind === "free") return { text: `ใช้วิดีโอฟรี 1 ครั้ง · เหลือ ${c.left}/${c.of} ครั้ง`, blocked: false, topUp: false };
   // an agent who never had free clips is not told they used them up (owner, 2026-10-18)
   if (c.kind === "closed") return { text: c.noFree ? "ตอนนี้ยังใช้เครดิตและกระเป๋าเงินไม่ได้" : "ใช้วิดีโอฟรีครบแล้ว", blocked: true, topUp: false };

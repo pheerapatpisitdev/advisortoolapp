@@ -54,7 +54,7 @@ import { maybeOnPage, onPage, publishView } from "@/lib/content/publish-label";
 import { CLIP_HREF, forClient } from "@/lib/content/clip";
 import { CONCURRENT, clear, move, refused, withdraw } from "@/lib/content/publish-flow";
 import { MIN_AHEAD_MS } from "@/lib/facebook/publish";
-import { can } from "@/lib/auth/access";
+import { can, paysNothing } from "@/lib/auth/access";
 import { myPages, projectPage } from "@/lib/auth/pages";
 import { getViewer, requireMember, requireStaff } from "@/lib/auth/viewer";
 import { getCampaign, listCampaignPieces, type AdCampaign } from "@/lib/ads/campaign-store";
@@ -956,9 +956,10 @@ export async function contentSpend(): Promise<ContentSpend> {
     // the owner has no wallet and uses the tools free (owner, 2026-09-30); assistants have one (2026-10-02)
     const [spent, cap, allowance, wallet] = await Promise.all([
       contentSpentThisMonth(), contentCap(), allowanceOf(viewer),
-      can(viewer, "owner") || viewer.kind === "demo" ? Promise.resolve(null) : walletView(viewer.agentId),
+      paysNothing(viewer) || viewer.kind === "demo" ? Promise.resolve(null) : walletView(viewer.agentId),
     ]);
-    const rounds = allowance.limit === null ? null : { used: allowance.used, limit: allowance.limit, wallet };
+    const rounds: Rounds | null = viewer.freeUse && !can(viewer, "owner") ? { used: 0, limit: 0, free: true }
+      : allowance.limit === null ? null : { used: allowance.used, limit: allowance.limit, wallet };
     if (can(viewer, "owner")) return { spent, cap, rounds };
     // the owner's ceiling and spend are the owner's (2026-10-18): anyone else is told only how much
     // room is left, up to ฿100, which is all the page needs to pick a painter and warn of a round too dear
