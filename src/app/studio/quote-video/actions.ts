@@ -4,6 +4,7 @@ import { mayPromptStory } from "@/lib/prompt-story/access";
 import { asWho } from "@/lib/ai/who";
 import { runLater } from "@/lib/later";
 import { NOT_PRICED, startQuoteClip } from "@/lib/quote-video/start";
+import { PHOTO_CONSENT, readCustomerPhoto } from "@/lib/quote-video/customer-photo";
 import { clipProduce } from "@/lib/quote-video/jobs";
 import { myPages } from "@/lib/auth/pages";
 import { can, paysNothing } from "@/lib/auth/access";
@@ -401,10 +402,18 @@ function setupWords(c: Extract<VideoInput, { product: "IHEALTHY" }>): { line: st
   return { line: card.insuredLine, riders: attached.length ? attached.join(" · ") : "ไม่มี" };
 }
 
-export async function makeVideo(v: VideoInput, customer: string, press?: string, dupOk?: boolean): Promise<Made> {
+export async function makeVideo(v: VideoInput, customer: string, press?: string, dupOk?: boolean, photo?: { jpeg: string; consent: boolean }): Promise<Made> {
   const viewer = await requireMember();
+  // รูปลูกค้า (customer-photo.ts): sent only with the agent's word that the customer agreed
+  let bytes: Buffer | undefined;
+  if (photo) {
+    if (photo.consent !== true) return { ok: false, error: PHOTO_CONSENT };
+    const read = readCustomerPhoto(photo.jpeg);
+    if (typeof read === "string") return { ok: false, error: read };
+    bytes = read;
+  }
   // the steps a clip ordered in the LINE chat starts by too (src/lib/quote-video/start.ts)
-  return startQuoteClip(viewer, v, customer, { press, ask: { dupOk: dupOk === true } });
+  return startQuoteClip(viewer, v, customer, { press, ask: { dupOk: dupOk === true }, ...(bytes ? { photo: bytes } : {}) });
 }
 
 const SEX = { M: "ชาย", F: "หญิง" } as const;

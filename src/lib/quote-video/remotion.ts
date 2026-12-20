@@ -31,7 +31,7 @@ import type { StickStory } from "./stick-story";
  * The version of the drawing code a clip's props are made for: the image refuses props of another
  * (remotion/src/Root.tsx). tests/quote-video/remotion-drawing.test.ts says when it must change.
  */
-export const REMOTION_DRAWING = "bc5fe9417070";
+export const REMOTION_DRAWING = "46f997c387a4";
 
 /**
  * the Cloud Run job that renders them (remotion/cloudrun), started with the same key as clip-ffmpeg: one
@@ -163,6 +163,8 @@ export type ClassicClipProps = FxProps & {
   facts: QuoteVideoFacts;
   narrator: "F" | "M";
   customer: string;
+  /** รูปลูกค้า (owner, 2026-12-21; customer-photo.ts): a link to the customer's photo, drawn in the portrait's place; none = the portrait */
+  customerPhoto?: string;
   contact: MotionContext["contact"];
   chart?: CardChart;
   /** the value scene's pen notes (table-pen.tsx tablePlan); none for บำนาญ 95, whose table carries its own */

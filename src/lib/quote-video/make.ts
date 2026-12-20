@@ -49,6 +49,7 @@ import { festivalGreeting, readFestival } from "./festival";
 import { MY_COLORS, type MyColor } from "@/lib/card-theme";
 import { fxPropsOf, type FxChoice } from "./fx";
 import { fxFor } from "./fx-switch";
+import { CUSTOMER_PHOTO } from "./customer-photo";
 import { clipProps, REMOTION_DRAWING, REMOTION_JOB, storyClipProps, type ClassicClipProps, type ClipProps, type FhcClipProps, type RemotionMotion, type StoryClipProps } from "./remotion";
 import { secondsBetween, type CostParts } from "./run-record";
 import { WIDE_CHART_W } from "./classic-wide";
@@ -999,6 +1000,16 @@ async function scriptFontLinks(id: string, scriptFace?: { family: string; text: 
 }
 
 /**
+ * รูปลูกค้า (customer-photo.ts): a link to the photo the agent sent, for the card only (แอนิเมชันแบบใหม่ draws no photo).
+ * One gone already — a redraw after the clip was done — is no error: the clip gets the age-group portrait.
+ */
+export async function customerPhotoLink(row: { id: string; input: { customerPhoto?: true; art?: "stick" } }): Promise<string | undefined> {
+  if (!row.input.customerPhoto || row.input.art === "stick") return undefined;
+  const { data, error } = await bucket().createSignedUrl(`${row.id}/${CUSTOMER_PHOTO}`, LINK_SECONDS);
+  return error || !data?.signedUrl ? undefined : data.signedUrl;
+}
+
+/**
  * A แบบปกติ clip drawn by Remotion (remotion.ts ClassicClipProps): no frame is drawn here. The narration goes up as
  * one WAV (with a script face for Chinese, Russian, Burmese), and the job gets the clip's facts, each scene's
  * overlay states as planned, its layer, and the table's moves. The render bundle carries the portraits and family photo.
@@ -1017,10 +1028,11 @@ async function cutClassicWithRemotion(
   const urls = (data ?? []).map((d) => d.signedUrl);
   if (e || urls.length !== names.length || urls.some((u) => !u)) throw new Error(`links: ${e?.message ?? "a link is missing"}`);
   lap(`voice${fonts.length ? ` and ${c.scriptFace!.family} (${fonts.length})` : ""} up for Remotion`);
+  const customerPhoto = await customerPhotoLink(row);
   bar.note({ step: "submit", done: 0, of: 0 });
   const { layers, ...drawn } = classic;
   const props: ClassicClipProps = {
-    composition: "ClassicClip", drawing: REMOTION_DRAWING, ...drawn, ...fxPropsOf(row.input), total: c.total, audio: urls[0] as string,
+    composition: "ClassicClip", drawing: REMOTION_DRAWING, ...drawn, ...(customerPhoto ? { customerPhoto } : {}), ...fxPropsOf(row.input), total: c.total, audio: urls[0] as string,
     ...(fonts.length ? { scriptFont: fonts.map((f, i) => ({ url: urls[i + 1] as string, weight: f.weight })) } : {}),
     scenes: c.plans.map((p, i) => ({
       key: p.key as SceneKey, voice: c.script[i].voice, voiceSec: c.secs[i], start: p.start, dur: p.dur, frames: p.frames,

@@ -42,6 +42,8 @@ import { useElevenOff } from "./useElevenOff";
 import { VIDEO_LANGS, type VideoLang } from "@/lib/quote-video/video-words";
 import { LANG_NAME } from "@/lib/ihealthy-lang";
 import { shelfSize } from "./shelf";
+import { CustomerPhoto, type CustomerPhotoPick } from "./CustomerPhoto";
+import { PHOTO_CONSENT } from "@/lib/quote-video/customer-photo";
 
 const chip = (on: boolean) =>
   `min-h-11 rounded-full border px-4 py-1.5 text-sm ${on ? "border-[var(--ct-solid)] bg-[var(--ct-soft)] font-medium text-[var(--ct-accent)]" : "border-[var(--ct-line)] text-[var(--ct-mute)] hover:bg-[var(--ct-ground)]"}`;
@@ -282,6 +284,8 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
   useEffect(() => {
     try { if (localStorage.getItem(ART_KEY) === "stick") setArt("stick"); } catch { /* storage closed: แบบธรรมดา stands */ }
   }, []);
+  // รูปลูกค้า (owner chose 1, 2026-12-21): kept for this page only, never stored in the browser
+  const [photo, setPhoto] = useState<CustomerPhotoPick | null>(null);
   function pickArt(a: "card" | "stick") {
     setArt(a);
     try { localStorage.setItem(ART_KEY, a); } catch { /* not remembered, still used */ }
@@ -462,6 +466,8 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
   const foreign = kind === "quote" && product === "IHEALTHY" && lang !== "th";
   /** the stick-figure stage: Thai only, as the server keeps it (check-input.ts) */
   const art = artAsked && !foreign;
+  // รูปลูกค้า: แบบธรรมดา's card only (แอนิเมชันแบบใหม่ and Motion draw no photo)
+  const photoOn = kind === "quote" && !allOn && !art && !foreign;
   /** the length the form's own chips give; a recipe clip is the 15-second one whatever was picked (below) */
   const baseLength: VideoLength = allOn || (foreign && pickedLength !== "short") ? "full" : pickedLength;
   // โจทย์การเล่า (owner, 2026-10-13): a new agent starts on ให้ระบบเลือก, so every clip opens on a hook
@@ -670,6 +676,9 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
 
   async function make(dupOk = false) {
     if (!pressing.free()) return;
+    // the photo goes only with แบบธรรมดา's card, and only with the agent's word that the customer agreed
+    const sendPhoto = kind === "quote" && photoOn && photo ? photo : null;
+    if (sendPhoto && !sendPhoto.consent) { setError({ text: PHOTO_CONSENT }); return; }
     setBusy(true);
     setError(null);
     // สุ่มให้: one of the recipes that fit, never the one this browser made last where another fits
@@ -677,7 +686,7 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
     try {
       const r = await pressing.run((press, ok) => kind === "fhc"
         ? makeFhcVideo(fhcId, withName, { narrator, ...(voice ? { voice } : {}), ...(gemini ? { gemini } : {}), size, theme, ...(mascot ? { mascot: true } : {}), ...(fx && !music ? { noMusic: true } : {}) }, press, ok)
-        : makeVideo(recipe ? { ...input(true), recipe } : input(), customer, press, ok), dupOk);
+        : makeVideo(recipe ? { ...input(true), recipe } : input(), customer, press, ok, sendPhoto ?? undefined), dupOk);
       if (!r) return;
       if (!r.ok) {
         // the same clip still being made is a question (DuplicateAsk), not an error
@@ -689,6 +698,8 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
         // the next clip gets its own three tries
         setRewrites(REWRITES);
         setScript(null);
+        // one customer's photo never carries over to the next clip
+        setPhoto(null);
       }
       setCost(await myCost());
     } catch {
@@ -868,6 +879,7 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
               </div>
               <p className="mt-1 text-xs text-[var(--ct-mute)]">{art ? "ตัวการ์ตูนเส้นบนเวทีมืด เล่าเรื่องตามเสียงพากย์ ตัวเลขทองขึ้นตามที่พูด · แนวตั้งเท่านั้น ราคาเท่าเดิม" : "การ์ด รูปครอบครัว และตารางมูลค่า แบบเดียวกับใบเสนอ"}</p>
             </div>}
+            {photoOn && <CustomerPhoto value={photo} onChange={setPhoto} label={label} />}
             {/* a recipe has its own length: the row folds into the line under การเล่า */}
             {!recipeOn && <div>
               <span className={label}>ความยาว</span>
