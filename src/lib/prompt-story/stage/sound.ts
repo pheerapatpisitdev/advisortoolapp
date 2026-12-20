@@ -1,3 +1,5 @@
+import {transfers} from "./relay";
+import {keyTime} from "./performance";
 import { musicVolume } from "@/lib/quote-video/fx";
 import { XFADE } from "@/lib/quote-video/timeline";
 import { shotTimes, type ActShot, type PromptStoryInput, type StageTrouble } from "../types";
@@ -104,7 +106,18 @@ export function stageSounds(input: PromptStoryInput, scenes: { start: number; du
     if (shots) {
       shotTimes(shots.length, dur, shots).forEach(({ at, dur: d }, i) => {
         const when = (share: number) => r3(start + at + share * d);
-        const pose = shots[i].family?.pose;
+        const beat = shots[i].family;
+        const pose = beat?.pose;
+        if (beat?.pose === "custom") {
+          const p=beat.performance;
+          const tracks=p.deliveries??[{item:p.item,relay:transfers(p)}];
+          const paper=new Set<number>();
+          for (const track of tracks) {
+            if(!["book","envelope"].includes(track.item))continue;
+            for(const h of track.relay)paper.add(when(keyTime(p,h.at/100,d)));
+          }
+          for(const at of [...paper].sort((a,b)=>a-b))cues.push({file:"st-paper",volume:0.12,at});
+        }
         if (pose === "write" || pose === "notes") cues.push({ file: "st-paper", volume: 0.12, at: when(0.1) });
         if (pose === "stroke") cues.push({ ...CHIME, volume: 0.14, at: when(3.3 / 8) });
         for (const p of shots[i].props) {

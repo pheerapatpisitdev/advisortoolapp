@@ -1,4 +1,5 @@
 "use server";
+import {designStory,writingDirection} from "@/lib/prompt-story/stage/design";
 import { direct, familyWriting, initialBoard, matchesApproval, mergeDirection, updateBoard } from "@/lib/prompt-story/stage/family-production";
 import type { Board } from "@/lib/prompt-story/stage/family";
 import { runLater } from "@/lib/later";
@@ -58,7 +59,7 @@ export type WrittenPromptStory =
 
 // stageLook rides along with the page's write call but is drawing-only: the script is the same in both looks, so it is
 // neither read here nor stored on the draft (makePromptStory carries it to the clip)
-export async function writePromptStory(v: { brief: string; scenes: SceneCount; figure?: unknown; format?: unknown; design?: unknown; stageLook?: unknown; family?:boolean }): Promise<WrittenPromptStory> {
+export async function writePromptStory(v: { brief: string; scenes: SceneCount; figure?: unknown; format?: unknown; design?: unknown; stageLook?: unknown; family?:boolean; dynamic?:boolean }): Promise<WrittenPromptStory> {
   const viewer = await requireMember();
   if (!mayPromptStory(viewer)) return { ok: false, error: PROMPT_STORY_CLOSED };
   const closed = await closedFor(viewer, "prompt-story");
@@ -82,7 +83,8 @@ export async function writePromptStory(v: { brief: string; scenes: SceneCount; f
   // โมชันกราฟิก and ละครตัวเส้น only as the exact words; anything else is หน้าตาเดิม and nothing is kept
   const design = v.design === "motion" || v.design === "stage" ? v.design : undefined;
   const family = design==="stage" && v.family===true;
-  const asked = { ...(family?{family:true}:{}), brief, scenes: v.scenes, figure: figure ?? null, ...(format ? { format } : {}), ...(design ? { design } : {}) };
+  const dynamic=family && v.dynamic===true;
+  const asked = { ...(dynamic?{dynamic:true}:{}), ...(family?{family:true}:{}), brief, scenes: v.scenes, figure: figure ?? null, ...(format ? { format } : {}), ...(design ? { design } : {}) };
   // the draft's row is taken first and then counted, so presses at once each see the others
   // and the hour's cap holds (owner, 2026-10-18); one over the cap gives its row back
   const id = await saveDraft(viewer.agentId, asked, { pending: true });
@@ -91,13 +93,14 @@ export async function writePromptStory(v: { brief: string; scenes: SceneCount; f
     return { ok: false, error: `เขียนบทครบ ${HOURLY_LIMIT} ครั้งในชั่วโมงนี้แล้ว รอสักครู่แล้วลองใหม่นะครับ` };
   }
 
-  const w = await writeStory({ ...(family?{direction:familyWriting}:{}), brief, scenes: v.scenes, figure, format, ...(design ? { design } : {}) });
+  const w = await writeStory({ ...(family?{direction:dynamic?writingDirection:familyWriting}:{}), brief, scenes: v.scenes, figure, format, ...(design ? { design } : {}) });
   // a refused brief cost a model call too: kept, marked refused, so the hour counts it
   if (!w.ok) {
     await writeDraft(id, { refused: true, refusal: w.refusal });
     return { ok: false, error: w.refusal };
   }
   const board=family?initialBoard(w,crypto.randomUUID()):undefined;
+  if(board&&dynamic)board.dynamic=true;
   await writeDraft(id, board ?? { title: w.title, caption: w.caption, scenes: w.scenes, notes: w.notes });
   const figureNums = figure ? { age: figure.age, sumAssured: figure.sumAssured, annual: figure.annual, monthly: figure.monthly } : null;
   return { ok: true, id, title: w.title, caption: w.caption, scenes: board?.scenes ?? w.scenes, notes: w.notes, figureNums, ...(board?{board}:{}) };
@@ -242,13 +245,16 @@ export async function editFamily(
   const next = updateBoard(row.script, row.brief, scenes, advance === true);
   if (typeof next === "string") return { error: next };
   next.revision = crypto.randomUUID();
-  const directing = advance === true && next.approved === 2 && (next.runs ?? 0) < 2;
+  const creating=next.dynamic&&advance===true&&next.approved===1;
+  if(creating&&(next.runs??0)>=3)return {error:"ออกแบบครบสามครั้งแล้ว กรุณาเขียนบทใหม่"};
+  const directing = creating || (!next.dynamic && advance === true && next.approved === 2 && (next.runs ?? 0) < 2);
   if (directing) {
     const unavailable = (await closedFor(viewer, "prompt-story")) || (await passRefusal(viewer));
     if (unavailable) return { error: unavailable };
     next.runs = (next.runs ?? 0) + 1;
-    next.warning = "กำลังจัดช็อต หากยังไม่ได้รับผล สามารถจัดช็อตเองได้";
-  } else if (advance === true && next.approved === 2) {
+    if(creating)next.approved=0;
+    next.warning = creating ? "กำลังออกแบบตัวละครและท่าทาง หากไม่ได้รับผลให้ลองอนุมัติบทอีกครั้ง" : "กำลังจัดช็อต หากยังไม่ได้รับผล สามารถจัดช็อตเองได้";
+  } else if (!next.dynamic && advance === true && next.approved === 2) {
     next.warning = "จัดช็อตอัตโนมัติครบสองครั้งแล้ว ตรวจและปรับช็อตด้วยตนเอง";
   }
   // Reserve this revision before calling the director. A second tab cannot spend the same turn.
@@ -256,11 +262,17 @@ export async function editFamily(
   if (!directing) return { board: next };
   const result = { ...next, revision: crypto.randomUUID() };
   try {
-    const directed = await direct(next.scenes, defaultAsk(next.scenes.length, "stage"));
-    Object.assign(result, mergeDirection(next, directed));
+    const ask=defaultAsk(next.scenes.length,"stage");
+    if(creating){
+      const scenes=await designStory(row.brief.brief,next.scenes,ask);
+      Object.assign(result,{scenes,original:scenes,approved:1});
+    }else{
+      const directed=await direct(next.scenes,ask);
+      Object.assign(result,mergeDirection(next,directed));
+    }
     delete result.warning;
   } catch {
-    result.warning = "ผู้กำกับจัดช็อตไม่สำเร็จ จึงคงช็อตสำรองไว้ กรุณาตรวจท่าทางและเวลาก่อนอนุมัติ";
+    result.warning = creating?"AI ส่งข้อมูลตัวละครหรือท่าทางไม่ครบ กดอนุมัติบทเพื่อลองอีกครั้ง":"ผู้กำกับจัดช็อตไม่สำเร็จ จึงคงช็อตสำรองไว้ กรุณาตรวจท่าทางและเวลาก่อนอนุมัติ";
   }
   if (!(await replaceFamily(viewer.agentId, id, next.revision, result))) return conflict;
   return { board: result };

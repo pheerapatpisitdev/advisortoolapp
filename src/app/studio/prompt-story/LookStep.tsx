@@ -29,7 +29,7 @@ export function LookStep({ portraitOnly, look, pick, customer, setCustomer, elev
 
   return (
     <div className="space-y-3">
-      {portraitOnly ? <p className="text-sm">ลายเส้นครอบครัว A · แนวตั้ง 9:16</p> : <SizePicker size={look.size} pick={(size) => pick({ size })} />}
+      {portraitOnly ? <p className="text-sm">ลายเส้น A · แนวตั้ง 9:16</p> : <SizePicker size={look.size} pick={(size) => pick({ size })} />}
       <VoicePicker
         id="ps-voice" pick={look} eleven={eleven} paxa={paxa} extraBaht={priceBaht(prices.elevenExtra)}
         onPick={(p) => pick(p)}

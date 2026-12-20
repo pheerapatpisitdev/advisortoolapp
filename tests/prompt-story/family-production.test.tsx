@@ -182,3 +182,122 @@ describe("family production", () => {
     }
   });
 });
+
+describe("story-designed cast and motion", () => {
+  const people = [
+    { id: "a", name: "เมย์", role: "พนักงาน", hair: "bob", outfit: "shirt", tone: 0, age: 32, glasses: false },
+    { id: "b", name: "อร", role: "แม่", hair: "bun", outfit: "dress", tone: 0, age: 66, glasses: true },
+  ];
+  const keys = [
+    [0, 0, 0, 0, 13, 80, -10, 75, 0],
+    [45, 9, 6, 5, 60, 15, -23, 85, 1],
+    [100, 0, 0, 0, 40, 60, -20, 73, 1],
+  ];
+  const cast = people.map((p) => ({ id: p.id, keys }));
+  const pass = { label: "ส่งซอง", pass: 45, weight: 8, item: "envelope", cast };
+  const alone = { ...pass, pass: 0, item: "none", label: "โบกมือ" };
+  const response = { people, scenes: [[alone], [pass], [alone]] };
+  async function start() {
+    state.ask.mockReset();
+    state.ask.mockResolvedValueOnce({
+      text: JSON.stringify({
+        onTopic: true,
+        title: "ซองแรก",
+        caption: "ค่าดูแล",
+        scenes: ["ลูกสาว", "ส่งซอง", "แม่รับไว้"].map((voice) => ({ voice, screen: "ดูแลแม่" })),
+      }),
+    });
+    const result = await writePromptStory({
+      brief: "ลูกสาววางแผนดูแลแม่",
+      scenes: 3,
+      family: true,
+      dynamic: true,
+      design: "stage",
+      format: "free",
+    });
+    expect(result.ok).toBe(true);
+    expect(state.ask.mock.calls[0][0].messages[0].content).not.toContain("เล่าผ่านพ่อกับลูกสาวตัวเล็กเท่านั้น");
+  }
+  it("designs after approval, preserves the recipient and rejects replaced AI poses", async () => {
+    await start();
+    state.ask.mockResolvedValueOnce({ text: JSON.stringify(response) });
+    const b = await advance();
+    expect(b.approved).toBe(1);
+    expect(b.scenes[2].shots![0].family).toMatchObject({
+      pose: "custom",
+      performance: { holder: 1, item: "envelope" },
+    });
+    const edited = structuredClone(b.scenes);
+    const motion = edited[1].shots![0].family!;
+    if (motion.pose !== "custom") throw Error();
+    motion.performance.cast[0].keys[1][1] = 3;
+    expect(await editFamily(id, b.revision, edited, false)).toHaveProperty("error");
+    const approved = await advance();
+    expect(approved.approved).toBe(2);
+    const html = renderToStaticMarkup(
+      <FamilyEditor board={approved} busy={false} dirty={false} save={vi.fn()} reload={vi.fn()} onChange={vi.fn()} />,
+    );
+    expect(html).toContain("เมย์");
+    expect(html).not.toContain("ลูบหัวช้า");
+    const final = await advance();
+    expect(state.ask).toHaveBeenCalledTimes(2);
+    const req = state.row!.brief;
+    const input = checkedPromptStory(
+      {
+        ...req,
+        ...final,
+        draftId: id,
+        familyRevision: final.revision,
+        design: "stage",
+        stageLook: "cream",
+        size: "portrait",
+        style: "paper",
+        painter: "standard",
+      },
+      "F",
+    ) as PromptStoryInput;
+    expect(matchesApproval(final, req, input)).toBe(true);
+    const m = input.scenes[1].shots![0].family!;
+    if (m.pose !== "custom") throw Error();
+    expect(renderToStaticMarkup(stageBody(input.scenes[1], { size: "portrait", dur: 8, figure: null }, 2))).not.toMatch(
+      /NaN|Infinity/,
+    );
+    m.performance.cast[0].person.name = "อื่น";
+    expect(matchesApproval(final, req, input)).toBe(false);
+  });
+  it("never approves invalid tracks or switches to father and daughter on failure", async () => {
+    await start();
+    for (const invalid of [
+      { ...pass, cast: [{ id: "bad", keys }] },
+      { ...pass, cast: [{ id: "a", keys: [[0], [100]] }] },
+    ]) {
+      state.ask.mockResolvedValueOnce({ text: JSON.stringify({ ...response, scenes: [[alone], [invalid], [alone]] }) });
+      const b = await advance();
+      expect(b.approved).toBe(0);
+      expect(b.warning).toBeTruthy();
+    }
+  });
+  it("keeps feet planted, handoff continuous and sound aligned at all supported speeds", async () => {
+    const { designStory } = await import("@/lib/prompt-story/stage/design");
+    const { solve } = await import("@/lib/prompt-story/stage/Acting");
+    const { keyTime } = await import("@/lib/prompt-story/stage/performance");
+    const scenes = await designStory("ดูแลแม่", draft().scenes, async () => JSON.stringify(response));
+    const beat = scenes[1].shots[0].family!;
+    if (beat.pose !== "custom") throw Error();
+    for (const pace of ["pause", "even", "early"] as const) {
+      const p = beat.performance;
+      p.pace = pace;
+      const t = keyTime(p, 0.45, 8);
+      const plan = stageSounds({ scenes: [scenes[1]] } as PromptStoryInput, [{ start: 0, dur: 8, voiceSec: 7 }], 8);
+      expect(plan.cues[0].at).toBeCloseTo(t * 8, 2);
+      const a = solve(p, t - 0.00001, 8),
+        b = solve(p, t + 0.00001, 8);
+      expect(Math.abs(a.object[0] - b.object[0])).toBeLessThan(0.01);
+      for (const actor of a.bodies) expect(Math.abs(actor.front.wrist[0] - a.object[0])).toBeCloseTo(22);
+      for (let frame = 0; frame <= 100; frame++) {
+        const { bodies } = solve(p, frame / 100, 8);
+        for (const actor of bodies) for (const leg of actor.legs) expect(leg.wrist[1]).toBeCloseTo(464, 4);
+      }
+    }
+  });
+});

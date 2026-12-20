@@ -3,13 +3,14 @@ import type { StoryFigure } from "@/lib/quote-video/story";
 import { checkScript } from "../check";
 import { SCREEN_MAX, type PromptFormat, type PromptScene, type PromptStoryInput, type SceneCount } from "../types";
 import type { Ask } from "../writer";
-import { animate, continuity, isBeat, poses, revise, type Board, type Pose } from "./family";
+import { animate, continuity, isBeat, poses, revise, signature, type Board, type Pose } from "./family";
 
 export type FamilyRequest = {
   brief: string;
   format?: PromptFormat;
   scenes: SceneCount;
   figure: StoryFigure | null;
+  dynamic?: boolean;
   family: true;
 };
 export const familyWriting =
@@ -70,10 +71,24 @@ export function updateBoard(old: Board, request: FamilyRequest, raw: unknown, ad
       shots: s.shots.map((x: { family: Parameters<typeof animate>[0] }) => animate(x.family)),
     });
   }
+  for (const [i, s] of scenes.entries()) {
+    const prev = old.scenes[i].shots!;
+    if (!old.dynamic && s.shots!.some((x) => x.family?.pose === "custom")) return "รูปแบบตัวละครไม่ถูกต้อง";
+    if (
+      old.dynamic &&
+      (s.shots!.length !== prev.length ||
+        s.shots!.some(
+          (x, j) => JSON.stringify(signature(x.family, true)) !== JSON.stringify(signature(prev[j].family, true)),
+        ))
+    )
+      return "ท่าทางไม่ตรงกับฉบับที่ออกแบบ";
+  }
   const next = revise(old, scenes);
   const bad = checkScript(scenes, request.brief, request.figure ?? undefined)[0];
   if (bad) return "ฉากที่ " + (bad.scene + 1) + " " + bad.reasons.join(" · ");
   if (advance) {
+    if (next.dynamic && next.approved > 0 && scenes.some((s) => s.shots!.some((x) => x.family?.pose !== "custom")))
+      return "ยังไม่มีตัวละครตามบท";
     if (next.approved === 3) return "อนุมัติครบแล้ว";
     if (next.approved === 2 && continuity(scenes)) return continuity(scenes);
     next.approved++;
@@ -82,7 +97,7 @@ export function updateBoard(old: Board, request: FamilyRequest, raw: unknown, ad
 }
 export function matchesApproval(board: Board, request: FamilyRequest, input: PromptStoryInput) {
   const fields = (scenes: PromptScene[]) =>
-    scenes.map((s) => [s.voice, s.screen, s.shots?.map((x) => [x.family?.pose, x.family?.weight])]);
+    scenes.map((s) => [s.voice, s.screen, s.shots?.map((x) => signature(x.family))]);
   const plan = (f?: StoryFigure | null) =>
     f ? [f.plan, f.variant, f.sex, f.age, f.sumAssured, f.annual, f.monthly] : null;
   return (
@@ -102,12 +117,12 @@ export function matchesApproval(board: Board, request: FamilyRequest, input: Pro
   );
 }
 
-
 // Re-direct only changed lines. Preserve manual cuts on all other lines, including their time split.
-export function mergeDirection(board:Board, directed:PromptScene[]){
- const changed=(s:PromptScene,i:number)=> board.runs===1 || s.voice!==board.original[i].voice || s.screen!==board.original[i].screen;
- return {
-   scenes:board.scenes.map((s,i)=>changed(s,i)?directed[i]:s),
-   original:board.original.map((s,i)=>changed(board.scenes[i],i)?directed[i]:s)
- };
+export function mergeDirection(board: Board, directed: PromptScene[]) {
+  const changed = (s: PromptScene, i: number) =>
+    board.runs === 1 || s.voice !== board.original[i].voice || s.screen !== board.original[i].screen;
+  return {
+    scenes: board.scenes.map((s, i) => (changed(s, i) ? directed[i] : s)),
+    original: board.original.map((s, i) => (changed(board.scenes[i], i) ? directed[i] : s)),
+  };
 }
