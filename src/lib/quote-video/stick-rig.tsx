@@ -188,8 +188,8 @@ export function Box({ x, y, w = 150, h = 96, op = 1, word }: { x: number; y: num
   return (
     <g opacity={op}>
       <rect x={x - w / 2} y={y - h / 2} width={w} height={h} rx={14} fill={S.stageTop} stroke={S.ink} strokeWidth={8} filter="url(#st-glow)" />
-      <line x1={x - w / 2 + 14} y1={y - h / 2 + 26} x2={x + w / 2 - 14} y2={y - h / 2 + 26} stroke={S.dim} strokeWidth={5} />
-      {word ? <text x={x} y={y + 24} fontFamily="Prompt" fontWeight={600} fontSize={30} fill={S.ink} textAnchor="middle">{word}</text> : null}
+      <line x1={x - w / 2 + 14} y1={y - h / 2 + (h < 72 ? 12 : 26)} x2={x + w / 2 - 14} y2={y - h / 2 + (h < 72 ? 12 : 26)} stroke={S.dim} strokeWidth={5} />
+      {word ? <text x={x} y={y + Math.min(24, h / 3)} fontFamily="Prompt" fontWeight={600} fontSize={Math.min(30, h * 0.48)} fill={S.ink} textAnchor="middle">{word}</text> : null}
     </g>
   );
 }

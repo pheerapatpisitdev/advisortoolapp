@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { checked } from "@/lib/quote-video/check-input";
 import { quoteVideoFacts, quoteVideoScript, type SceneKey, type VideoInput } from "@/lib/quote-video/script";
-import { StickFrame } from "@/lib/quote-video/stick";
+import { oneLine, StickFrame } from "@/lib/quote-video/stick";
 import { stickPlan } from "@/lib/quote-video/stick-plan";
 import { castOf, cleanCaption, cleanStory, randomStory, readStory, rng, shapesFor, storyParts, OPENINGS } from "@/lib/quote-video/stick-story";
 import { freshBrief } from "@/lib/quote-video/stick-director";
@@ -114,6 +114,20 @@ describe("แอนิเมชันแบบใหม่ storyboard (stick-sto
     expect(draw({ place: "cafe" })).toBe(bare);
     // the coin tree's coins are seen face on
     expect(bare.match(/>฿</g)).toHaveLength(6);
+  });
+
+  it("keeps the amounts said earlier on one line, clear of the picture below (owner, 2026-12-20)", () => {
+    expect(oneLine(["ทำทุน 1 ล้าน"])).toEqual({ texts: ["ทำทุน 1 ล้าน"], size: 34 });
+    const two = oneLine(["ประมาณ 37,143 บาท", "และตอนครบสัญญาอีกประมาณ 140,608 บาท"]);
+    expect(two.texts).toHaveLength(2);
+    expect(two.size).toBeLessThan(34);
+    // two that would be too small to read together: the latest alone
+    const long = "และตอนครบสัญญาอีกประมาณ 140,608 บาท";
+    expect(oneLine([long, long]).texts).toEqual([long]);
+    const { f, scenes, starts } = setup(PLANS.pension);
+    const plan = stickPlan(f, scenes, starts, 0, { v: 1, premise: "", cast: "family", scenes: scenes.map(() => [{ k: 0, shape: "talk", camera: "push" }]) });
+    const drawn = scenes.map((sc) => renderToStaticMarkup(createElement(StickFrame, { plan, facts: f, contact: { name: "สมชาย", phone: "" }, T: sc.start + sc.dur * 0.95 }))).join("");
+    expect(drawn).toContain("white-space:nowrap");
   });
 
   it("gives an auto brief a story and a customer of its own each time, keeping what the agent picked", () => {

@@ -309,17 +309,18 @@ export function moreArt(shape: Shape, c: ShotCtx): { art: ReactNode; spot: numbe
     case "mountain": {
       const p = ramp(u, 0.2, Math.max(1, len * 0.85));
       const x = lerp(340, 770, p);
-      const y = GROUND - ((x - 240) / 560) * 520;
+      const peak = 300;
+      const y = GROUND - ((x - 240) / 560) * peak;
       const flag = ramp(p, 0.92, 1);
       return {
         spot: x,
         art: (
           <>
-            <path d={`M240 ${GROUND} L800 ${GROUND - 520} L1080 ${GROUND - 100} L1080 ${GROUND} Z`} fill={S.stageTop} stroke={S.ink} strokeWidth={9} strokeLinejoin="round" filter="url(#st-glow)" opacity={enter} />
+            <path d={`M240 ${GROUND} L800 ${GROUND - peak} L1080 ${GROUND - 60} L1080 ${GROUND} Z`} fill={S.stageTop} stroke={S.ink} strokeWidth={9} strokeLinejoin="round" filter="url(#st-glow)" opacity={enter} />
             <path d={`M240 ${GROUND} L${x} ${y}`} stroke={S.gold} strokeWidth={6} strokeLinecap="round" filter="url(#st-soft)" opacity={enter} />
             <g opacity={flag}>
-              <path d={`M800 ${GROUND - 520} V${GROUND - 660}`} stroke={S.ink} strokeWidth={8} strokeLinecap="round" />
-              <path d={`M800 ${GROUND - 660} l100 32 l-100 32 z`} fill={S.gold} filter="url(#st-soft)" />
+              <path d={`M800 ${GROUND - peak} V${GROUND - peak - 140}`} stroke={S.ink} strokeWidth={8} strokeLinecap="round" />
+              <path d={`M800 ${GROUND - peak - 140} l100 32 l-100 32 z`} fill={S.gold} filter="url(#st-soft)" />
             </g>
             <Figure x={x} ground={y} scale={0.62} pose={p < 1 ? walkPose(x * Math.PI / 60) : mix(POSES.stand, POSES.cheer, ramp(u, len * 0.85, len * 0.85 + 0.5))} opacity={enter} />
           </>
@@ -328,7 +329,7 @@ export function moreArt(shape: Shape, c: ShotCtx): { art: ReactNode; spot: numbe
     }
     case "calendar": {
       const cx = 720;
-      const cy = GROUND - 520;
+      const cy = GROUND - 440;
       const n = Math.floor(Math.max(0, u - 0.4) / 0.55);
       const flip = (Math.max(0, u - 0.4) % 0.55) / 0.55;
       return {

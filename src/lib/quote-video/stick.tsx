@@ -150,8 +150,8 @@ function stageOf(plan: StickPlan, sc0: StickScene, sh: StickShot, t: number, con
             <Figure x={x} pose={pose} opacity={enter} />
             {words.map((w, i) => {
               const drop = clamp01((u - 0.3 - (i * room) / 3) / 0.35);
-              const lift = giveK * (160 + i * 30);
-              return <Box key={w} x={x} y={hands - 40 - i * 78 - lift - (1 - easeOut(drop)) * 160} w={180} h={72} word={w} op={(i < n ? 1 : drop) * enter * (1 - ramp(giveK, 0, 0.6))} />;
+              const lift = giveK * (20 + i * 10);
+              return <Box key={w} x={x} y={hands - 26 - i * 60 - lift - (1 - easeOut(drop)) * 60} w={170} h={54} word={w} op={(i < n ? 1 : drop) * enter * (1 - ramp(giveK, 0, 0.6))} />;
             })}
             <Shield x={x + 250} y={GROUND - 560} size={120} k={giveK} />
           </>
@@ -182,9 +182,8 @@ function stageOf(plan: StickPlan, sc0: StickScene, sh: StickShot, t: number, con
       const drops = Array.from({ length: 9 }, (_, i) => {
         const dx = 520 + i * 52;
         const fall = ((t * 1.1 + i * 0.37) % 1);
-        const stop = giveK > 0.5 ? GROUND - 640 : GROUND - 40;
-        const y = lerp(260, stop, fall);
-        return <line key={i} x1={dx} y1={y} x2={dx - 10} y2={y + 46} stroke={S.mute} strokeWidth={5} strokeLinecap="round" opacity={0.55 * (1 - fall * 0.4)} />;
+        const y = lerp(GROUND - 640, GROUND - 40, fall);
+        return <line key={i} x1={dx} y1={y} x2={dx - 10} y2={y + 46} stroke={S.mute} strokeWidth={5} strokeLinecap="round" opacity={0.55 * (1 - fall * 0.4) * (dx > 540 && dx < 860 ? 1 - giveK : 1)} />;
       });
       return {
         spot: 520,
@@ -193,7 +192,7 @@ function stageOf(plan: StickPlan, sc0: StickScene, sh: StickShot, t: number, con
             {drops}
             <Figure x={x} pose={mix(POSES.stand, POSES.hold, ramp(t, first, first + 0.5))} opacity={enter} />
             <Figure x={720} pose={mix(POSES.stand, POSES.cheer, giveK)} scale={0.72} opacity={enter} />
-            <Shield x={700} y={GROUND - 520} size={140} k={giveK} />
+            <Shield x={700} y={GROUND - 505} size={120} k={giveK} />
           </>
         ),
       };
@@ -302,7 +301,7 @@ function stageOf(plan: StickPlan, sc0: StickScene, sh: StickShot, t: number, con
       const x0 = 330;
       const x1 = 1010;
       const sw = (x1 - x0) / n;
-      const rise = stairs ? Math.min(90, 300 / n) : 0;
+      const rise = stairs ? Math.min(60, 190 / n) : 0;
       // the stone of what was said last (a choice said again is stepped back onto), and the one before it
       const heard = saidBy(sc, sc.figures, t).filter(({ f }) => sc.items.some((x) => x.value === f.value));
       const idx = (f: SpokenFigure) => sc.items.findIndex((x) => x.value === f.value);
@@ -329,7 +328,7 @@ function stageOf(plan: StickPlan, sc0: StickScene, sh: StickShot, t: number, con
                   {stairs
                     ? <rect x={sx} y={y} width={sw - 16} height={GROUND - y} rx={10} fill={lit ? S.gold : S.stageTop} fillOpacity={lit ? 0.3 : 1} stroke={lit ? S.gold : S.dim} strokeWidth={4} />
                     : <ellipse cx={sx + (sw - 16) / 2} cy={GROUND - 10} rx={(sw - 30) / 2} ry={26} fill={lit ? S.gold : S.stageTop} fillOpacity={lit ? 0.45 : 1} stroke={lit ? S.gold : S.dim} strokeWidth={4} />}
-                  <text x={sx + (sw - 16) / 2} y={stairs ? y - 20 : GROUND - 70} fontFamily="Prompt" fontWeight={600} fontSize={stairs ? (n > 3 ? 26 : 32) : 40} fill={lit || (!stairs && i < on) ? S.gold : S.mute} textAnchor="middle" opacity={stairs || i < on ? 1 : 0.5}>{short(f)}</text>
+                  <text x={sx + (sw - 16) / 2} y={stairs ? y - 20 : GROUND - 70} fontFamily="Prompt" fontWeight={600} fontSize={stairs ? (n > 3 ? 26 : 32) : 40} fill={lit || (!stairs && i < on) ? S.gold : S.mute} textAnchor="middle" opacity={stairs ? (i === to ? 1 - hop : i === from ? hop : 1) : i < on ? 1 : 0.5}>{short(f)}</text>
                 </g>
               );
             })}
@@ -405,7 +404,7 @@ function stageOf(plan: StickPlan, sc0: StickScene, sh: StickShot, t: number, con
     }
     default: {
       const x = 380;
-      return { spot: x, art: <><Figure x={x} pose={mix(POSES.stand, POSES.point, ramp(u, 0.2, 0.6))} opacity={enter} /><Bubble x={x + 70} y={GROUND - 700} t={t} op={ramp(u, 0.4, 0.8)} /></> };
+      return { spot: x, art: <><Figure x={x} pose={mix(POSES.stand, POSES.point, ramp(u, 0.2, 0.6))} opacity={enter} /><Bubble x={x + 70} y={GROUND - 655} t={t} op={ramp(u, 0.4, 0.8)} /></> };
     }
   }
 }
@@ -422,6 +421,17 @@ export function hookSizeFor(letters: number): number {
     if (lines * size * 1.3 <= HOOK_H - 10) return size;
   }
   return 40;
+}
+
+/**
+ * The amounts said earlier, kept on one line above the picture (owner, 2026-12-20: a wrapped one ran under the speech
+ * bubble): smaller letters for longer words, and the latest amount alone when two would be too small to read.
+ */
+export function oneLine(texts: string[]): { texts: string[]; size: number } {
+  // Thai vowels and tone marks above or below a letter take no width
+  const letters = texts.join("").replace(/[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]/g, "").length;
+  const size = Math.min(34, Math.floor((W - 140 - 36 * texts.length) / (0.6 * Math.max(1, letters))));
+  return size < 27 && texts.length > 1 ? oneLine(texts.slice(-1)) : { texts, size };
 }
 
 /** the words over the stage: the question while it is asked, then the figure said last, large; before one, the scene's title */
@@ -450,7 +460,7 @@ function Hero({ sc, t }: { sc: StickScene; t: number }) {
   const shown = f.decimals ? Math.round(f.value * q * 10 ** f.decimals) / 10 ** f.decimals : Math.round(f.value * q);
   const pop = 0.85 + 0.15 * easeOut((t - at) / 0.3);
   // the amounts said before it, smaller: an age or a year alone says nothing there
-  const before = said.slice(0, -1).filter(({ f: b }) => isAmount(b) && labelOf(sc, b)).slice(-2);
+  const { texts: before, size: beforeSize } = oneLine(said.slice(0, -1).filter(({ f: b }) => isAmount(b) && labelOf(sc, b)).slice(-2).map(({ f: b }) => `${labelOf(sc, b)} ${short(b)}`));
   return (
     <div style={box(wrap)}>
       <div style={box({ fontSize: 42, color: S.mute, minHeight: 56 })}>{labelOf(sc, f)}</div>
@@ -459,7 +469,7 @@ function Hero({ sc, t }: { sc: StickScene; t: number }) {
         {unitWord(f) ? <div style={box({ fontSize: 54, fontWeight: 600, color: S.ink, marginLeft: 18 })}>{unitWord(f)}</div> : null}
       </div>
       <div style={box({ marginTop: 14, minHeight: 50 })}>
-        {before.map(({ f: b }, i) => <div key={i} style={box({ fontSize: 34, color: S.soft, margin: "0 18px" })}>{`${labelOf(sc, b)} ${short(b)}`}</div>)}
+        {before.map((text, i) => <div key={i} style={box({ fontSize: beforeSize, color: S.soft, margin: "0 18px", whiteSpace: "nowrap" })}>{text}</div>)}
       </div>
     </div>
   );
