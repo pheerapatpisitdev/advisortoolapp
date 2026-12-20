@@ -103,11 +103,12 @@ describe("อ่านลูกค้า: the life stage", () => {
   });
 
   it("reads a scene order only when it is each scene once", () => {
-    expect(cleanOrder(["value", "price", "cover"])).toEqual(["value", "price", "cover"]);
-    expect(cleanOrder(["price", "price", "cover"])).toBeUndefined();
-    expect(cleanOrder(["price", "cover"])).toBeUndefined();
-    expect(cleanOrder(["price", "cover", "lead"])).toBeUndefined();
-    expect(cleanOrder("price,cover,value")).toBeUndefined();
+    const has = ["price", "cover", "value"];
+    expect(cleanOrder(["value", "price", "cover"], has)).toEqual(["value", "price", "cover"]);
+    expect(cleanOrder(["price", "price", "cover"], has)).toBeUndefined();
+    expect(cleanOrder(["price", "cover"], has)).toBeUndefined();
+    expect(cleanOrder(["price", "cover", "lead"], has)).toBeUndefined();
+    expect(cleanOrder("price,cover,value", has)).toBeUndefined();
   });
 });
 

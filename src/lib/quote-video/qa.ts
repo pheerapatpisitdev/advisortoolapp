@@ -24,7 +24,7 @@ import type { Product } from "./script";
 export interface SpokenQa { key: string; q: string; a: string }
 
 /** Global Savings' own figures for its answers (gsaving.ts GsVideoFacts); absent = 15/8's */
-export type GsQaFacts = { payYears: number; term: number; maturityPct: number; bonusYears: number[] };
+export type GsQaFacts = { payYears: number; term: number; maturityPct: number; bonusYears: number[]; tax?: boolean };
 
 /** 12 พีแอล's own figures for its answers (twelvepl.ts TwelvePlVideoFacts); `tax` absent = no tax relief said */
 export type TpQaFacts = { payYears: number; coverToAge: number; maturityPct: number; tax?: number; dividend?: unknown };
@@ -89,7 +89,7 @@ export function productQas(product: Product, variant?: string, gs?: GsQaFacts, t
       return [
         { key: "sure", q: "ส่วนไหนได้แน่นอน", a: `เงินคืน 1% ของทุนทุกปี กับเงินครบสัญญา ${gs?.maturityPct ?? 801}% ของทุน ได้แน่นอนค่ะ ส่วนโบนัสตามดัชนีไม่แน่นอน` },
         { key: "bonus", q: "โบนัสดัชนีจ่ายตอนไหน", a: `จ่าย ${gs?.bonusYears.length ?? 2} ครั้งค่ะ สิ้นปีที่ ${(gs?.bonusYears ?? [10, 15]).slice(0, -1).join(" ")} กับตอนครบสัญญาปีที่ ${gs?.term ?? 15} ถ้าดัชนีติดลบ โบนัสเป็นศูนย์ แต่เงินที่การันตียังได้ครบ` },
-        { key: "tax", q: "ลดหย่อนภาษีได้ไหม", a: "ได้ค่ะ ตามที่ออมจริง สูงสุด 100,000 บาทต่อปี นับรวมกับประกันชีวิตฉบับอื่น ตามเกณฑ์สรรพากร" },
+        ...(gs?.tax === false ? [] : [{ key: "tax", q: "ลดหย่อนภาษีได้ไหม", a: "ได้ค่ะ ตามที่ออมจริง สูงสุด 100,000 บาทต่อปี นับรวมกับประกันชีวิตฉบับอื่น ตามเกณฑ์สรรพากร" }]),
         { key: "years", q: "ต้องออมกี่ปี", a: `ออม ${gs?.payYears ?? 8} ปีค่ะ ครบสัญญาปีที่ ${gs?.term ?? 15} ระหว่างนั้นยังคุ้มครองชีวิตด้วย` },
         { key: "min", q: "ออมขั้นต่ำเท่าไหร่", a: "ขั้นต่ำปีละ 20,000 บาทค่ะ" },
       ];
@@ -203,6 +203,12 @@ const FIRST: Record<string, string[]> = {
   hmonth: ["rises", "waiting"], hactual: ["waiting", "rises"], hdaily: ["waiting", "monthly"],
   hlife: ["waiting", "health"], hbig: ["waiting", "rises"], hretire: ["rises", "health"], hretfund: ["rises", "health"],
   hkin: ["health", "rises"], hmine: ["rises", "health"], hopd: ["waiting", "health"],
+  // Global Savings' (its gs… stories above were those before its life stages)
+  gstudy: ["sure", "years"], gstart: ["sure", "years"], gkiddone: ["years", "sure"], gkidown: ["sure", "bonus"],
+  gfirst: ["min", "sure"], gyoung: ["years", "sure"], glittle: ["min", "years"], gtax: ["tax", "years"],
+  ggoal: ["sure", "bonus"], gpart: ["sure", "bonus"], gkidstudy: ["sure", "years"],
+  gretire: ["sure", "years"], gdone: ["years", "sure"], gshort: ["years", "sure"], gsure: ["sure", "bonus"], gafter: ["sure", "years"],
+  gkin: ["sure", "bonus"], gknown: ["sure", "bonus"],
 };
 
 /** the two questions a clip answers, for its product and story */

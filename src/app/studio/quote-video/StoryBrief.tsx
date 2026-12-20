@@ -26,7 +26,7 @@ export interface StageView {
   forParent?: { note: string; said: string };
 }
 
-const WHY_WORD: Record<Mid, string> = { price: "เหตุผลของฉากราคา", cover: "เหตุผลของฉากคุ้มครอง", value: "เหตุผลของฉากมูลค่า" };
+const WHY_WORD: Record<Mid, string> = { price: "เหตุผลของฉากราคา", cover: "เหตุผลของฉากคุ้มครอง", value: "เหตุผลของฉากมูลค่า", index: "เหตุผลของฉากโบนัสดัชนี" };
 /** the reason a scene opens with, as this narrator says it (script.ts spokenBy), where the line still opens with it */
 function reasonSaid(voice: string, why: string | undefined): string | undefined {
   if (!why) return undefined;

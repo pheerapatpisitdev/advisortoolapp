@@ -1,6 +1,6 @@
 import { chat } from "@/lib/ai/client";
 import { parseJsonReply } from "@/lib/ai/json-reply";
-import { AUDIENCES, audienceOf, storiesFor, storyAbout, writes, type Audience, type VideoBrief } from "./brief";
+import { AUDIENCES, audienceOf, sceneOf, storiesFor, storyAbout, writes, type Audience, type VideoBrief } from "./brief";
 import { AUTO_STORY, factsFor, stageAudiences, stageBrief, stageOf } from "./life-stage";
 import { roadOf } from "./classic-fill";
 import type { QuoteVideoFacts, SceneKey } from "./script";
@@ -54,7 +54,7 @@ function prompt(f: QuoteVideoFacts, b: VideoBrief | undefined, parts: ReturnType
     "",
     `แผน: ${f.planLine}`,
     `เรื่องที่เสียงเล่า: ${about ?? "ภาพรวมของแผน"}`,
-    ...(aud ? [`ลูกค้าเป็น: ${aud.name} (${aud.scene})`] : []),
+    ...(aud ? [`ลูกค้าเป็น: ${aud.name} (${sceneOf(f, aud)})`] : []),
     // who buys and who is insured, at this life stage (life-stage.ts): a child's story is its parents'
     ...(stage ? stageBrief(told, stage) : []),
     "",

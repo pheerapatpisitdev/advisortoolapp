@@ -1,12 +1,12 @@
 import { chat } from "@/lib/ai/client";
 import { parseJsonReply } from "@/lib/ai/json-reply";
 import {
-  audienceOf, fallbackLines, HEADLINE_MAX, HOOKS, WRITTEN_HOOKS, writtenProblems,
-  type VideoBrief, type WhyField, type WrittenLines, type WrittenNeed, type WrittenProblems,
+  audienceOf, fallbackLines, HEADLINE_MAX, HOOKS, sceneOf, WRITTEN_HOOKS, writtenProblems, type VideoBrief,
+  type WhyField, type WrittenLines, type WrittenNeed, type WrittenProblems,
 } from "./brief";
 import { unsupported } from "./fact-check";
 import {
-  AUTO_STORY, cleanOrder, factsFor, MIDS, reasonsFor, rulePlan, stageBrief, stageOf,
+  AUTO_STORY, avoidFor, cleanOrder, factsFor, MIDS, reasonsFor, rulePlan, stageBrief, stageOf,
   type LifeStage, type Mid, type StoryPlan,
 } from "./life-stage";
 import { quoteVideoScript, type QuoteVideoFacts, type VideoLength } from "./script";
@@ -43,16 +43,16 @@ export async function writeStory(quote: QuoteVideoFacts, b: VideoBrief, length: 
 
 // ── 2. วางโครงเรื่อง ────────────────────────────────────────────────────────
 
-const MID_WORD: Record<Mid, string> = { price: "ยอดออม", cover: "ความคุ้มครอง", value: "มูลค่าของเงินที่ออม" };
+const MID_WORD: Record<Mid, string> = { price: "ยอดออม", cover: "ความคุ้มครอง", value: "มูลค่าของเงินที่ออม", index: "โบนัสตามดัชนี อยู่ท้ายเสมอ" };
 /** what goes into a health plan is never called ออม (life-stage.ts HEALTH_NEVER) */
-const midWord = (f: QuoteVideoFacts, k: Mid) => (f.product === "IHEALTHY" && k === "price" ? "ค่าใช้จ่าย" : MID_WORD[k]);
+const midWord = (f: QuoteVideoFacts, k: Mid) => (f.product === "IHEALTHY" && k === "price" ? "ค่าใช้จ่าย" : f.product === "GSAVING" && k === "cover" ? "เงินก้อนตอนครบสัญญา" : MID_WORD[k]);
 const hookName = (k: string) => HOOKS.find((h) => h.kind === k)?.name ?? k;
 
 function customerLines(f: QuoteVideoFacts, stage: LifeStage, b: VideoBrief): string[] {
   const aud = audienceOf(b.audience);
   return [
     ...stageBrief(f, stage).map((l) => `- ${l}`),
-    ...(aud ? [`- ตัวแทนบอกว่าลูกค้าเป็น: ${aud.name} (${aud.scene})`] : []),
+    ...(aud ? [`- ตัวแทนบอกว่าลูกค้าเป็น: ${aud.name} (${sceneOf(f, aud)})`] : []),
     ...(b.note ? [`- ตัวแทนอยากเน้น: ${b.note}`] : []),
   ];
 }
@@ -73,7 +73,7 @@ function planPrompt(f: QuoteVideoFacts, stage: LifeStage, b: VideoBrief, start: 
       : ["เหตุผลหลักของเรื่อง เลือกได้ 1 ข้อจากรายการนี้เท่านั้น ตอบเป็น key:", ...offered.map((r) => `- ${r.key}: ${r.name} — ${r.about}`)]),
     "",
     "สิ่งที่ห้ามเล่ากับลูกค้าคนนี้:",
-    ...stage.avoid.map((a) => `- ${a}`),
+    ...avoidFor(stage, b.audience).map((a) => `- ${a}`),
     "",
     picked.hook
       ? `เทคนิคเปิดคลิป ตัวแทนเลือกไว้แล้ว ห้ามเปลี่ยน: ${start.kind} (${hookName(start.kind)})`
@@ -158,8 +158,8 @@ function fieldLines(job: Job, only?: Set<Field>): string[] {
   }
   if (need.story && (want("story") || want("points"))) {
     out.push(
-      "- story: เรื่องสมมติของลูกค้าแบบนี้ 2–3 ประโยค ไม่เกิน 260 ตัวอักษร จบด้วยว่าแผนนี้ช่วยยังไง ห้ามมีตัวเลขที่ไม่อยู่ในข้อมูลของแผน ห้ามเอ่ยชื่อแผน ห้ามอ้างว่ามีคนอื่นเลือกแผนนี้",
-      "- points: ข้อความบนจอของ story เป็น array 2–3 ข้อ ข้อละไม่เกิน 24 ตัวอักษร",
+      `- story: เรื่องสมมติของลูกค้าแบบนี้ 2–3 ประโยค ไม่เกิน 260 ตัวอักษร จบด้วยว่าแผนนี้ช่วยยังไง ${job.stage.noFigures ? "ห้ามมีตัวเลข" : "ห้ามมีตัวเลขที่ไม่อยู่ในข้อมูลของแผน"} ห้ามเอ่ยชื่อแผน ห้ามอ้างว่ามีคนอื่นเลือกแผนนี้`,
+      `- points: ข้อความบนจอของ story เป็น array 2–3 ข้อ ข้อละไม่เกิน 24 ตัวอักษร${job.stage.noFigures ? " ห้ามมีตัวเลข" : ""}`,
     );
   }
   return out;
@@ -175,7 +175,9 @@ function writePrompt(job: Job, fix?: WrittenProblems): string {
     "ลูกค้าของคลิปนี้:",
     ...customerLines(f, stage, b),
     "",
-    "ข้อมูลของแผน (ใช้ได้เฉพาะตัวเลขในนี้ เขียนเป็นตัวเลขอารบิก เช่น 79 หรือ 2 ล้าน):",
+    !stage.noFigures ? "ข้อมูลของแผน (ใช้ได้เฉพาะตัวเลขในนี้ เขียนเป็นตัวเลขอารบิก เช่น 79 หรือ 2 ล้าน):"
+      : plan.kind === "shock" ? "ข้อมูลของแผน (ใช้ตัวเลขจากในนี้ได้เฉพาะช่อง hook และ headline ช่องอื่นห้ามมีจำนวนปี อายุ หรือจำนวนเงิน):"
+      : "ข้อมูลของแผน (อ่านเพื่อเข้าใจแผน ห้ามเขียนจำนวนปี อายุ หรือจำนวนเงินในทุกช่อง เพราะคลิปพูดตัวเลขเองอยู่แล้ว ใช้คำว่า ไม่กี่ปี หรือ ตอนครบสัญญา แทน):",
     ...factLines(f).map((l) => `- ${l}`),
     "",
     `เหตุผลหลักของเรื่อง: ${plan.reason.name} — ${plan.reason.about}`,
@@ -183,7 +185,7 @@ function writePrompt(job: Job, fix?: WrittenProblems): string {
     "",
     "กฎ:",
     ...voiceRules(f),
-    ...stage.avoid.map((a) => `- ${a}`),
+    ...avoidFor(stage, b.audience).map((a) => `- ${a}`),
     ...(fix ? ["", "รอบก่อนใช้ไม่ได้ เขียนใหม่เฉพาะช่องเหล่านี้ และแก้ตามเหตุผล:", ...Object.entries(fix).map(([k, why]) => `- ${k}: ${why}`)] : []),
     "",
     "ตอบเป็น JSON object เดียว มีช่อง:",
@@ -222,7 +224,7 @@ function reviewPrompt(job: Job, lines: Read[]): string {
     `- เรื่องที่คลิปเล่า: ${plan.reason.name}`,
     "",
     "สิ่งที่ห้ามเล่ากับลูกค้าคนนี้:",
-    ...stage.avoid.map((a) => `- ${a}`),
+    ...avoidFor(stage, b.audience).map((a) => `- ${a}`),
     "",
     "ข้อมูลของแผนนี้ (ความจริงทั้งหมดที่มี สิ่งที่ไม่อยู่ในนี้ถือว่าแผนนี้ไม่มี):",
     ...factLines(f).map((l) => `- ${l}`),
@@ -259,6 +261,7 @@ async function review(job: Job, lines: Read[]): Promise<{ problems: WrittenProbl
     const j = parseJsonReply<{ bad?: { id?: unknown; why?: unknown }[] }>(r.text);
     for (const x of Array.isArray(j?.bad) ? j!.bad : []) {
       const l = lines.find((y) => y.id === x.id);
+      if (job.stage.sureOnly && typeof x.why === "string" && /อาจ/.test(x.why)) continue;
       if (l && !(l.field in problems)) problems[l.field] = typeof x.why === "string" && x.why.trim() ? x.why.trim().slice(0, 160) : "ไม่เข้ากับลูกค้าคนนี้";
     }
     return { problems, ran: true };
@@ -297,6 +300,25 @@ function merged(old: Partial<WrittenLines>, fresh: Partial<WrittenLines>, redo: 
   return { lines, unanswered };
 }
 
+/**
+ * A stage that writes no figure (Global Savings; owner, 2026-12-20: "ตัวเลขใดๆ ในประโยคที่ AI เขียน" is never told): the
+ * quote's own sentences carry them all. Only a ตัวเลขช็อก opening is made of one; and what the agent types is theirs.
+ */
+function figureProblems(w: Partial<WrittenLines>, stage: LifeStage, kind: StoryPlan["kind"], note = ""): WrittenProblems {
+  if (!stage.noFigures) return {};
+  // "3 อย่างที่คนชอบ" counts points, no money and no years
+  const has = (t?: string) => (t?.replace(/\d+ ?(อย่าง|ข้อ|เรื่อง|เหตุผล)/g, "").replace(/(หนึ่ง|สอง|สาม|สี่|ห้า|หก|เจ็ด|แปด|เก้า|ยี่|สิบ)+(ปี|ขวบ)/g, " 0 ").replace(/อายุ ?(หนึ่ง|สอง|สาม|สี่|ห้า|หก|เจ็ด|แปด|เก้า|ยี่|สิบ)+/g, " 0 ").match(/\d[\d,.]*/g) ?? []).some((n) => !note.includes(n));
+  const why = "มีตัวเลข (ประโยคตัวเลขของใบเสนอจะพูดต่อเอง)";
+  // said before the certain money, the bonus would sound as certain (a real reply, 2026-12-20)
+  const misplaced = /โบนัส|ดัชนี/;
+  const out: WrittenProblems = {};
+  if (kind !== "shock" && (has(w.hook) || w.headline?.some(has))) out.hook = why;
+  for (const k of ["close", "loopClose", "story"] as const) if (has(w[k])) out[k] = why;
+  if (w.points?.some(has)) out.points = why;
+  for (const k of ["price", "cover"] as const) if (misplaced.test(w.why?.[k] ?? "")) out[`why.${k}`] = "พูดเรื่องโบนัสผิดฉาก (เก็บไว้ในช่อง index)";
+  return out;
+}
+
 async function writeStaged(f: QuoteVideoFacts, stage: LifeStage, b: VideoBrief, length: VideoLength, seed: number): Promise<Written> {
   const short = length === "short";
   // the short clip is its three fixed lines under a written opening: nothing to order, no reason to say
@@ -305,7 +327,7 @@ async function writeStaged(f: QuoteVideoFacts, stage: LifeStage, b: VideoBrief, 
   const plain = quoteVideoScript(f, undefined, "F", "full", {});
   const figures = Object.fromEntries(MIDS.flatMap((k) => {
     const s = plain.find((x) => x.key === k);
-    return s ? [[k, s.voice.replace(/^ที่ชอบที่สุดคือ เงินที่ออมไปไม่หายไปไหน /, "")]] : [];
+    return s ? [[k, s.voice.replace(/^ที่ชอบที่สุดคือ (เงินที่ออมไปไม่หายไปไหน )?/, "")]] : [];
   })) as Partial<Record<Mid, string>>;
   const need: WrittenNeed = {
     loop: Boolean(b.loop), story: length === "long" || length === "max", note: b.note ?? "",
@@ -327,13 +349,13 @@ async function writeStaged(f: QuoteVideoFacts, stage: LifeStage, b: VideoBrief, 
 
   let got: Partial<WrittenLines> = {};
   let model = planner;
-  let problems: WrittenProblems = { hook: "unwritten", headline: "", close: "", loopClose: "", story: "", points: "", "why.price": "", "why.cover": "", "why.value": "" };
+  let problems: WrittenProblems = { hook: "unwritten", headline: "", close: "", loopClose: "", story: "", points: "", "why.price": "", "why.cover": "", "why.value": "", "why.index": "" };
   let reviewed = false;
   try {
     const first = await ask();
     got = first.lines;
     model = first.model;
-    problems = writtenProblems({ ...got, kind: plan.kind }, f, need);
+    problems = { ...figureProblems(got, stage, plan.kind, b.note), ...writtenProblems({ ...got, kind: plan.kind }, f, need) };
     const r1 = await review(job, readable(got, need, problems));
     problems = paired({ ...r1.problems, ...problems });
     reviewed = r1.ran;
@@ -344,7 +366,7 @@ async function writeStaged(f: QuoteVideoFacts, stage: LifeStage, b: VideoBrief, 
       const second = await ask(redo);
       const m = merged(got, second.lines, redo);
       got = m.lines;
-      const rules: WrittenProblems = { ...writtenProblems({ ...got, kind: plan.kind }, f, need), ...m.unanswered };
+      const rules: WrittenProblems = { ...figureProblems(got, stage, plan.kind, b.note), ...writtenProblems({ ...got, kind: plan.kind }, f, need), ...m.unanswered };
       const again = new Set(Object.keys(redo) as Field[]);
       const r2 = await review(job, readable(got, need, rules, again));
       problems = paired({ ...r2.problems, ...rules });

@@ -152,7 +152,7 @@ export function lookOf(asked: unknown, color?: unknown): { theme?: ThemeKey; myC
 }
 
 /** what each written field is called on the board, for a refusal */
-const FIELD_WORD: Record<string, string> = { hook: "ประโยคเปิด", headline: "พาดหัว", close: "ประโยคปิด", loopClose: "ประโยควนลูป", story: "เรื่องของลูกค้า", points: "ข้อความบนจอ", "why.price": "เหตุผลของฉากราคา", "why.cover": "เหตุผลของฉากความคุ้มครอง", "why.value": "เหตุผลของฉากมูลค่าเงินออม" };
+const FIELD_WORD: Record<string, string> = { hook: "ประโยคเปิด", headline: "พาดหัว", close: "ประโยคปิด", loopClose: "ประโยควนลูป", story: "เรื่องของลูกค้า", points: "ข้อความบนจอ", "why.price": "เหตุผลของฉากราคา", "why.cover": "เหตุผลของฉากความคุ้มครอง", "why.value": "เหตุผลของฉากมูลค่าเงินออม", "why.index": "เหตุผลของฉากโบนัสดัชนี" };
 
 /**
  * Lines as the board sent them back, each a string or a list of strings. A staged plan's keep their story too

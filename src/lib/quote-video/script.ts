@@ -420,6 +420,8 @@ const whoSaid = (f: QuoteVideoFacts, name?: string): string => (isChild(f) ? chi
 const notListener = (f: QuoteVideoFacts): boolean => isChild(f) || Boolean(parentSaid(f));
 /** the value scene's standing opener: a staged clip says the scene's own reason in its place (WrittenLines.why) */
 const VALUE_OPENER = "ที่ชอบที่สุดคือ เงินที่ออมไปไม่หายไปไหน ";
+/** Global Savings' index scene's */
+const INDEX_OPENER = "ที่ชอบที่สุดคือ ";
 
 export const planInput = (v: Extract<VideoInput, { variant: string }>): PlanCardInput => ({
   kind: "plan", planCode: productOf(v), variant: v.variant, age: v.age, sex: v.sex, sumAssured: v.sumAssured,
@@ -1058,12 +1060,12 @@ export function quoteVideoScript(quote: QuoteVideoFacts, customer?: string, narr
   return lines.map((s) => ({ key: s.key, voice: spokenBy(s.voice.replace(/\s+/g, " ").trim(), narrator) }));
 }
 
-/** each scene's reason said before its own figures; the value scene's in place of its standing opener */
+/** each scene's reason said before its own figures; the value and index scenes' in place of their standing opener */
 function reasoned(scenes: SceneScript[], why: Partial<Record<Mid, string>> | undefined): SceneScript[] {
   if (!why) return scenes;
   return scenes.map((s) => {
     const r = MIDS.includes(s.key as Mid) ? why[s.key as Mid]?.trim() : undefined;
-    return r ? { key: s.key, voice: `${r} ${s.key === "value" ? s.voice.replace(VALUE_OPENER, "") : s.voice}` } : s;
+    return r ? { key: s.key, voice: `${r} ${s.key === "value" ? s.voice.replace(VALUE_OPENER, "") : s.key === "index" ? s.voice.replace(INDEX_OPENER, "") : s.voice}` } : s;
   });
 }
 
@@ -1089,7 +1091,7 @@ function leadFact(f: QuoteVideoFacts, name: string): string {
     return `แผนนี้ ${name ? "" : `${who} ปี `}${budgetLead(f, "ด้วยค่าใช้จ่าย")}${plbLeadLine(f.plb)}`;
   }
   if (f.product === "GSAVING" && f.gsaving) {
-    return `แผนออมนี้ ${name ? "" : `${who} ปี `}${budgetLead(f, "ถ้าออม")}${gsLeadLine(f.gsaving)}`;
+    return `แผนออมนี้ ${isChild(f) ? `${who} ` : name ? "" : `${who} ปี `}${budgetLead(f, "ถ้าออม")}${gsLeadLine(f.gsaving)}`;
   }
   if (f.product === "TWELVEPL" && f.twelvepl) {
     return `แผนออมนี้ ${name ? "" : `${who} ปี `}${budgetLead(f, "ถ้าออม")}${tpLeadLine(f.twelvepl)}`;
@@ -1152,8 +1154,8 @@ function shortScript(f: QuoteVideoFacts): SceneScript[] {
   }
   if (f.product === "GSAVING" && f.gsaving) {
     return [
-      { key: "lead", voice: `${budgetLead(f, "ถ้าออม")}${gsLeadLine(f.gsaving)}` },
-      { key: "price", voice: `ออมแค่วันละ ${f.gsaving.perDay} บาท เพียง ${f.gsaving.payYears} ปี แถมลดหย่อนภาษีได้ค่ะ` },
+      { key: "lead", voice: `${budgetLead(f, "ถ้าออม")}${isChild(f) ? `${childSaid(f)} ` : ""}${gsLeadLine(f.gsaving)}` },
+      { key: "price", voice: `ออมแค่วันละ ${f.gsaving.perDay} บาท เพียง ${f.gsaving.payYears} ปี${f.gsaving.tax ? " แถมลดหย่อนภาษีได้" : "ก็ครบ"}ค่ะ` },
       { key: "contact", voice: ask },
     ];
   }
@@ -1489,13 +1491,14 @@ function plbScript(f: QuoteVideoFacts, p: PlbVideoFacts, hello: string, who: str
 /**
  * Global Savings 15/8's five lines (owner, 2026-10-20, storyboard https://claude.ai/artifact/BKLRMPpKEaG81BdXBKCsv9):
  * the guarantee, the level saving with its tax relief, the paybacks and the maturity (certain), and
- * the index bonus at the return the agent picked — always "ประมาณ" and "ไม่การันตี" (gsaving.ts).
+ * the index bonus at the return the agent picked — always "ประมาณ" and "ไม่การันตี" (gsaving.ts). The age the
+ * money comes at is said with the maturity (owner, 2026-12-20, ข), and tax only to a customer of working age.
  */
 function gsScript(f: QuoteVideoFacts, g: GsVideoFacts, hello: string, who: string, closing: string): SceneScript[] {
   return [
-    { key: "lead", voice: `${hello} ขอเล่าแผนออมนี้ให้ฟังสั้นๆ นะคะ ${who} ปี ${budgetLead(f, "ถ้าออม")}${gsLeadLine(g)}` },
-    { key: "price", voice: `ออมแค่วันละ ${g.perDay} บาท หรือปีละ ${gsMoney(g.premium)} บาท ออมเพียง ${g.payYears} ปีก็ครบ ยอดออมเท่าเดิมทุกปี แล้วยังนำไปลดหย่อนภาษีได้ด้วยค่ะ` },
-    { key: "cover", voice: `ระหว่างทางรับเงินคืน 1% ของทุนทุกปี ครบ ${g.term} ปีรับอีก ${bahtSaid(Math.round(g.maturity))} รวมเงินการันตี ${bahtSaid(Math.round(g.guaranteed))} ได้แน่นอนค่ะ ระหว่างนี้ยังคุ้มครองชีวิตสูงสุด ${bahtSaid(Math.round(g.deathMax))}ด้วยค่ะ` },
+    { key: "lead", voice: `${hello} ขอเล่าแผนออมนี้ให้ฟังสั้นๆ นะคะ ${who}${isChild(f) ? "" : " ปี"} ${budgetLead(f, "ถ้าออม")}${gsLeadLine(g)}` },
+    { key: "price", voice: `ออมแค่วันละ ${g.perDay} บาท หรือปีละ ${gsMoney(g.premium)} บาท ออมเพียง ${g.payYears} ปีก็ครบ ยอดออมเท่าเดิมทุกปี${g.tax ? " แล้วยังนำไปลดหย่อนภาษีได้ด้วย" : ""}ค่ะ` },
+    { key: "cover", voice: `ระหว่างทางรับเงินคืน 1% ของทุนทุกปี ครบ ${g.term} ปี ตอน${isChild(f) ? "ลูก" : ""}อายุ ${f.coverToAge} รับอีก ${bahtSaid(Math.round(g.maturity))} รวมเงินการันตี ${bahtSaid(Math.round(g.guaranteed))} ได้แน่นอนค่ะ ระหว่างนี้ยังคุ้มครองชีวิตสูงสุด ${bahtSaid(Math.round(g.deathMax))}ด้วยค่ะ` },
     { key: "index", voice: gsIndexLine(g) },
     { key: "contact", voice: closing },
   ];
@@ -1729,7 +1732,7 @@ export function pageCaption(f: QuoteVideoFacts): string {
     const g = f.gsaving;
     return [
       `${f.planLine} ออม ${g.payYears} ปี รับเงินการันตีรวม ${f.lead.amount} บาท`,
-      `${who} ออมปีละ ${gsMoney(g.premium)} บาท (ตกวันละ ${g.perDay} บาท) ลดหย่อนภาษีได้`,
+      `${who} ออมปีละ ${gsMoney(g.premium)} บาท (ตกวันละ ${g.perDay} บาท)${g.tax ? " ลดหย่อนภาษีได้" : ""}`,
       g.rate > 0
         ? `ถ้าดัชนีโตเฉลี่ยปีละ ${rateLabel(g.rate)} รวมรับประมาณ ${gsMoney(g.total)} บาท (โบนัสดัชนีไม่การันตี)`
         : `ดัชนีไม่โตก็ยังได้เงินการันตีเต็มจำนวน · โบนัสดัชนีไม่การันตี`,

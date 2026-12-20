@@ -43,6 +43,15 @@ export const AUDIENCES: { key: Audience; name: string; scene: string }[] = [
 export const FOR_PARENT: (typeof AUDIENCES)[number] = { key: "forparent", name: "ลูกทำให้พ่อแม่", scene: "วันนี้ถึงตาเราดูแลพ่อแม่" };
 export const audienceOf = (key: string | undefined) => (key === FOR_PARENT.key ? FOR_PARENT : AUDIENCES.find((a) => a.key === key));
 
+/** the customers as a savings plan's clip knows them: the scenes above are a life plan's, about who lives on whose income */
+const SAVING_SCENES: Partial<Record<Audience, string>> = {
+  parents: "มีลูกที่อยากเตรียมเงินก้อนไว้ให้", owner: "มีกิจการของตัวเอง อยากแยกเงินเก็บส่วนตัวออกจากเงินหมุนในร้าน",
+  employee: "มีเงินเดือนเข้าทุกเดือน อยากแบ่งมาเก็บเป็นก้อน", single: "โสด วางแผนเรื่องเงินด้วยตัวเอง", retiring: "กำลังเตรียมตัวสำหรับชีวิตหลังเกษียณ",
+};
+/** what the writer and the storyboard are told of the picked customer */
+export const sceneOf = (f: Pick<QuoteVideoFacts, "product">, aud: { key: string; scene: string }): string =>
+  (f.product === "GSAVING" ? SAVING_SCENES[aud.key as Audience] : undefined) ?? aud.scene;
+
 /** one story a product can tell, offered only when the quote backs it */
 export interface StoryAngle {
   key: string;
@@ -74,11 +83,7 @@ export const STORIES: StoryAngle[] = [
   { key: "plbburden", product: "PLB", name: "คุ้มครองช่วงที่ภาระยังอยู่", about: "ภาระที่ยังผ่อนอยู่ในช่วงนี้ เช่น บ้าน รถ หนี้ ลูกที่ยังเรียน เลือกระยะคุ้มครอง 5 ถึง 15 ปีให้ตรงกับภาระ" },
   { key: "plblight", product: "PLB", name: "ค่าใช้จ่ายเบา เท่าเดิมทุกปี", about: "ค่าใช้จ่ายตกวันละไม่กี่บาท เท่าเดิมทุกปีตลอดสัญญา แลกกับเงินก้อนให้ครอบครัว" },
   { key: "plbtax", product: "PLB", name: "ลดหย่อนภาษีได้", about: "ค่าใช้จ่ายนำไปลดหย่อนภาษีได้ตามเกณฑ์สรรพากร", when: (f) => Boolean(f.plb?.tax) },
-  // Global Savings 15/8 (owner, 2026-10-20): a savings plan — the money back is certain, the index bonus never is
-  { key: "gssure", product: "GSAVING", name: "เงินคืนแน่นอน", about: "ออมสั้นแค่ 8 ปี ได้เงินคืนทุกปี และเงินก้อนตอนครบสัญญา ส่วนนี้ได้แน่นอน" },
-  { key: "gsbonus", product: "GSAVING", name: "โบนัสตามดัชนีโลก", about: "มีโบนัสตามดัชนีโลกเพิ่มจากเงินคืน จ่ายสิ้นปีที่ 10 และตอนครบสัญญา โบนัสส่วนนี้ไม่แน่นอน" },
-  { key: "gstax", product: "GSAVING", name: "ลดหย่อนภาษี", about: "ระหว่างที่ออม ยอดออมนำไปลดหย่อนภาษีได้ตามเกณฑ์สรรพากร" },
-  { key: "gsshort", product: "GSAVING", name: "ออมสั้น ครบเร็ว", about: "ออมแค่ 8 ปี ครบสัญญา 15 ปี ระหว่างนั้นยังคุ้มครองชีวิตด้วย" },
+  // Global Savings' are its life stage's (life-stage.ts GSAVING_STAGES)
   // อีซี่ โพรเทค 6 (owner, 2026-11-26)
   { key: "epshort", product: "EASYPROTECT", name: "ออม 6 ปี แล้วจบ", about: "ออมแค่ 6 ปีแล้วไม่ต้องจ่ายอีก แต่คุ้มครองยาวถึงอายุ 99" },
   { key: "epfamily", product: "EASYPROTECT", name: "เงินก้อนให้ครอบครัว", about: "ถ้าเป็นอะไรไป ครอบครัวได้เงินก้อน ดูแลคนที่รักแทนเรา" },
@@ -338,6 +343,13 @@ export function lineProblem(text: string, f: QuoteVideoFacts, max: number, note 
   }
   // Global Savings: the index bonus is never promised (owner, 2026-10-20)
   if (f.product === "GSAVING" && /โบนัส[^\n]{0,20}?(?<!ไม่)(แน่นอน|ได้แน่|ชัวร์)/.test(t)) return "สัญญาว่าโบนัสได้แน่นอน";
+  if (f.product === "GSAVING" && f.gsaving) {
+    const g = f.gsaving;
+    // the figures at the picked return are the index scene's own sentence's, with its "ประมาณ" and "ไม่การันตี"
+    const bonus = g.rate > 0 ? [g.total, g.bonus10, g.bonus15, g.bonusAll, g.bonusAll - g.bonus15].map(Math.round) : [];
+    if (numbersIn(t).some((n) => n > 100 && bonus.includes(n))) return "บอกตัวเลขโบนัส (โบนัสไม่แน่นอน)";
+    if (!g.tax && /ภาษี|ลดหย่อน/.test(t)) return "อายุนี้ไม่พูดเรื่องลดหย่อนภาษี";
+  }
   // 12 พีแอล: what comes back in all is only ever said with the plan held to the end; no tax relief under 20 (twelvepl.ts)
   if (f.product === "TWELVEPL") {
     if (f.twelvepl && numbersIn(t).some((n) => n === Math.round(f.twelvepl!.guaranteed)) && !/ครบ/.test(t)) return "พูดยอดรับรวมโดยไม่บอกว่าถือครบสัญญา";
@@ -409,7 +421,7 @@ export function writtenProblems(w: Partial<WrittenLines>, quote: QuoteVideoFacts
   const note = need.note ?? "";
   // a staged plan's lines must fit the insured's life stage too (life-stage.ts): a child is no breadwinner
   const stage = stageOf(f);
-  const ctx = { audience: need.audience, note, ...(f.sex ? { sex: f.sex } : {}) };
+  const ctx = { audience: need.audience, note, ...(f.sex ? { sex: f.sex } : {}), endAge: f.coverToAge, ...(f.lastPayAge !== undefined ? { lastPayAge: f.lastPayAge } : {}) };
   const problem = (text: string, max: number) => lineProblem(text, f, max, note) ?? (stage ? stageProblem(text, stage, ctx) : null);
   // a spoken sentence says whose a large sum is; the few words on screen stand beside the voice that does
   const spoken = (text: string, max: number) => problem(text, max) ?? (stage ? sumProblem(text, stage) : null);

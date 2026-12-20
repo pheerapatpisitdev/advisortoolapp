@@ -19,8 +19,9 @@ import type { Product, QuoteVideoFacts } from "./script";
 
 export type StageKey = "child" | "starter" | "family" | "settled" | "preretire" | "senior";
 /** the plan's own scenes a story is told through, between the opening and the closing */
-export type Mid = "price" | "cover" | "value";
-export const MIDS: Mid[] = ["price", "cover", "value"];
+// "index" is Global Savings' alone: its bonus, always told after what is certain
+export type Mid = "price" | "cover" | "value" | "index";
+export const MIDS: Mid[] = ["price", "cover", "value", "index"];
 type Technique = Exclude<HookKind, "plain" | "auto">;
 /** a written field a stage's rules read */
 export type StageField = "hook" | "headline" | "close" | "loopClose" | "story" | "points" | "why";
@@ -43,7 +44,11 @@ export interface StageReason {
 }
 
 /** what the agent chose that lets a stage's guess through ("ถ้าตัวแทนไม่ได้เลือก") */
-export interface StageCtx { audience?: Audience; note?: string; sex?: "M" | "F" }
+export interface StageCtx {
+  audience?: Audience; note?: string; sex?: "M" | "F";
+  /** the ages the cover ends at and the last premium is paid at: when the money comes decides what may be told of it */
+  endAge?: number; lastPayAge?: number;
+}
 
 interface Ban { re: RegExp; why: string; unless?: (c: StageCtx) => boolean }
 
@@ -69,6 +74,13 @@ export interface LifeStage {
   whoseWhy?: string;
   /** what the reviewer looks for that is this plan's own; a life plan's where left out (team.ts) */
   review?: string;
+  /** the team writes no figure in any line, but in a ตัวเลขช็อก opening (team.ts) */
+  noFigures?: boolean;
+  /**
+   * A refusal that says only what a line "อาจ" be taken to mean is no refusal. The reviewer is asked to pass what it is
+   * not sure of and does not: in Global Savings' first live rounds (2026-12-20) it sent half the true lines back so.
+   */
+  sureOnly?: boolean;
 }
 
 const ends = (f: QuoteVideoFacts) => !f.payToEnd;
@@ -358,8 +370,10 @@ const benefit = (re: RegExp) => (f: QuoteVideoFacts) => (f.benefits ?? []).some(
 export const hasOpd = benefit(/^ผู้ป่วยนอก/);
 /** the quote pays a sum for each night in hospital: none from 66 on */
 export const hasDaily = benefit(/ชดเชยรายวัน/);
+/** "ลูกชายของคุณแม่" (a real reply, 2026-12-20): which parent listens, nobody said */
+const ONE_PARENT: Ban = { re: /คุณพ่อ(?!คุณแม่)|(?<!คุณพ่อ)คุณแม่/, why: "เรียกผู้ฟังว่าคุณพ่อหรือคุณแม่คนเดียว (ไม่รู้ว่าใครฟัง ใช้ พ่อแม่)" };
 const HEALTH_WORK_BAN: Ban = { re: /สวัสดิการ|ประกันกลุ่ม|ประกันสังคม/, why: "พูดเรื่องสวัสดิการที่ทำงาน (ตัวแทนไม่ได้เลือก พนักงานประจำ)", unless: worksSaid };
-const HEALTH_FAMILY_BAN: Ban = { re: new RegExp(`${SMALL_CHILD.source}|${HOME_LOAN.source}|ลูกของคุณ|สามี|ภรรยา|แต่งงาน|คู่ชีวิต`), why: "เดาสถานะครอบครัวของลูกค้าเอง (ตัวแทนไม่ได้เลือก)", unless: agentSaid };
+const FAMILY_GUESS: Ban = { re: new RegExp(`${SMALL_CHILD.source}|${HOME_LOAN.source}|ลูกของคุณ|สามี|ภรรยา|แต่งงาน|คู่ชีวิต`), why: "เดาสถานะครอบครัวของลูกค้าเอง (ตัวแทนไม่ได้เลือก)", unless: agentSaid };
 const LAST_CHANCE: Ban = { re: /โอกาสสุดท้าย|ก่อนจะสาย|ก่อนสาย|สายเกินไป|ปีสุดท้าย|รีบ(ทำ|ตัดสินใจ|สมัคร|ซื้อ)|(ทำ|สมัคร|ซื้อ)ไม่ได้แล้ว|ช้ากว่านี้/, why: "เร่งว่าเป็นโอกาสสุดท้ายที่ทำได้" };
 /** past 55 the first year is thousands to tens of thousands a month: light is never what it is */
 const LIGHT_PRICE: Ban = { re: /(ราคา|ค่าใช้จ่าย|จ่าย)(แค่)?เบา|เบาๆ|สบายกระเป๋า|ไม่แพง|ราคาถูก|หลักร้อย|คุ้มราคา|ราคาดี|(แค่|เพียง)(วัน|เดือน|ปี)ละ|ไม่กี่บาท/, why: "ชูว่าราคาเบา (วัยนี้ค่าใช้จ่ายไม่เบา)" };
@@ -405,9 +419,7 @@ export const IHEALTHY_STAGES: LifeStage[] = [
       ...HEALTH_AVOID,
     ],
     banned: [
-      // "ลูกชายของคุณแม่" (a real reply, 2026-12-20): which parent listens, nobody said
-      { re: /คุณพ่อ(?!คุณแม่)|(?<!คุณพ่อ)คุณแม่/, why: "เรียกผู้ฟังว่าคุณพ่อหรือคุณแม่คนเดียว (ไม่รู้ว่าใครฟัง ใช้ พ่อแม่)" },
-      ...SICK_CHILD, ...HEALTH_NEVER,
+      ONE_PARENT, ...SICK_CHILD, ...HEALTH_NEVER,
     ],
   },
   {
@@ -422,7 +434,7 @@ export const IHEALTHY_STAGES: LifeStage[] = [
       "ห้ามพูดว่าสวัสดิการที่ทำงานไม่พอ ถ้าตัวแทนไม่ได้บอกว่าลูกค้าเป็นพนักงานประจำ",
       ...HEALTH_AVOID,
     ],
-    banned: [HEALTH_FAMILY_BAN, HEALTH_WORK_BAN, ...HEALTH_NEVER],
+    banned: [FAMILY_GUESS, HEALTH_WORK_BAN, ...HEALTH_NEVER],
   },
   {
     key: "family", name: "สร้างครอบครัว", from: 31, to: 45, speaksTo: "self", audiences: ["parents", "owner", "employee", "single"], order: ["cover", "price"], ...health,
@@ -433,7 +445,7 @@ export const IHEALTHY_STAGES: LifeStage[] = [
       HEALTH_WORK, HEALTH_COMPARE,
     ],
     avoid: ["ห้ามเดาสถานะครอบครัวของลูกค้าเอง เช่น มีลูก แต่งงานแล้ว หรือมีบ้านที่ยังผ่อน ถ้าตัวแทนไม่ได้บอก", ...HEALTH_AVOID],
-    banned: [HEALTH_FAMILY_BAN, HEALTH_WORK_BAN, ...HEALTH_NEVER],
+    banned: [FAMILY_GUESS, HEALTH_WORK_BAN, ...HEALTH_NEVER],
   },
   {
     key: "settled", name: "มั่นคง", from: 46, to: 55, speaksTo: "self", audiences: ["owner", "employee", "retiring"], order: ["cover", "price"], ...health,
@@ -510,7 +522,175 @@ export const IHEALTHY_FOR_PARENT: LifeStage = {
     LIGHT_PRICE, AGE_SCARE, LAST_CHANCE, HEALTH_WORK_BAN, ...HEALTH_NEVER,
   ],
 };
-const TABLES: Partial<Record<Product, LifeStage[]>> = { LIFEPROTECT: LIFE_PROTECT_STAGES, ISHIELD: ISHIELD_STAGES, IHEALTHY: IHEALTHY_STAGES };
+
+// ── Global Savings 15/8, 25/5 ──────────────────────────────────────────────
+
+/** a savings plan's large sum is what is saved, what comes back, or the cover: said as one of them */
+const GS_WHOSE = /รับ|ได้คืน|ครบ|คุ้มครอง|ออม(รวม|ปีละ|วันละ)/;
+const GS_WHY = "พูดเงินก้อนใหญ่โดยไม่บอกว่าเป็นเงินที่ได้ตอนครบสัญญา";
+const GS_REVIEW = [
+  "พูดผิดจากแบบออมทรัพย์นี้:",
+  "บอกว่าถอนหรือขอเงินคืนเมื่อไหร่ก็ได้ ใช้เป็นเงินฉุกเฉิน หรือเลิกก่อนครบสัญญาแล้วไม่ขาดทุน",
+  "บอกว่าโบนัสได้แน่นอน หรือเงินส่วนที่แน่นอนมาจากดัชนี (พูดว่าโบนัสเป็นส่วนเพิ่มหรือเป็นโอกาส ไม่ผิด)",
+  "บอกว่าเงินโตเยอะ งอกเงย หรือเทียบกับเงินฝาก กองทุน หุ้น ทอง",
+  "บอกว่าได้เงินก้อนเร็ว หรือได้ในช่วงอายุที่ไม่ตรงกับอายุตอนครบสัญญา (เงินก้อนได้ตอนครบสัญญา ส่วนออมไม่กี่ปีจบ พูดได้ ไม่ผิด)",
+  "หรือเล่าว่าซื้อเพื่อคุ้มครองคนข้างหลัง (พูดว่าเก็บไว้ส่งต่อให้ลูกหลาน ไม่ผิด)",
+  // what the reviewing model sent back in the first live rounds though it was right (2026-12-20)
+  "ส่วนเรื่องเหล่านี้ถูกต้องแล้ว ไม่ต้องจับ: ช่วงที่ทำงานหรือมีรายได้ ออมจบแล้วไม่ต้องออมก้อนนี้ต่อ ไม่ต้องส่งยาว รู้จำนวนไว้ล่วงหน้า วางแผนต่อได้ สบายใจ เงินก้อน คำว่า ไม่กี่ปี ที่หมายถึงจำนวนปีที่ออม และเงินก้อนที่มาตอนอายุ 60–70 เรียกว่ามาตอนเริ่มเกษียณได้",
+  "จับเฉพาะบรรทัดที่ผิดชัดเจน คำที่แค่อาจตีความได้หลายทาง ไม่ต้องจับ",
+].join(" ");
+/** the plan's own rules, the same at every age (the 2026-12-20 mockup's "ห้ามเล่าทุกช่วงวัย") */
+const GS_AVOID = [
+  "เลิกก่อนครบสัญญาได้คืนน้อยกว่าที่ออม ห้ามพูดว่าถอนหรือขอเงินคืนเมื่อไหร่ก็ได้ หรือใช้เป็นเงินฉุกเฉิน",
+  "โบนัสตามดัชนีไม่แน่นอน ให้พูดเป็นส่วนเพิ่มหรือโอกาส ห้ามพูดว่าเงินส่วนที่แน่นอนมาจากดัชนี",
+  "ห้ามพูดว่าเงินโต งอกเงย ต่อยอด ลงทุน หรือได้มากกว่าที่ออม ส่วนที่แน่นอนมากกว่าที่ออมเพียงเล็กน้อย",
+  "ห้ามเทียบกับฝากธนาคาร กองทุน หุ้น หรือทอง",
+  "ห้ามชูเงินคืนรายปีเป็นจุดขาย เพราะแต่ละปีเป็นเงินจำนวนน้อย ให้เล่าเงินก้อนตอนครบสัญญา",
+  "แผนนี้คือเงินออม ห้ามเล่าว่าซื้อเพื่อคุ้มครองคนข้างหลัง หรือถ้าเป็นอะไรไป",
+  "ห้ามพูดว่าสู้เงินเฟ้อได้ หรือคาดเดาว่าดัชนีจะขึ้น",
+  "ห้ามมีตัวเลขในประโยคที่เขียน ยกเว้น hook และ headline ที่ใช้เทคนิค ตัวเลขช็อก",
+];
+const GS_NEVER: Ban[] = [
+  { re: /(?<!ต้อง)ถอน(เงิน)?(ออก|ได้|เมื่อ|มาใช้|ตอนไหน)|(เมื่อไหร่|เมื่อไร|ตอนไหน)ก็ได้|ฉุกเฉิน|สภาพคล่อง|(เงิน|ก้อน|ทุน)สำรอง|ขอ(เงิน)?(ก้อน)?(นี้)?คืน|หยุดออม/, why: "บอกว่าถอนหรือขอเงินคืนก่อนครบสัญญาได้ (เลิกก่อนครบได้น้อยกว่าที่ออม)" },
+  { re: /(?<!ไม่)(แน่นอน|ได้แน่)[^ ]{0,14}(จาก|ตาม)ดัชนี|ดัชนี[^ ]{0,16}(?<!ไม่)(แน่นอน|ได้แน่)/, why: "บอกว่าเงินแน่นอนมาจากดัชนี (ส่วนตามดัชนีไม่แน่นอน)" },
+  { re: /งอกเงย|เงินงอก|ออกดอกออกผล|ทบต้น|ต่อยอด|พอกพูน|เพิ่มพูน|เงิน(เก็บ|ออม|ก้อน)?(นี้|ของคุณ|ของลูก)?(ก็|จะ|ยัง|ได้)*(เติบ)?โต|กลายเป็นเงินก้อน|ก้อน(ใหญ่|โต)|เงินต้น|พักเงิน|เงินทำงาน|ลงทุน|ส่วนแบ่ง|มั่งคั่ง|ร่ำรวย|(มาก|เกิน)(กว่า)?ที่ออม/, why: "เล่าเหมือนการลงทุนที่เงินโต (ส่วนที่แน่นอนมากกว่าที่ออมเพียงเล็กน้อย)" },
+  { re: /ธนาคาร|ฝากประจำ|เงินฝาก|ฝากเงิน|บัญชีออมทรัพย์|กองทุน|หุ้น(?!ส่วน)|ทองคำ|ซื้อทอง|พันธบัตร|สลาก|หวย/, why: "เทียบกับเงินฝากหรือการลงทุนแบบอื่น" },
+  { re: /(เงินคืน|รับคืน|ได้คืน|รับเงิน|ได้เงิน|มีเงิน)[^ ]{0,8}(ทุกปี|รายปี|ทุกๆ ปี|แต่ละปี|ระหว่างทาง)/, why: "ชูเงินคืนรายปีเป็นจุดขาย (แต่ละปีเป็นเงินจำนวนน้อย)" },
+  { re: /คนข้างหลัง|เสาหลัก|หัวหน้าครอบครัว|รายได้หลัก|พึ่งพา|เป็นอะไรไป|จากไป|ไม่อยู่แล้ว|(คุ้มครอง|ปกป้อง)(ครอบครัว|คนที่(คุณ)?รัก)/, why: "เล่าว่าซื้อเพื่อคุ้มครองคนข้างหลัง (แผนนี้คือเงินออม)" },
+  { re: /เงินเฟ้อ|ของแพง|ดัชนี(โลก)?[^ ]{0,10}(จะ|กำลัง|มีแต่)(โต|ขึ้น|เติบโต)|(ตลาด|เศรษฐกิจ)โลก[^ ]{0,10}(โต|ขึ้น)/, why: "คาดเดาดัชนีหรือพูดเรื่องเงินเฟ้อ (ไม่มีในข้อมูลของแผน)" },
+  { re: /ลดหย่อน[^\n]{0,30}ทุกปี(?!ที่)/, why: "บอกว่าลดหย่อนภาษีได้ทุกปี (ได้เฉพาะปีที่ออม)" },
+  { re: /เปลี่ยน(เงิน)?ภาษี|ภาษี[^\n]{0,24}(กลับมา|ได้คืน|เป็นเงินก้อน)/, why: "บอกว่าเงินภาษีกลายเป็นเงินก้อนหรือได้คืน (ยอดออมลดหย่อนได้ตามเกณฑ์เท่านั้น)" },
+  { re: /จนแก่|แก่(ตัว|ชรา|เฒ่า)/, why: "ใช้คำว่าแก่" },
+  // the saving ends soon; the money comes only at maturity, 15 or 25 years on
+  { re: /(ไม่กี่ปี|ไม่นาน|ระยะสั้น)(ก็|แล้ว)?(ได้|รับ|มี)(เงิน|คืน)|(ครบ|ได้เงิน|รับเงิน|เงินก้อน)[^ ]{0,8}(ไว(?!้)|เร็ว)/, why: "บอกว่าได้เงินก้อนเร็ว (เงินก้อนได้ตอนครบสัญญา)" },
+];
+/** when the money comes: a line that names another time of life is refused */
+const endsIn = (from: number, to: number) => (c: StageCtx) => c.endAge !== undefined && c.endAge >= from && c.endAge <= to;
+const GS_KIDS_SCHOOL: Ban = { re: /ทุน(การ)?(เรียน|ศึกษา)|ค่าเทอม|ค่าเรียน|ลูก(จะ)?(ได้)?เรียน/, why: "เล่าเรื่องทุนเรียนของลูก (ตัวแทนไม่ได้เลือก พ่อแม่ลูกเล็ก)", unless: agentSaid };
+const GS_RETIRE_EARLY: Ban = { re: /เกษียณ/, why: "เล่าเรื่องเกษียณ (เงินก้อนมาก่อนวัยนั้น)", unless: endsIn(55, 200) };
+/** said to the writer while nobody told of a family; with พ่อแม่ลูกเล็ก picked, avoidFor says the other */
+const GS_NO_GUESS = "ห้ามเดาสถานะครอบครัวของลูกค้าเอง เช่น มีลูก แต่งงานแล้ว หรือมีบ้านที่ยังผ่อน";
+const GS_HAS_KIDS = "ตัวแทนบอกแล้วว่าลูกค้ามีลูก พูดถึงลูกของลูกค้าได้ แต่ไม่มีใครบอกอายุของลูก ห้ามเดาว่าเงินก้อนมาทันช่วงเรียนชั้นไหน และห้ามเดาเรื่องบ้านที่ยังผ่อน";
+const gsEnds = (from: number, to: number) => (f: QuoteVideoFacts) => f.coverToAge >= from && f.coverToAge <= to;
+const GS_PART: StageReason = {
+  key: "gpart", name: "ส่วนที่แน่นอน โบนัสเป็นส่วนเพิ่ม", hooks: ["question", "myth"],
+  about: "แบ่งเงินเก็บส่วนหนึ่งไว้ที่รู้จำนวนแน่นอนตอนครบสัญญา ส่วนโบนัสตามดัชนีเป็นส่วนเพิ่มที่ไม่แน่นอน",
+};
+const GS_TAX: StageReason = {
+  key: "gtax", name: "ลดหย่อนภาษี", hooks: ["question", "list"],
+  about: "ช่วงที่ทำงานและออมอยู่ ยอดออมนำไปลดหย่อนภาษีได้ตามเกณฑ์สรรพากร ห้ามบอกว่าประหยัดภาษีได้เท่าไหร่",
+};
+const GS_SURE: StageReason = {
+  key: "gsure", name: "เงินเก็บส่วนที่อยากให้แน่นอน", hooks: ["question", "myth"],
+  about: "เงินเก็บส่วนหนึ่งที่อยากให้แน่นอน รู้จำนวนไว้ตั้งแต่วันเริ่มว่าครบสัญญาได้เท่าไหร่",
+};
+const saving = { whose: GS_WHOSE, whoseWhy: GS_WHY, review: GS_REVIEW, noFigures: true, sureOnly: true } as const;
+
+/**
+ * Global Savings' table (owner, 2026-12-20: "เพิ่มอายุตอนครบสัญญาตามที่แนะนำ ตารางโอเค"; mockup
+ * https://claude.ai/artifact/U7AJqV249uz3oRgVDqZDn7). One table for 15/8 and 25/5, sold from 0 to 75: a savings plan, so
+ * what may be told hangs on the age the money comes at. The index scene is always the last, after what is certain
+ * (cleanOrder, ordersFor). Tax is said from 20 to 65 only (gsaving.ts gsTaxSaid).
+ */
+export const GSAVING_STAGES: LifeStage[] = [
+  {
+    key: "child", name: "เด็ก", from: 0, to: 19, speaksTo: "parents", audiences: [], order: ["price", "cover", "index"], ...saving,
+    reasons: [
+      { key: "gstudy", name: "ทุนเรียนของลูก", hooks: ["question", "story"], when: gsEnds(0, 22), about: "พ่อแม่เตรียมเงินก้อนไว้เป็นทุนเรียนของลูก ได้ตอนครบสัญญาซึ่งลูกยังอยู่ในวัยเรียน" },
+      { key: "gstart", name: "ทุนตั้งต้นตอนลูกโต", hooks: ["question", "story"], when: gsEnds(20, 200), about: "พ่อแม่เตรียมเงินก้อนไว้ให้ลูกตั้งต้นชีวิตของตัวเอง ได้ตอนครบสัญญาซึ่งลูกโตเป็นผู้ใหญ่แล้ว" },
+      { key: "gkiddone", name: "พ่อแม่ออมจบตั้งแต่ลูกยังไม่โต", hooks: ["myth", "list"], when: (f) => (f.lastPayAge ?? 999) < 20, about: "พ่อแม่ออมไม่กี่ปีก็จบตั้งแต่ลูกยังไม่โต หลังจากนั้นไม่ต้องออมก้อนนี้ต่อ รอรับตอนครบสัญญา" },
+      { key: "gkidown", name: "เงินก้อนของลูก แยกไว้ต่างหาก", hooks: ["question", "myth"], about: "เงินที่ตั้งใจให้ลูก แยกไว้เป็นก้อนของลูก ไม่ปนกับเงินใช้จ่ายในบ้าน" },
+    ],
+    avoid: [
+      "คลิปของเด็กห้ามพูดเรื่องลดหย่อนภาษี ห้ามพูดถึงการสูญเสียลูก",
+      "ใบเสนอนี้ไม่มีความคุ้มครองของพ่อแม่ ห้ามพูดว่าถ้าพ่อแม่ไม่อยู่ก็ไม่ต้องออมต่อ",
+      "ห้ามพูดกับผู้ฟังเหมือนผู้ฟังเป็นผู้เอาประกัน ให้พูดกับพ่อแม่ และเรียกผู้เอาประกันว่า ลูก",
+      "ไม่รู้ว่าพ่อหรือแม่เป็นคนฟัง ใช้คำว่า พ่อแม่ ห้ามเขียนว่า คุณแม่ หรือ คุณพ่อ คนเดียว แม้ในเรื่องสมมติ",
+      "เรื่องที่เล่าต้องตรงกับอายุของลูกตอนครบสัญญา (ดูในข้อมูลของแผน)",
+      ...GS_AVOID,
+    ],
+    banned: [
+      ONE_PARENT,
+      { re: /คุณผู้ชาย|คุณผู้หญิง/, why: "เรียกเด็กว่าคุณผู้ชายหรือคุณผู้หญิง (ใช้ ลูก)" },
+      { re: /พ่อแม่[^ ]{0,10}(ไม่อยู่|เป็นอะไร)|บริษัท[^ ]{0,8}(ออม|จ่าย)(ต่อ|แทน|ให้)|ออมแทนพ่อแม่|สูญเสีย/, why: "พูดถึงพ่อแม่ไม่อยู่หรือการสูญเสีย (ใบเสนอไม่มีความคุ้มครองนี้)" },
+      { re: /ทุน(การ)?(เรียน|ศึกษา)|ค่าเทอม|เรียนต่อ|มหาวิทยาลัย/, why: "เล่าเรื่องทุนเรียน (เงินก้อนมาหลังวัยเรียน)", unless: endsIn(0, 22) },
+      // 15/8 bought at birth comes at 15 ("วันที่ลูกสาวตัวน้อยเข้ามหาลัย" of it, a real reply, 2026-12-20)
+      { re: /มหา(วิทยา)?ลัย|ปริญญา/, why: "บอกว่าเงินก้อนมาตอนลูกเข้ามหาวิทยาลัย (อายุตอนครบสัญญาไม่ตรงกับวัยนั้น)", unless: endsIn(17, 22) },
+      { re: /เริ่มทำงาน|ตั้งต้น|ตั้งตัว|เรียนจบ/, why: "เล่าเรื่องตั้งต้นชีวิต (เงินก้อนมาตอนลูกยังไม่โต)", unless: endsIn(20, 200) },
+      ...GS_NEVER,
+    ],
+  },
+  {
+    key: "starter", name: "เริ่มทำงาน", from: 20, to: 30, speaksTo: "self", audiences: ["parents", "owner", "employee", "single"], order: ["price", "cover", "index"], ...saving,
+    reasons: [
+      { key: "gfirst", name: "เงินก้อนแรกที่เก็บเองได้จริง", hooks: ["question", "story"], about: "เงินก้อนแรกที่เก็บได้ด้วยตัวเอง เพราะมีแผนให้ออมเป็นรอบๆ จนครบ" },
+      { key: "gyoung", name: "ออมไม่กี่ปีก็จบ ตั้งแต่อายุยังน้อย", hooks: ["myth", "list"], about: "เริ่มออมตอนอายุยังน้อย ไม่กี่ปีก็จบ แล้วรอรับเงินก้อนตอนครบสัญญา" },
+      { key: "glittle", name: "แบ่งเก็บวันละนิด", hooks: ["shock", "question"], when: (f) => Number(f.gsaving?.perDay.replace(/,/g, "")) <= 100, about: "เฉลี่ยแล้วตกวันละไม่มาก แบ่งจากเงินที่ใช้แต่ละวันมาเก็บ" },
+      GS_TAX,
+    ],
+    avoid: [GS_NO_GUESS, ...GS_AVOID],
+    banned: [FAMILY_GUESS, GS_KIDS_SCHOOL, GS_RETIRE_EARLY, ...GS_NEVER],
+  },
+  {
+    key: "family", name: "สร้างครอบครัว", from: 31, to: 45, speaksTo: "self", audiences: ["parents", "owner", "employee", "single"], order: ["cover", "price", "index"], ...saving,
+    reasons: [
+      { key: "ggoal", name: "เงินก้อนสำหรับเป้าหมายข้างหน้า", hooks: ["question", "story"], about: "มีเงินก้อนที่ตั้งใจเก็บไว้สำหรับเป้าหมายข้างหน้าของตัวเอง รู้จำนวนไว้ล่วงหน้า วางแผนต่อได้" },
+      GS_PART, GS_TAX,
+      { key: "gkidstudy", name: "ทุนเรียนของลูก", hooks: ["question", "story"], needs: "parents", about: "เก็บเงินก้อนไว้เป็นทุนเรียนของลูก ไม่มีใครบอกอายุของลูก ห้ามบอกว่าเงินมาทันช่วงเรียนชั้นไหน" },
+    ],
+    avoid: [GS_NO_GUESS, ...GS_AVOID],
+    banned: [FAMILY_GUESS, GS_KIDS_SCHOOL, GS_RETIRE_EARLY, ...GS_NEVER],
+  },
+  {
+    key: "settled", name: "มั่นคง", from: 46, to: 55, speaksTo: "self", audiences: ["owner", "employee", "retiring"], order: ["cover", "price", "index"], ...saving,
+    reasons: [
+      { key: "gretire", name: "เงินก้อนครบตอนเริ่มเกษียณ", hooks: ["question", "story"], when: gsEnds(60, 70), about: "เงินก้อนครบสัญญาในช่วงที่เริ่มชีวิตหลังเกษียณ รู้จำนวนไว้ล่วงหน้า" },
+      { key: "gdone", name: "ออมจบก่อนเกษียณ", hooks: ["myth", "list"], when: (f) => (f.lastPayAge ?? 999) < 60, about: "ออมครบก่อนวัยเกษียณ ไม่ต้องส่งต่อในวันที่รายได้ลดลง" },
+      GS_PART, GS_TAX,
+    ],
+    avoid: ["วัยนี้ห้ามเล่าว่าลูกยังเล็ก", "ห้ามเร่งว่าเป็นโอกาสสุดท้ายที่ทำได้ หรือต้องรีบทำ", "ห้ามบอกว่าเงินก้อนมาตอนเกษียณ ถ้าอายุตอนครบสัญญาเลย 70 ปี", ...GS_AVOID],
+    banned: [
+      { re: SMALL_CHILD, why: "เล่าว่าลูกยังเล็ก (ไม่เข้ากับวัยนี้)" }, LAST_CHANCE,
+      { re: /(ออม|ส่ง|จ่าย)[^ ]{0,10}ก่อน(วัน|วัย|จะ|ถึง)*เกษียณ/, why: "บอกว่าออมจบก่อนเกษียณ (แผนนี้ออมเลยอายุ 60)", unless: (c) => (c.lastPayAge ?? 999) < 60 },
+      { re: /(เงินก้อน|ครบ|รับ|มาถึง|รออยู่)[^ ]{0,16}เกษียณ|(เกษียณ|เงินเดือนหยุด)[^\n]{0,30}(เงินก้อน|รออยู่)/, why: "บอกว่าเงินก้อนมาตอนเกษียณ (ครบสัญญาช้ากว่านั้น)", unless: endsIn(60, 70) },
+      ...GS_NEVER,
+    ],
+  },
+  {
+    key: "preretire", name: "ใกล้เกษียณ", from: 56, to: 65, speaksTo: "self", audiences: ["owner", "employee", "retiring"], order: ["cover", "price", "index"], ...saving,
+    reasons: [
+      { key: "gshort", name: "ออมไม่กี่ปีจบ ไม่ต้องส่งยาว", hooks: ["myth", "list"], about: "ออมไม่กี่ปีก็จบ ไม่ต้องส่งยาว แล้วรอรับเงินก้อนตอนครบสัญญา" },
+      GS_SURE,
+      { key: "gafter", name: "เงินก้อนไว้ใช้หลังเกษียณ", hooks: ["question", "story"], when: gsEnds(0, 80), about: "มีเงินก้อนที่รู้จำนวนไว้ใช้ในชีวิตหลังเกษียณ ได้ตอนครบสัญญา" },
+      { key: "gkin", name: "เงินก้อนส่งต่อให้ลูกหลาน", hooks: ["question", "story"], about: "เตรียมเงินก้อนที่รู้จำนวนไว้ส่งต่อให้ลูกหลานตอนครบสัญญา" },
+    ],
+    avoid: ["วัยนี้ห้ามเล่าเรื่องภาระบ้านหรือลูกยังเล็ก", "ห้ามขู่เรื่องอายุหรือความเสื่อม ให้เล่าด้านที่อุ่นใจ", "ห้ามเร่งว่าเป็นโอกาสสุดท้ายที่ทำได้", ...GS_AVOID],
+    banned: [
+      { re: new RegExp(`${SMALL_CHILD.source}|${HOME_LOAN.source}`), why: "เล่าเรื่องภาระบ้านหรือลูกยังเล็ก (ไม่เข้ากับวัยนี้)" },
+      { re: /ไว้ใช้[^ ]{0,10}เกษียณ|เงินเกษียณ/, why: "บอกว่าเป็นเงินไว้ใช้หลังเกษียณ (ครบสัญญาหลังอายุ 80)", unless: endsIn(0, 80) },
+      AGE_SCARE, LAST_CHANCE, ...GS_NEVER,
+    ],
+  },
+  {
+    key: "senior", name: "สูงวัย", from: 66, to: 75, speaksTo: "self", audiences: ["owner"], order: ["cover", "price", "index"], ...saving,
+    reasons: [
+      { key: "gknown", name: "ส่งต่อให้ลูกหลานแบบรู้จำนวน", hooks: ["question", "story"], about: "เงินก้อนที่ตั้งใจส่งต่อให้ลูกหลาน รู้จำนวนไว้ล่วงหน้า" },
+      GS_SURE,
+    ],
+    avoid: [
+      "วัยนี้ห้ามเล่าเรื่องการทำงาน รายได้ หรือลดหย่อนภาษี", "ห้ามเล่าว่าเป็นเงินก้อนไว้ใช้ตอนเกษียณ",
+      "ห้ามขู่เรื่องอายุหรือความเสื่อม ให้เล่าด้านที่อุ่นใจ", "ห้ามเร่งว่าเป็นโอกาสสุดท้ายที่ทำได้", ...GS_AVOID,
+    ],
+    banned: [
+      // "ทำงานมาทั้งชีวิต" is behind them, and may be said
+      { re: /ทำงาน(?!มา)|รายได้|เงินเดือน|เกษียณ(?!มา|แล้ว)/, why: "เล่าเรื่องการทำงาน รายได้ หรือรอเกษียณ (ไม่เข้ากับวัยนี้)", unless: (c) => c.audience === "owner" },
+      { re: new RegExp(`${SMALL_CHILD.source}|${HOME_LOAN.source}`), why: "เล่าเรื่องภาระบ้านหรือลูกยังเล็ก (ไม่เข้ากับวัยนี้)" },
+      AGE_SCARE, LAST_CHANCE, ...GS_NEVER,
+    ],
+  },
+];
+
+const TABLES: Partial<Record<Product, LifeStage[]>> = { LIFEPROTECT: LIFE_PROTECT_STAGES, ISHIELD: ISHIELD_STAGES, IHEALTHY: IHEALTHY_STAGES, GSAVING: GSAVING_STAGES };
 
 /** The insured's life stage, where the plan has a table of them; undefined tells the clip as it always was. */
 export function stageOf(f: QuoteVideoFacts): LifeStage | undefined {
@@ -577,6 +757,9 @@ export function stageBrief(f: QuoteVideoFacts, stage: LifeStage): string[] {
     : [`ผู้เอาประกันคือตัวลูกค้าเอง อายุ ${f.age} ปี ช่วงวัย ${stage.name} คลิปพูดกับลูกค้าโดยตรง เรียกว่า คุณ`];
 }
 
+/** what the team is told not to say, as the agent's picked customer changes it */
+export const avoidFor = (stage: LifeStage, audience?: Audience): string[] => stage.avoid.map((a) => (a === GS_NO_GUESS && audience === "parents" ? GS_HAS_KIDS : a));
+
 /** why a written sentence does not fit this stage, or null */
 export function stageProblem(text: string, stage: LifeStage, ctx: StageCtx = {}): string | null {
   for (const b of stage.banned) if (b.re.test(text) && !b.unless?.(ctx)) return b.why;
@@ -597,7 +780,7 @@ export function sumProblem(text: string, stage?: LifeStage): string | null {
   if (stage?.whose) return stage.whose.test(text) ? null : stage.whoseWhy ?? "พูดเงินก้อนใหญ่โดยไม่บอกว่าเป็นเงินที่ได้เมื่อป่วยหรือความคุ้มครอง (ฟังเหมือนเงินออมโตเป็นก้อนนั้น)";
   return WHOSE_SUM.test(text) ? null : "พูดเงินก้อนใหญ่โดยไม่บอกว่าเป็นความคุ้มครองชีวิตหรือเงินที่ครอบครัวได้ (ฟังเหมือนเงินออมโตเป็นก้อนนั้น)";
 }
-const OTHERS_CHOSE = /หลาย(คน|ครอบครัว|บ้าน)(จึง|ก็|เลย)?(เลือก|ซื้อ|ทำ|ออม|นิยม)|ยอดนิยม|ขายดี|ใครๆ\s*ก็(เลือก|ทำ|ซื้อ)/;
+const OTHERS_CHOSE = /หลาย(คน|ครอบครัว|บ้าน)(จึง|ก็|เลย|เริ่ม|หันมา)*(เลือก|ซื้อ|ทำ|ออม|นิยม)|ยอดนิยม|ขายดี|ใครๆ\s*ก็(เลือก|ทำ|ซื้อ)/;
 
 /** the customers the form offers at this stage; `locked` is the one the stage sets by itself */
 export function stageAudiences(stage: LifeStage): { keys: Audience[]; locked?: string } {
@@ -605,20 +788,21 @@ export function stageAudiences(stage: LifeStage): { keys: Audience[]; locked?: s
 }
 
 /** a scene order as it was sent or planned: the scenes this clip has, each once; undefined for anything else */
-export function cleanOrder(raw: unknown, present: readonly string[] = MIDS): Mid[] | undefined {
+export function cleanOrder(raw: unknown, present: readonly string[]): Mid[] | undefined {
   const want = MIDS.filter((k) => present.includes(k));
   if (!Array.isArray(raw) || raw.length !== want.length) return undefined;
   const got = raw.filter((k): k is Mid => want.includes(k as Mid));
-  return got.length === want.length && new Set(got).size === want.length ? got : undefined;
+  // the bonus is never told before what is certain (owner, 2026-12-20): the index scene goes last wherever it was put
+  return got.length === want.length && new Set(got).size === want.length ? [...got.filter((k) => k !== "index"), ...got.filter((k) => k === "index")] : undefined;
 }
 
 /** every order the three scenes can be told in, the stage's own first */
 export function ordersFor(stage: LifeStage): Mid[][] {
-  // a health plan has no value scene: its orders are of the two it has
-  const all: Mid[][] = [
+  // a health plan has no value scene: its orders are of the two it has; Global Savings' index scene is always the last
+  const all = ([
     ["price", "cover", "value"], ["cover", "price", "value"], ["cover", "value", "price"],
     ["value", "price", "cover"], ["price", "value", "cover"], ["value", "cover", "price"],
-  ];
+  ] as Mid[][]).map((o): Mid[] => [...o, "index"]);
   const own = stage.order.join();
   const kept = all.map((o) => o.filter((k) => stage.order.includes(k)));
   return [stage.order, ...kept.filter((o, i) => o.join() !== own && kept.findIndex((x) => x.join() === o.join()) === i)];
