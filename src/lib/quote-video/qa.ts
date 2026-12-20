@@ -188,12 +188,17 @@ const FIRST: Record<string, string[]> = {
   grteam: ["groups", "size"], grcost: ["size", "groups"], grhosp: ["rider", "groups"], graccident: ["start", "rider"],
   paday: ["where", "bike"], painjury: ["class", "where"], pagrow: ["renew", "age"], pafamily: ["age", "renew"],
   tpback: ["back", "sure"], tpshort: ["years", "life"], tpfamily: ["life", "years"], tptax: ["tax", "years"],
+  // Life Protect's life-stage reasons (life-stage.ts); "light", "saving", "shortpay", "burden" and "legacy" are above
+  gift: ["waiting", "checkup"], paidup: ["monthly", "checkup"], capital: ["monthly", "waiting"],
+  parentscare: ["causes", "checkup"], paidyoung: ["monthly", "tax"], depend: ["causes", "checkup"], beforeretire: ["monthly", "tax"],
+  gap: ["causes", "checkup"], beforeincome: ["monthly", "tax"], known: ["causes", "waiting"], value: ["tax", "monthly"], noburden: ["causes", "waiting"],
 };
 
 /** the two questions a clip answers, for its product and story */
-export function pickQas(product: Product, story?: string, variant?: string, hide?: readonly string[], gs?: GsQaFacts, tp?: TpQaFacts): SpokenQa[] {
-  // ตั้งค่าส่วนตัว: "จ่ายรายเดือนได้ไหม" names the instalments; never asked where the agent hid one
-  const all = productQas(product, variant, gs, tp).filter((q) => !(q.key === "monthly" && hide?.length));
+export function pickQas(product: Product, story?: string, variant?: string, hide?: readonly string[], gs?: GsQaFacts, tp?: TpQaFacts, skip?: readonly string[]): SpokenQa[] {
+  // ตั้งค่าส่วนตัว: "จ่ายรายเดือนได้ไหม" names the instalments; never asked where the agent hid one.
+  // `skip`: the questions this customer's clip does not ask (a child's: no tax relief, no "ถ้าเป็นอะไรไป")
+  const all = productQas(product, variant, gs, tp).filter((q) => !(q.key === "monthly" && hide?.length) && !skip?.includes(q.key));
   const first = FIRST[story ?? ""] ?? [];
   const ordered = [...first.map((k) => all.find((q) => q.key === k)).filter((q): q is SpokenQa => Boolean(q)), ...all];
   return ordered.filter((q, i) => ordered.findIndex((x) => x.key === q.key) === i).slice(0, 2);

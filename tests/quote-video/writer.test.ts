@@ -16,13 +16,14 @@ import { writeLines } from "@/lib/quote-video/writer";
 import { quoteVideoFacts } from "@/lib/quote-video/script";
 
 const f = quoteVideoFacts({ product: "LIFEPROTECT", variant: "WLF19H", age: 35, sex: "M", sumAssured: 1_000_000 })!;
+// a 35-year-old's lines guess no home loan or small child the agent did not name (life-stage.ts)
 const good = {
-  hook: "ถ้าวันหนึ่งคุณไม่อยู่ บ้านที่ยังผ่อนอยู่ใครจะดูแลคะ",
-  headline: ["บ้านที่ยังผ่อนอยู่", "ใครจะดูแลต่อ?"],
-  close: "ยินดีช่วยดูแลบ้านและคนที่คุณรักค่ะ",
+  hook: "ถ้าวันหนึ่งคุณไม่อยู่ คนที่พึ่งพาคุณอยู่ใครจะดูแลคะ",
+  headline: ["คนที่พึ่งพาคุณอยู่", "ใครจะดูแลต่อ?"],
+  close: "ยินดีช่วยดูแลคนที่คุณรักค่ะ",
   loopClose: "เพราะไม่มีใครรู้เลยว่า",
-  story: "ลองนึกภาพนะคะ บ้านยังผ่อน ลูกยังเล็ก แผนนี้คือเงินก้อนที่ดูแลแทนคุณค่ะ",
-  points: ["บ้านยังผ่อน", "ลูกยังเล็ก", "เงินก้อนดูแลแทน"],
+  story: "ลองนึกภาพนะคะ รายได้ของคุณคือแรงหลักของบ้าน แผนนี้คือเงินก้อนที่ดูแลแทนคุณค่ะ",
+  points: ["รายได้คือแรงหลัก", "คนที่รักยังต้องใช้เงิน", "เงินก้อนดูแลแทน"],
 };
 
 beforeEach(() => { replies.length = 0; prompts.length = 0; });

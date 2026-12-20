@@ -24,8 +24,9 @@ describe("the fixed lines a brief falls back on", () => {
       for (const hook of WRITTEN_HOOKS) {
         for (const story of storiesFor(f)) {
           const w = fallbackLines(f, { hook, story: story.key, audience: "parents" });
-          expect(writtenProblems(w, f, { loop: true, story: true })).toEqual({});
-          expect(writtenProblems(w, f, { loop: false, story: true })).toEqual({});
+          // the customer the agent picked is told to the checks: a staged plan guesses no family of its own (life-stage.ts)
+          expect(writtenProblems(w, f, { loop: true, story: true, audience: "parents" })).toEqual({});
+          expect(writtenProblems(w, f, { loop: false, story: true, audience: "parents" })).toEqual({});
         }
       }
     });

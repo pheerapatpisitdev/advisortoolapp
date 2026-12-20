@@ -2,6 +2,10 @@ import { fallbackLines, writes, type VideoBrief, type WrittenLines } from "./bri
 import { paidUpOf } from "./easyprotect";
 import { pickQas, type SpokenQa } from "./qa";
 import type { QuoteVideoFacts, SceneKey, VideoLength } from "./script";
+import { isChild } from "./life-stage";
+
+/** the answers a child's clip leaves out: tax relief, and the lump sum the family gets */
+const CHILD_SKIPS = ["tax", "causes"];
 
 /**
  * How a clip is told beyond its figures (owner, 2026-10-13; spec
@@ -120,8 +124,9 @@ export function extraOf(f: QuoteVideoFacts, told: Told): Extra {
         : { left: { label: "แผนนี้ จ่ายแค่", amount: String(paidUp.payYears), unit: "ปี" }, right: { label: "คุ้มครองถึงอายุ", amount: String(paidUp.coverToAge), unit: "ปี" }, note: "ไม่ต้องจ่ายอีกหลังจ่ายครบ" }
       : {
         left: { label: f.payToEnd ? `เก็บเงินเองถึงอายุ ${f.lastPayAge}` : `เก็บเงินเอง ${f.payYears} ปี`, amount: f.totalPaid ?? "", unit: "บาท" },
-        right: { label: f.product === "ISHIELD" ? "รับเงินก้อนสูงสุด" : "ครอบครัวได้เงินก้อน", amount: bahtSaid(f.lead.baht), unit: "บาท" },
-        note: f.breakEven ? `อายุ ${f.breakEven.age} ขอคืนได้ ${f.breakEven.cash} บาท` : "เงินที่ออมไม่หายไปไหน",
+        // a child's clip speaks to the parents: the cover is the child's own, never "ครอบครัวได้" (life-stage.ts)
+        right: { label: f.product === "ISHIELD" ? "รับเงินก้อนสูงสุด" : isChild(f) ? "คุ้มครองชีวิตลูก" : "ครอบครัวได้เงินก้อน", amount: bahtSaid(f.lead.baht), unit: "บาท" },
+        note: f.breakEven ? `${isChild(f) ? "ลูกอายุ" : "อายุ"} ${f.breakEven.age} ขอคืนได้ ${f.breakEven.cash} บาท` : "เงินที่ออมไม่หายไปไหน",
       };
   const third = f.product === "PENSION"
     ? `อนุมัติแล้วเริ่มออม รับบำนาญตั้งแต่อายุ ${f.pension?.start ?? ""}`
@@ -135,7 +140,9 @@ export function extraOf(f: QuoteVideoFacts, told: Told): Extra {
   return {
     story: { points: w.points ?? [] },
     // ประกันกลุ่ม's questions are its kind's (qa.ts)
-    qas: pickQas(f.product, told.brief?.story, f.plb?.variant ?? f.lifetreasure?.variant ?? f.group?.kind, f.hide, f.gsaving, f.twelvepl),
+    // a staged plan's questions follow the reason its story was planned around; a child's clip is its parents':
+    // it answers nothing about tax relief or what the family gets (life-stage.ts)
+    qas: pickQas(f.product, told.lines?.reason ?? told.brief?.story, f.plb?.variant ?? f.lifetreasure?.variant ?? f.group?.kind, f.hide, f.gsaving, f.twelvepl, isChild(f) ? CHILD_SKIPS : undefined),
     versus,
     steps,
   };
@@ -194,10 +201,11 @@ export function extraVoice(key: Extract<SceneKey, "story" | "qa" | "versus" | "s
         return `ถ้าเก็บเงินเองปีละ ${x.versus.left.amount} บาท ก็มีเงินรักษาแค่นั้น แต่แผนนี้ เหมาจ่ายค่ารักษาได้ถึง ${x.versus.right.amount}บาทต่อปีค่ะ`;
       }
       const saved = f.payToEnd ? `เท่ากันทุกปีจนถึงอายุ ${f.lastPayAge}` : `${f.payYears} ปี`;
+      const child = isChild(f);
       const plan = f.product === "ISHIELD"
         ? `ตรวจพบโรคร้ายแรงเมื่อไหร่ ก็รับเงินก้อนสูงสุด ${x.versus.right.amount}`
-        : `ครอบครัวได้เงินก้อน ${x.versus.right.amount} ตั้งแต่ปีแรก`;
-      const back = f.breakEven ? ` แล้วพออายุ ${f.breakEven.age} ยังขอคืนได้ ${f.breakEven.cash} บาทค่ะ` : "ค่ะ";
+        : child ? `คุ้มครองชีวิตลูก ${x.versus.right.amount} ตั้งแต่ปีแรก` : `ครอบครัวได้เงินก้อน ${x.versus.right.amount} ตั้งแต่ปีแรก`;
+      const back = f.breakEven ? ` แล้วพอ${child ? "ลูกอายุ" : "อายุ"} ${f.breakEven.age} ยังขอคืนได้ ${f.breakEven.cash} บาทค่ะ` : "ค่ะ";
       return `ถ้าเก็บเงินเอง ${saved} จะมีเงิน ${f.totalPaid ?? ""} บาท แต่แผนนี้ ${plan}${back}`;
     }
     case "steps":

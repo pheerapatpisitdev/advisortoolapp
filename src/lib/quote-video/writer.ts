@@ -1,11 +1,12 @@
 import { chat } from "@/lib/ai/client";
 import { parseJsonReply } from "@/lib/ai/json-reply";
 import {
-  AUDIENCES, fallbackLines, HEADLINE_MAX, HOOKS, settleHook, STORIES, writtenProblems,
+  AUDIENCES, fallbackLines, HEADLINE_MAX, HOOKS, settleHook, storyAbout, writtenProblems,
   type VideoBrief, type WrittenLines,
 } from "./brief";
 import type { QuoteVideoFacts, VideoLength } from "./script";
 import { gsBonusWhen, gsWords } from "./gsaving";
+import { MIDS, type Mid } from "./life-stage";
 
 /**
  * The lines a วิดีโอนำเสนอ clip is told to its brief with (owner, 2026-10-13, choice ค): a small
@@ -16,6 +17,10 @@ import { gsBonusWhen, gsWords } from "./gsaving";
  * Each field is checked against the quote (brief.ts writtenProblems). What fails is asked for once
  * more with the reasons; what fails again is the fixed line. So a clip is always told, the model
  * down or not, and never says a figure the quote does not.
+ *
+ * A staged plan (Life Protect; owner, 2026-12-20, choice ข) is written by a team instead (team.ts writeStory, the
+ * one door a clip's lines are asked for through): the story is planned, the reason of every scene written, and all
+ * of it read as the customer would before it is kept.
  */
 
 export const WRITER_TASK = "quote-video-brief";
@@ -32,7 +37,7 @@ export function factLines(f: QuoteVideoFacts): string[] {
     ...(f.perDayAmount ? [`ตกวันละ: ${f.perDayAmount} บาท`] : []),
     `${f.product === "LEGACY" ? "ค่าใช้จ่าย (ปีแรก)" : f.product === "PLB" ? "ค่าใช้จ่าย (เท่าเดิมทุกปี)" : f.product === "PA" ? "ค่าใช้จ่าย (เท่ากันทุกอายุ)" : f.product === "GROUP" ? "ค่าสวัสดิการ (ต่อปี)" : `ยอดออม${f.product === "IHEALTHY" ? " (ปีแรก)" : ""}`}: ${f.prices.map((p) => `${p.label} ${p.amount} บาท`).join(" · ")}`,
     ...(f.payYears && !f.payToEnd ? [`ออม ${f.payYears} ปี ครบตอนอายุ ${f.lastPayAge}`] : []),
-    ...(f.payToEnd ? [`ออมถึงอายุ ${f.coverToAge} ${f.riders?.rises ? "เบี้ยสัญญาหลักเท่าเดิมตลอด" : "ยอดเท่าเดิมตลอด"}`] : []),
+    ...(f.payToEnd ? [`ออมถึงอายุ ${f.coverToAge} ${f.riders?.rises ? "ยอดออมสัญญาหลักเท่าเดิมตลอด" : "ยอดเท่าเดิมตลอด"}`] : []),
     ...(f.riders ? [`ยอดออมรวม${f.riders.said}ไว้แล้ว${f.riders.rises ? ` ${f.riders.rises}ปรับตามอายุ` : ""}`] : []),
     // each rider's share and what it pays out (owner, 2026-10-17, ก)
     ...(f.riders?.split ? [`แยกตามสัญญา: ${f.riders.split.map((p) => `${p.name} ${p.baht} บาท`).join(" · ")}`] : []),
@@ -161,7 +166,7 @@ export function factLines(f: QuoteVideoFacts): string[] {
 
 function prompt(f: QuoteVideoFacts, b: VideoBrief, length: VideoLength, kind: WrittenLines["kind"], fix?: Partial<Record<Field, string>>): string {
   const hook = HOOKS.find((h) => h.kind === kind)!;
-  const story = STORIES.find((s) => s.key === b.story);
+  const about = storyAbout(f, b.story);
   const aud = AUDIENCES.find((a) => a.key === b.audience);
   const example = fallbackLines(f, { ...b, hook: kind });
   const wantStory = length === "long" || length === "max";
@@ -182,11 +187,22 @@ function prompt(f: QuoteVideoFacts, b: VideoBrief, length: VideoLength, kind: Wr
     "ข้อมูลของแผน (ใช้ได้เฉพาะตัวเลขในนี้ เขียนเป็นตัวเลขอารบิก เช่น 79 หรือ 2 ล้าน):",
     ...factLines(f).map((l) => `- ${l}`),
     "",
-    `เรื่องที่เล่า: ${story ? (f.gsaving ? gsWords(story.about, f.gsaving) : story.about) : "ภาพรวมของแผน"}`,
+    `เรื่องที่เล่า: ${about ? (f.gsaving ? gsWords(about, f.gsaving) : about) : "ภาพรวมของแผน"}`,
     ...(aud ? [`ลูกค้าเป็น: ${aud.name} (${aud.scene})`] : []),
     ...(b.note ? [`ตัวแทนอยากเน้น: ${b.note}`] : []),
     "",
     "กฎ:",
+    ...voiceRules(f),
+    ...(fix ? ["", "รอบก่อนใช้ไม่ได้ แก้ตามนี้:", ...Object.entries(fix).map(([k, why]) => `- ${k}: ${why}`)] : []),
+    "",
+    "ตอบเป็น JSON object เดียว มีช่อง:",
+    ...fields.map((x) => `- ${x}`),
+  ].join("\n");
+}
+
+/** the voice's standing rules, as every writer of a clip is told them */
+export function voiceRules(f: QuoteVideoFacts): string[] {
+  return [
     f.product === "LEGACY"
       ? "- ห้ามใช้คำว่า เบี้ย เสียชีวิต ตาย เวนคืน ออม เงินคืน ใช้ \"ค่าใช้จ่าย\" \"ถ้าเป็นอะไรไป\" แทน แผนนี้ไม่มีเงินคืน"
       : f.product === "PLB"
@@ -198,25 +214,31 @@ function prompt(f: QuoteVideoFacts, b: VideoBrief, length: VideoLength, kind: Wr
     // ตั้งค่าส่วนตัว (owner, 2026-11-14): the agent hid these instalments; the clip never says them
     ...(f.hide?.includes("monthly") ? ["- ห้ามพูดถึงการจ่ายรายเดือนหรือยอดต่อเดือน ให้พูดเป็นรายปีหรือวันละเท่านั้น"] : []),
     ...(f.hide?.includes("semi") ? ["- ห้ามพูดถึงการจ่ายราย 6 เดือน"] : []),
-    ...(fix ? ["", "รอบก่อนใช้ไม่ได้ แก้ตามนี้:", ...Object.entries(fix).map(([k, why]) => `- ${k}: ${why}`)] : []),
-    "",
-    "ตอบเป็น JSON object เดียว มีช่อง:",
-    ...fields.map((x) => `- ${x}`),
-  ].join("\n");
+  ];
 }
 
-const tidy = (v: unknown, max = 400): string | undefined => (typeof v === "string" ? v.replace(/["“”]/g, "").replace(/\s+/g, " ").trim().slice(0, max) || undefined : undefined);
+export const tidy = (v: unknown, max = 400): string | undefined => (typeof v === "string" ? v.replace(/["“”]/g, "").replace(/\s+/g, " ").trim().slice(0, max) || undefined : undefined);
 const tidyList = (v: unknown): string[] | undefined => (Array.isArray(v) ? v.map((x) => tidy(x, 60)).filter((x): x is string => Boolean(x)) : undefined);
 
-function read(text: string): Partial<WrittenLines> {
+/** a writer's reply as lines; `why` only where it sent the scenes' reasons (a staged plan's) */
+export function readWritten(text: string): Partial<WrittenLines> {
   const j = parseJsonReply<Record<string, unknown>>(text) ?? {};
+  const y = j.why && typeof j.why === "object" ? (j.why as Record<string, unknown>) : undefined;
+  const why = y ? Object.fromEntries(MIDS.map((k) => [k, tidy(y[k])]).filter(([, v]) => v)) as Partial<Record<Mid, string>> : undefined;
   return {
     hook: tidy(j.hook), headline: tidyList(j.headline), close: tidy(j.close), loopClose: tidy(j.loopClose)?.replace(/[.!?…]+$/, ""),
     story: tidy(j.story), points: tidyList(j.points),
+    ...(why && Object.keys(why).length ? { why } : {}),
   };
 }
 
-export interface Written { lines: WrittenLines; written: boolean; model?: string }
+export interface Written {
+  lines: WrittenLines;
+  written: boolean;
+  model?: string;
+  /** the lines as they stand were read by the reviewer too (team.ts): nothing is left for fact-check.ts to read */
+  reviewed?: boolean;
+}
 
 /**
  * Lines for a brief: the model's where they pass, the fixed ones where they do not. `seed` turns
@@ -225,7 +247,7 @@ export interface Written { lines: WrittenLines; written: boolean; model?: string
 export async function writeLines(f: QuoteVideoFacts, b: VideoBrief, length: VideoLength, seed = 0): Promise<Written> {
   const kind = settleHook(b, f, seed);
   const fixed = fallbackLines(f, b, seed);
-  const need = { loop: Boolean(b.loop), story: length === "long" || length === "max", note: b.note ?? "" };
+  const need = { loop: Boolean(b.loop), story: length === "long" || length === "max", note: b.note ?? "", ...(b.audience ? { audience: b.audience } : {}) };
   let got: Partial<WrittenLines> = {};
   let model: string | undefined;
   let problems: Partial<Record<Field, string>> | undefined;
@@ -236,7 +258,7 @@ export async function writeLines(f: QuoteVideoFacts, b: VideoBrief, length: Vide
         messages: [{ role: "user", content: prompt(f, b, length, kind, problems) }],
       });
       model = r.model;
-      const fresh = read(r.text);
+      const fresh = readWritten(r.text);
       // keep what passed last round; take this round's for the rest
       got = { ...fresh, ...Object.fromEntries(Object.entries(got).filter(([k]) => !problems || !(k in problems))) };
     } catch (e) {
@@ -251,6 +273,8 @@ export async function writeLines(f: QuoteVideoFacts, b: VideoBrief, length: Vide
   // the hook and its headline stand or fall together, so the screen says what the voice does
   const hookOk = !("hook" in bad) && !("headline" in bad);
   const lines: WrittenLines = {
+    // a staged plan's fixed lines carry its story too (the scenes' reasons and order); asked for here, they stand
+    ...fixed,
     kind,
     hook: hookOk ? got.hook! : fixed.hook,
     headline: hookOk ? got.headline! : fixed.headline,

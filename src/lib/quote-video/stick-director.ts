@@ -1,6 +1,7 @@
 import { chat } from "@/lib/ai/client";
 import { parseJsonReply } from "@/lib/ai/json-reply";
-import { AUDIENCES, STORIES, storiesFor, writes, type Audience, type VideoBrief } from "./brief";
+import { AUDIENCES, storiesFor, storyAbout, writes, type Audience, type VideoBrief } from "./brief";
+import { AUTO_STORY, stageAudiences, stageBrief, stageOf } from "./life-stage";
 import { roadOf } from "./classic-fill";
 import type { QuoteVideoFacts, SceneKey } from "./script";
 import { unsupported } from "./fact-check";
@@ -29,15 +30,20 @@ const TIMEOUT_MS = 25_000;
 export function freshBrief(b: VideoBrief, f: QuoteVideoFacts, seed: number): VideoBrief {
   if (!writes(b)) return b;
   const r = rng(seed);
-  const stories = storiesFor(f);
+  // "ให้ระบบเลือก" is settled here, so the voice and the storyboard are told the same story
+  const stories = storiesFor(f).filter((s) => s.key !== AUTO_STORY);
   const story = b.story && stories.some((s) => s.key === b.story) && b.hook !== "auto" ? b.story : stories.length ? stories[Math.floor(r() * stories.length)].key : b.story;
-  const audience: Audience | undefined = b.audience ?? (f.product === "GROUP" ? "owner" : AUDIENCES[Math.floor(r() * AUDIENCES.length)].key);
+  // a staged plan's customers are its life stage's: a child's clip has none to pick, its customer is the parents
+  const stage = stageOf(f);
+  const pool = stage ? stageAudiences(stage).keys : AUDIENCES.map((a) => a.key);
+  const audience: Audience | undefined = b.audience ?? (f.product === "GROUP" ? "owner" : pool.length ? pool[Math.floor(r() * pool.length)] : undefined);
   return { ...b, ...(story ? { story } : {}), ...(audience ? { audience } : {}) };
 }
 
 function prompt(f: QuoteVideoFacts, b: VideoBrief | undefined, parts: ReturnType<typeof storyParts>, product: QuoteVideoFacts["product"], road: boolean, tables: TableShape[]): string {
-  const story = STORIES.find((s) => s.key === b?.story);
+  const about = storyAbout(f, b?.story);
   const aud = AUDIENCES.find((a) => a.key === b?.audience);
+  const stage = stageOf(f);
   const used = new Set(parts.flat().flatMap((p) => shapesFor(product, p, road, tables)));
   return [
     "คุณเป็นผู้กำกับแอนิเมชันตัวก้าง (stick figure) สำหรับคลิปแนวตั้งที่ตัวแทนประกันใช้นำเสนอแผน เสียงพากย์เขียนเสร็จแล้ว แบ่งเป็นช่วงๆ ด้านล่าง",
@@ -45,8 +51,10 @@ function prompt(f: QuoteVideoFacts, b: VideoBrief | undefined, parts: ReturnType
     "แล้วเลือกภาพของแต่ละช่วงจากตัวเลือกที่ให้เท่านั้น ให้ภาพตรงกับสิ่งที่เสียงพูดในช่วงนั้น และอย่าใช้ภาพเดิมซ้ำติดกัน ให้คลิปนี้แปลกใหม่ ไม่เหมือนคลิปอื่น",
     "",
     `แผน: ${f.planLine}`,
-    `เรื่องที่เสียงเล่า: ${story?.about ?? "ภาพรวมของแผน"}`,
+    `เรื่องที่เสียงเล่า: ${about ?? "ภาพรวมของแผน"}`,
     ...(aud ? [`ลูกค้าเป็น: ${aud.name} (${aud.scene})`] : []),
+    // who buys and who is insured, at this life stage (life-stage.ts): a child's story is its parents'
+    ...(stage ? stageBrief(f, stage) : []),
     "",
     "ภาพที่เลือกได้:",
     ...[...used].map((s) => `- ${s}: ${SHAPE_HINTS[s]}`),

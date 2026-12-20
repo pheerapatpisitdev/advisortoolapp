@@ -1,6 +1,7 @@
 import { chat } from "@/lib/ai/client";
 import { parseJsonReply } from "@/lib/ai/json-reply";
 import { fallbackLines, type VideoBrief, type WrittenLines } from "./brief";
+import { MIDS, type Mid } from "./life-stage";
 import type { QuoteVideoFacts, SceneScript } from "./script";
 import { factLines } from "./writer";
 
@@ -29,7 +30,8 @@ const TOPICS: { name: string; re: RegExp; known?: RegExp }[] = [
   { name: "ทุพพลภาพ", re: /ทุพพลภาพ|พิการ/ },
   { name: "ภาษี", re: /ภาษี/ },
   { name: "บำนาญ", re: /บำนาญ/ },
-  { name: "เงินคืน", re: /เงินคืน|ขอคืน|รับคืน/ },
+  // a plan whose value passes what was saved says so as "ขอเงินก้อนคืนได้" (writer.ts factLines)
+  { name: "เงินคืน", re: /เงินคืน|ขอคืน|รับคืน/, known: /เงินคืน|ขอคืน|รับคืน|เงินก้อนคืน/ },
 ];
 
 /** everything the plan's own data says, as one text the rules look in */
@@ -45,7 +47,7 @@ export function unsupported(text: string, f: QuoteVideoFacts, facts = known(f)):
 
 /** a line the check reads: the written ones can be replaced, the plan's fixed scenes only reported */
 interface Line { id: string; text: string; field?: Group }
-type Group = "hook" | "story" | "close" | "loopClose";
+type Group = "hook" | "story" | "close" | "loopClose" | `why.${Mid}`;
 
 export interface Caught { id: string; text: string; why: string; fixed: boolean }
 export interface Checked { lines: WrittenLines; caught: Caught[]; ran: boolean; model?: string }
@@ -81,8 +83,13 @@ export async function checkWritten(f: QuoteVideoFacts, w: WrittenLines, script: 
     ...(w.points ?? []).map((p, i) => ({ id: `point${i}`, text: p, field: "story" as Group })),
     ...(w.close ? [{ id: "close", text: w.close, field: "close" as Group }] : []),
     ...(w.loopClose ? [{ id: "loopClose", text: w.loopClose, field: "loopClose" as Group }] : []),
-    // the plan's own scenes, read for what the clip says as a whole
-    ...script.filter((s) => s.key !== "lead" && s.key !== "story" && s.key !== "contact").map((s) => ({ id: `scene:${s.key}`, text: s.voice })),
+    // a staged plan's reason before each scene's figures (life-stage.ts): written, so it can be put back
+    ...MIDS.flatMap((k) => (w.why?.[k] && script.some((s) => s.key === k) ? [{ id: `why:${k}`, text: w.why[k]!, field: `why.${k}` as Group }] : [])),
+    // the plan's own scenes, read for what the clip says as a whole (less the reason read above)
+    ...script.filter((s) => s.key !== "lead" && s.key !== "story" && s.key !== "contact").map((s) => {
+      const said = w.why?.[s.key as Mid];
+      return { id: `scene:${s.key}`, text: said && s.voice.startsWith(said) ? s.voice.slice(said.length).trim() : s.voice };
+    }),
   ];
   const caught = new Map<string, Caught>();
   for (const l of lines) {
@@ -106,9 +113,13 @@ export async function checkWritten(f: QuoteVideoFacts, w: WrittenLines, script: 
   }
   const bad = new Set([...caught.keys()].map((id) => lines.find((l) => l.id === id)?.field).filter((g): g is Group => Boolean(g)));
   if (!bad.size) return { lines: w, caught: [...caught.values()], ran, ...(model ? { model } : {}) };
-  const fixed = fallbackLines(f, { ...(brief ?? { hook: w.kind }), hook: w.kind }, seed);
+  // the fixed lines of the story as it was planned: its technique and, for a staged plan, its reason
+  const fixed = fallbackLines(f, { ...(brief ?? { hook: w.kind }), hook: w.kind, ...(w.reason ? { story: w.reason } : {}) }, seed);
+  const why = { ...w.why };
+  for (const k of MIDS) if (bad.has(`why.${k}`)) { if (fixed.why?.[k]) why[k] = fixed.why[k]; else delete why[k]; }
   const out: WrittenLines = {
     ...w,
+    ...(w.why ? { why } : {}),
     // the hook and its headline go together, so the screen says what the voice does
     ...(bad.has("hook") ? { hook: fixed.hook, headline: fixed.headline, kind: fixed.kind } : {}),
     ...(bad.has("story") ? { story: fixed.story, points: fixed.points } : {}),

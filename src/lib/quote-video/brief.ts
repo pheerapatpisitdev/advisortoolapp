@@ -1,5 +1,7 @@
 import type { Product, QuoteVideoFacts } from "./script";
 import { gsWords } from "./gsaving";
+import { AUTO_STORY, MIDS, reasonsFor, rulePlan, stageOf, stageProblem, sumProblem, type Mid } from "./life-stage";
+import { stageLines } from "./life-stage-lines";
 
 /**
  * โจทย์การเล่า of a วิดีโอนำเสนอ clip (owner, 2026-10-13; spec
@@ -46,10 +48,8 @@ export interface StoryAngle {
 }
 
 export const STORIES: StoryAngle[] = [
-  { key: "legacy", product: "LIFEPROTECT", name: "มรดกให้ครอบครัว", about: "เงินก้อนที่ครอบครัวได้ถ้าเป็นอะไรไป ดูแลคนที่รักแทนเรา" },
-  { key: "saving", product: "LIFEPROTECT", name: "เงินออมไม่หาย ขอคืนได้", about: "เงินที่ออมไว้ไม่หายไปไหน มูลค่าเงินสดโตทุกปี ถึงอายุหนึ่งขอคืนได้มากกว่าที่ออม", when: (f) => Boolean(f.breakEven) },
-  { key: "shortpay", product: "LIFEPROTECT", name: "ออมสั้น คุ้มครองยาว", about: "ออมไม่กี่ปีก็ครบ แต่คุ้มครองยาวถึงอายุ 99", when: (f) => !f.payToEnd },
-  { key: "burden", product: "LIFEPROTECT", name: "ภาระที่ทิ้งไว้ (บ้าน หนี้ ลูก)", about: "ภาระที่ยังอยู่ เช่น บ้านที่ยังผ่อน หนี้ และลูกที่ยังเรียน ถ้าวันหนึ่งเราไม่อยู่" },
+  // Life Protect's stories are its life stages' reasons (owner, 2026-12-20; life-stage.ts): a child's clip is offered
+  // no breadwinner's story, a 60-year-old's no home loan
   { key: "early", product: "ISHIELD", name: "เจอเร็ว รับก่อน", about: "ตรวจเจอโรคร้ายแรงระยะเริ่มต้นก็ได้เงินก้อนแล้ว ไม่ต้องรอให้ถึงระยะรุนแรง" },
   { key: "income", product: "ISHIELD", name: "เงินก้อนแทนรายได้ตอนป่วย", about: "ตอนป่วยหนักทำงานไม่ได้ รายได้หาย เงินก้อนนี้ใช้จ่ายแทนรายได้" },
   { key: "many", product: "ISHIELD", name: "70 โรค เบี้ยเท่าเดิม", about: "คุ้มครองหลายโรค และยอดออมเท่าเดิมทุกปี" },
@@ -107,7 +107,18 @@ export const STORIES: StoryAngle[] = [
   { key: "tptax", product: "TWELVEPL", name: "ลดหย่อนภาษี", about: "ระหว่างที่ออม ยอดออมสัญญาหลักนำไปลดหย่อนภาษีได้ตามเกณฑ์สรรพากร", when: (f) => f.twelvepl?.tax !== undefined },
 ];
 
-export const storiesFor = (f: QuoteVideoFacts): StoryAngle[] => STORIES.filter((s) => s.product === f.product && (!s.when || s.when(f)));
+/** the stories the form offers for this quote: a staged plan's are its stage's reasons, "ให้ระบบเลือก" first */
+export function storiesFor(f: QuoteVideoFacts): StoryAngle[] {
+  const stage = stageOf(f);
+  if (!stage) return STORIES.filter((s) => s.product === f.product && (!s.when || s.when(f)));
+  return [
+    { key: AUTO_STORY, product: f.product, name: "ให้ระบบเลือก", about: "" },
+    ...reasonsFor(f, stage).map((r) => ({ key: r.key, product: f.product, name: r.name, about: r.about })),
+  ];
+}
+
+/** what the writer is told a story is about; undefined for "ให้ระบบเลือก" and a story this quote does not have */
+export const storyAbout = (f: QuoteVideoFacts, key: string | undefined): string | undefined => storiesFor(f).find((s) => s.key === key)?.about || undefined;
 
 /** what the agent chose; a clip without one is told the way it always was */
 export interface VideoBrief {
@@ -135,10 +146,20 @@ export interface WrittenLines {
   points?: string[];
   /** the technique it was written to ("auto" settled) */
   kind: Exclude<HookKind, "plain" | "auto">;
+  /**
+   * A staged plan's story (owner, 2026-12-20, choice ข; life-stage.ts): why each scene matters to this customer,
+   * said before the scene's own figures — in the value scene in place of its standing opener.
+   */
+  why?: Partial<Record<Mid, string>>;
+  /** the middle scenes in the story's order */
+  order?: Mid[];
+  /** the reason the story is told around (a StageReason's key) */
+  reason?: string;
 }
 
 export const HEADLINE_MAX = 28;
-const LIMIT = { hook: 150, close: 80, loopClose: 70, story: 260, point: 24 } as const;
+const LIMIT = { hook: 150, close: 80, loopClose: 70, story: 260, point: 24, why: 110 } as const;
+export const WHY_MAX = LIMIT.why;
 
 /** a brief as the form sent it, cleaned; undefined for no brief (the clip told as it always was) */
 export function cleanBrief(raw: unknown, f: QuoteVideoFacts): VideoBrief | undefined {
@@ -148,7 +169,10 @@ export function cleanBrief(raw: unknown, f: QuoteVideoFacts): VideoBrief | undef
   if (!hook) return undefined;
   const offered = storiesFor(f);
   const story = offered.some((s) => s.key === o.story) ? (o.story as string) : offered[0]?.key;
-  const audience = AUDIENCES.some((a) => a.key === o.audience) ? (o.audience as Audience) : undefined;
+  // a staged plan offers the customers its stage fits: none for a child, whose customer is the parents
+  const stage = stageOf(f);
+  const fits = (a: Audience) => !stage || stage.audiences.includes(a);
+  const audience = AUDIENCES.some((a) => a.key === o.audience && fits(a.key)) ? (o.audience as Audience) : undefined;
   const note = typeof o.note === "string" ? o.note.replace(/\s+/g, " ").trim().slice(0, NOTE_MAX) : "";
   // a loop needs an opening that can follow a sentence: the plain hook greets, so it cannot
   const loop = o.loop === true && hook !== "plain";
@@ -355,7 +379,7 @@ export function lineProblem(text: string, f: QuoteVideoFacts, max: number, note 
 }
 
 /** the chat invitation the clip already says */
-const INVITE = /ทักมา|ทักแชท|ทักได้|สนใจ\s*ทัก/;
+const INVITE = /ทักมา|ทักแชท|ทักได้|สนใจ\s*ทัก|สอบถาม(ข้อมูล|รายละเอียด|เข้ามา|มา|ได้)|ติดต่อ(เข้า)?มา/;
 
 /** the sentence particles a hanging line must not end on */
 const ENDS = /(ค่ะ|คะ|ครับ|นะ|จ้ะ|จ้า|[.!?])\s*$/;
@@ -364,32 +388,77 @@ const ENDS = /(ค่ะ|คะ|ครับ|นะ|จ้ะ|จ้า|[.!?])\s
  * Why written lines cannot be used, field by field; an empty object when all can. `need` says
  * which fields this clip speaks.
  */
-export function writtenProblems(w: Partial<WrittenLines>, f: QuoteVideoFacts, need: { loop: boolean; story: boolean; note?: string }): Partial<Record<keyof WrittenLines, string>> {
-  const out: Partial<Record<keyof WrittenLines, string>> = {};
+export function writtenProblems(w: Partial<WrittenLines>, f: QuoteVideoFacts, need: WrittenNeed): WrittenProblems {
+  const out: WrittenProblems = {};
   const note = need.note ?? "";
-  const hook = lineProblem(w.hook ?? "", f, LIMIT.hook, note);
+  // a staged plan's lines must fit the insured's life stage too (life-stage.ts): a child is no breadwinner
+  const stage = stageOf(f);
+  const ctx = { audience: need.audience, note };
+  const problem = (text: string, max: number) => lineProblem(text, f, max, note) ?? (stage ? stageProblem(text, stage, ctx) : null);
+  // a spoken sentence says whose a large sum is; the few words on screen stand beside the voice that does
+  const spoken = (text: string, max: number) => problem(text, max) ?? (stage ? sumProblem(text) : null);
+  const hook = spoken(w.hook ?? "", LIMIT.hook);
   if (hook) out.hook = hook;
   const head = w.headline ?? [];
-  if (!head.length || head.length > 2 || head.some((h) => !h.trim() || h.length > HEADLINE_MAX || lineProblem(h, f, HEADLINE_MAX, note))) {
-    out.headline = `พาดหัว 1–2 บรรทัด บรรทัดละไม่เกิน ${HEADLINE_MAX} ตัวอักษร`;
+  if (!head.length || head.length > 2 || head.some((h) => !h.trim() || h.length > HEADLINE_MAX || problem(h, HEADLINE_MAX))) {
+    out.headline = `พาดหัว 1–2 บรรทัด บรรทัดละไม่เกิน ${HEADLINE_MAX} ตัวอักษร${stage ? " และต้องเข้ากับช่วงวัยของลูกค้า" : ""}`;
   }
   if (need.loop) {
-    const c = lineProblem(w.loopClose ?? "", f, LIMIT.loopClose, note);
+    const c = problem(w.loopClose ?? "", LIMIT.loopClose);
     if (c) out.loopClose = c;
     else if (ENDS.test(w.loopClose ?? "")) out.loopClose = "ประโยควนลูปต้องพูดค้าง ไม่ลงท้ายด้วย ค่ะ/ครับ";
   } else {
-    const c = lineProblem(w.close ?? "", f, LIMIT.close, note);
+    const c = spoken(w.close ?? "", LIMIT.close);
     if (c) out.close = c;
     // the closing follows "สนใจ ทักมาคุยกันได้เลยนะคะ" (script.ts): it must not say it again
     else if (INVITE.test(w.close ?? "")) out.close = "ซ้ำกับคำชวนทักแชท";
   }
   if (need.story) {
-    const s = lineProblem(w.story ?? "", f, LIMIT.story, note);
+    const s = spoken(w.story ?? "", LIMIT.story);
     if (s) out.story = s;
     const pts = w.points ?? [];
-    if (pts.length < 2 || pts.length > 3 || pts.some((p) => !p.trim() || lineProblem(p, f, LIMIT.point, note))) out.points = "ข้อความบนจอ 2–3 ข้อ ข้อละไม่เกิน 24 ตัวอักษร";
+    if (pts.length < 2 || pts.length > 3 || pts.some((p) => !p.trim() || problem(p, LIMIT.point))) out.points = "ข้อความบนจอ 2–3 ข้อ ข้อละไม่เกิน 24 ตัวอักษร";
+  }
+  // the reason before each scene's figures: asked for where the team writes it, read where the agent sent it back
+  for (const k of MIDS) {
+    const text = w.why?.[k];
+    if (text === undefined && !need.why?.includes(k)) continue;
+    const bad = whyProblem(text ?? "", f, k, note) ?? (stage ? stageProblem(text ?? "", stage, ctx) : null);
+    if (bad) out[`why.${k}`] = bad;
   }
   return out;
+}
+
+/** which written fields a clip speaks, and what the agent chose that the checks read */
+export interface WrittenNeed {
+  loop: boolean;
+  story: boolean;
+  note?: string;
+  audience?: Audience;
+  /** the scenes whose reason the writing team must write (a staged plan's whole clip) */
+  why?: Mid[];
+}
+export type WhyField = `why.${Mid}`;
+export type WrittenProblems = Partial<Record<keyof WrittenLines | WhyField, string>>;
+
+/** a full sentence's ending: a reason is said whole before the scene's own figures */
+const SENTENCE_END = /(ค่ะ|คะ)\s*$/;
+
+/**
+ * Why a scene's reason cannot be spoken, or null. It carries no figure — the scene's own sentence follows with the
+ * quote's — and claims nothing the quote does not back: a premium that rises is not "เท่าเดิม", a long term not "ไม่กี่ปี".
+ */
+export function whyProblem(text: string, f: QuoteVideoFacts, scene: Mid, note = ""): string | null {
+  const base = lineProblem(text, f, LIMIT.why, note);
+  if (base) return base;
+  if (/\d/.test(text)) return "มีตัวเลข (ประโยคตัวเลขของฉากจะพูดต่อเอง)";
+  if (!SENTENCE_END.test(text)) return "ต้องเป็นประโยคเต็ม ลงท้ายด้วย ค่ะ หรือ คะ";
+  if (INVITE.test(text)) return "ซ้ำกับคำชวนทักแชท";
+  if (f.riders?.rises && /เท่าเดิม|ไม่ขยับ|ไม่ขึ้น|คงที่/.test(text)) return "พูดว่ายอดออมเท่าเดิม (สัญญาเพิ่มเติมปรับตามอายุ)";
+  if ((f.payToEnd || (f.payYears ?? 0) > 10) && /ไม่กี่ปี|ออมสั้น|ระยะ(เวลา)?(อัน)?สั้น|เวลาสั้นๆ|ไม่นานก็(ครบ|จบ)/.test(text)) return "พูดว่าออมไม่กี่ปี (แผนนี้ออมนานกว่านั้น)";
+  if (f.payToEnd && /ออมครบ|ออมจบ|จ่ายครบ|จ่ายจบ/.test(text)) return "พูดว่าออมครบ (แผนนี้ออมถึงสิ้นสัญญา)";
+  if (scene === "value" && !f.breakEven && /มากกว่าที่ออม|เกินที่ออม/.test(text)) return "พูดว่าได้คืนมากกว่าที่ออม";
+  return null;
 }
 
 const said = (baht: number) => (baht >= 1_000_000 && baht % 100_000 === 0
@@ -399,6 +468,9 @@ const said = (baht: number) => (baht >= 1_000_000 && baht % 100_000 === 0
 /** the hook technique an "auto" brief is written to: one the story suits, the same for the same clip */
 export function settleHook(b: VideoBrief, f: QuoteVideoFacts, seed = 0): Exclude<HookKind, "plain" | "auto"> {
   if (b.hook !== "auto" && b.hook !== "plain") return b.hook;
+  // a staged plan: one the story's reason suits (life-stage.ts)
+  const stage = stageOf(f);
+  if (stage) return rulePlan(f, stage, b, seed).kind;
   const suits: Record<string, Exclude<HookKind, "plain" | "auto">[]> = {
     legacy: ["question", "story"], saving: ["myth", "shock"], shortpay: ["list", "shock"], burden: ["story", "question"],
     early: ["myth", "question"], income: ["story", "question"], many: ["list", "shock"], maturity: ["myth", "list"],
@@ -500,7 +572,7 @@ export function fallbackLines(f: QuoteVideoFacts, b: VideoBrief, seed = 0): Writ
       TWELVEPL: `ลองนึกภาพนะคะ ${aud?.scene ?? "หยุดออมไปนานแล้ว"} แต่ยังมีเงินคืนเข้ามาทุกปี`,
     },
     list: {
-      LIFEPROTECT: `แผนนี้มี 3 อย่างที่คนชอบค่ะ หนึ่ง ${f.payToEnd ? (f.riders?.rises ? "เบี้ยสัญญาหลักเท่าเดิมตลอด" : "ยอดออมเท่าเดิมตลอด") : `ออมแค่ ${f.payYears} ปี`} สอง เงินก้อนให้ครอบครัว ${lead} สาม เงินที่ออมไม่หายไปไหน`,
+      LIFEPROTECT: `แผนนี้มี 3 อย่างที่คนชอบค่ะ หนึ่ง ${f.payToEnd ? (f.riders?.rises ? "ยอดออมสัญญาหลักเท่าเดิมตลอด" : "ยอดออมเท่าเดิมตลอด") : `ออมแค่ ${f.payYears} ปี`} สอง เงินก้อนให้ครอบครัว ${lead} สาม เงินที่ออมไม่หายไปไหน`,
       ISHIELD: `แผนนี้มี 3 อย่างที่คนชอบค่ะ หนึ่ง คุ้มครอง ${f.illness?.total ?? ""} โรค สอง จ่ายตั้งแต่ระยะเริ่มต้น สาม ยอดออมเท่าเดิมทุกปี`.replace("  ", " "),
       IHEALTHY: `แผนนี้มี 3 อย่างที่คนชอบค่ะ หนึ่ง เหมาจ่ายค่ารักษา สอง รวม${f.includes?.includes("ค่าชดเชยรายวัน") === false ? "ประกันชีวิต" : "ค่าชดเชยรายวัน"}ไว้แล้ว สาม ต่ออายุได้ถึงอายุ ${f.coverToAge}`,
       PENSION: "แผนนี้มี 3 อย่างที่คนชอบค่ะ หนึ่ง รับบำนาญทุกเดือนถึงอายุ 95 สอง นำไปลดหย่อนภาษีได้ สาม 15 ปีแรกรับประกันจ่าย",
@@ -655,7 +727,7 @@ export function fallbackLines(f: QuoteVideoFacts, b: VideoBrief, seed = 0): Writ
     GROUP: health ? ["พนักงานป่วยต้องหยุดงาน", "ค่ารักษาไม่ต้องควักเอง", "รักษาคนเก่งไว้กับบริษัท"] : ["อุบัติเหตุไม่เลือกเวลา", "ทีมงานอุ่นใจทุกวัน", "ดูแลถึงครอบครัวพนักงาน"],
     TWELVEPL: ["ออมแค่ 12 ปี", "เงินคืนทุกปี", "คุ้มครองถึงอายุ 85"],
   };
-  return {
+  const lines: WrittenLines = {
     kind,
     // Global Savings' lines were written for 15/8: 25/5's clip says its own years (gsaving.ts gsWords)
     hook: gs(hooks[kind][p]),
@@ -665,4 +737,7 @@ export function fallbackLines(f: QuoteVideoFacts, b: VideoBrief, seed = 0): Writ
     story: `ลองนึกภาพนะคะ ${aud?.scene ?? (p === "GROUP" ? "ทีมงานที่พึ่งพาบริษัทของคุณอยู่" : "ชีวิตที่มีคนพึ่งพาคุณอยู่")} ${tails[p]}`,
     points: points[p].map(gs),
   };
+  // a staged plan speaks its life stage's own lines (owner, 2026-12-20): a child's clip to the parents, about ลูก
+  const stage = stageOf(f);
+  return stage ? stageLines(f, stage, b, seed, { lines, lead, ...(aud ? { audScene: aud.scene } : {}) }) : lines;
 }

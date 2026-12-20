@@ -105,7 +105,7 @@ describe("แอนิเมชันแบบใหม่ storyboard (stick-sto
     const { f } = setup(PLANS.lp);
     const picks = new Set([1, 2, 3, 4, 5, 6, 7, 8].map((s) => JSON.stringify(freshBrief({ hook: "auto" }, f, s))));
     expect(picks.size).toBeGreaterThan(2);
-    expect(freshBrief({ hook: "question", story: "legacy", audience: "single" }, f, 3)).toMatchObject({ story: "legacy", audience: "single" });
+    expect(freshBrief({ hook: "question", story: "depend", audience: "single" }, f, 3)).toMatchObject({ story: "depend", audience: "single" });
     expect(freshBrief({ hook: "plain" }, f, 3)).toEqual({ hook: "plain" });
   });
   it("tells the plan's own benefit table at least once, from its own figures (owner, 2026-12-18)", () => {

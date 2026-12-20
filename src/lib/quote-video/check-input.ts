@@ -11,7 +11,8 @@ import { cleanSetup } from "@/lib/quote-video/ihealthy-setup";
 import { isAllPlansMode } from "@/lib/quote-video/ihealthy-all-plans";
 import { iShieldTable } from "@/lib/ishield-table";
 import { sizeOf } from "@/lib/quote-video/timeline";
-import { planInput, productOf, quoteVideoFacts, type VideoInput } from "@/lib/quote-video/script";
+import { planInput, productOf, quoteVideoFacts, type QuoteVideoFacts, type VideoInput } from "@/lib/quote-video/script";
+import { cleanOrder, MIDS, stageOf } from "@/lib/quote-video/life-stage";
 import { readRiders, writeRiders, type CardRiders } from "@/lib/card-link";
 import { currentRiders, lifeProtectPriced } from "@/lib/lifeprotect-card";
 import { lifeProtectLinkSum } from "@/lib/quote-pdf/pages";
@@ -128,8 +129,8 @@ export function checked(v: VideoInput, hide: PayMode[] = [], pen = true): VideoI
   const recipe = facts ? recipeOf({ style, size, recipe: v.recipe }, facts) : undefined;
   let lines: WrittenLines | undefined;
   if (facts && !recipe && writes(brief) && v.lines) {
-    const l = cleanLines(v.lines);
-    const bad = writtenProblems(l, facts, { loop: Boolean(brief.loop), story: length === "long" || length === "max", note: brief.note });
+    const l = cleanLines(v.lines, facts);
+    const bad = writtenProblems(l, facts, { loop: Boolean(brief.loop), story: length === "long" || length === "max", note: brief.note, ...(brief.audience ? { audience: brief.audience } : {}) });
     const first = Object.entries(bad)[0];
     if (first) return `${FIELD_WORD[first[0]] ?? "ประโยค"}: ${first[1]}`;
     lines = l;
@@ -151,10 +152,18 @@ export function lookOf(asked: unknown, color?: unknown): { theme?: ThemeKey; myC
 }
 
 /** what each written field is called on the board, for a refusal */
-const FIELD_WORD: Record<string, string> = { hook: "ประโยคเปิด", headline: "พาดหัว", close: "ประโยคปิด", loopClose: "ประโยควนลูป", story: "เรื่องของลูกค้า", points: "ข้อความบนจอ" };
+const FIELD_WORD: Record<string, string> = { hook: "ประโยคเปิด", headline: "พาดหัว", close: "ประโยคปิด", loopClose: "ประโยควนลูป", story: "เรื่องของลูกค้า", points: "ข้อความบนจอ", "why.price": "เหตุผลของฉากราคา", "why.cover": "เหตุผลของฉากความคุ้มครอง", "why.value": "เหตุผลของฉากมูลค่าเงินออม" };
 
-/** lines as the board sent them back, each a string or a list of strings */
-function cleanLines(raw: WrittenLines): WrittenLines {
+/**
+ * Lines as the board sent them back, each a string or a list of strings. A staged plan's keep their story too
+ * (life-stage.ts): the reason before each scene, the scenes' order and the reason the story is told around.
+ */
+function cleanLines(raw: WrittenLines, f: QuoteVideoFacts): WrittenLines {
+  const stage = stageOf(f);
+  const y = stage && raw?.why && typeof raw.why === "object" ? (raw.why as Record<string, unknown>) : undefined;
+  const why = y ? Object.fromEntries(MIDS.flatMap((k) => (typeof y[k] === "string" && y[k].trim() ? [[k, y[k].replace(/\s+/g, " ").trim()]] : []))) : undefined;
+  const order = stage ? cleanOrder(raw?.order) : undefined;
+  const reason = stage?.reasons.find((r) => r.key === raw?.reason)?.key;
   const t = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "");
   const list = (v: unknown) => (Array.isArray(v) ? v.map(t).filter(Boolean).slice(0, 3) : []);
   const kinds = ["question", "shock", "myth", "story", "list"] as const;
@@ -163,6 +172,7 @@ function cleanLines(raw: WrittenLines): WrittenLines {
     hook: t(raw?.hook), headline: list(raw?.headline),
     ...(raw?.close ? { close: t(raw.close) } : {}), ...(raw?.loopClose ? { loopClose: t(raw.loopClose) } : {}),
     ...(raw?.story ? { story: t(raw.story) } : {}), ...(raw?.points ? { points: list(raw.points) } : {}),
+    ...(why && Object.keys(why).length ? { why } : {}), ...(order ? { order } : {}), ...(reason ? { reason } : {}),
   };
 }
 

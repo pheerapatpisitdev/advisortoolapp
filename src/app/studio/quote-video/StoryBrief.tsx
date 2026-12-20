@@ -1,5 +1,6 @@
 "use client";
-import { AUDIENCES, HEADLINE_MAX, HOOKS, NOTE_MAX, type Audience, type HookKind, type VideoBrief, type WrittenLines } from "@/lib/quote-video/brief";
+import { AUDIENCES, HEADLINE_MAX, HOOKS, NOTE_MAX, WHY_MAX, type Audience, type HookKind, type VideoBrief, type WrittenLines } from "@/lib/quote-video/brief";
+import { MIDS, type Mid } from "@/lib/quote-video/life-stage";
 import type { SceneKey, SceneScript } from "@/lib/quote-video/script";
 
 /**
@@ -7,7 +8,29 @@ import type { SceneKey, SceneScript } from "@/lib/quote-video/script";
  * https://claude.ai/artifact/G36jyJWaHD7yj248ReEk3E §2, §6): how the clip opens, the story, who
  * the customer is, whether it loops — and ดูสคริปต์, the whole voice before the clip is made, its
  * written lines editable. The board keeps the state; this draws it.
+ *
+ * A staged plan (Life Protect; owner, 2026-12-20, mockup https://claude.ai/artifact/14t7eJq3e117tUQU5X1Lcd) says
+ * its life stage first, offers only that stage's stories and customers — a child's customer is the parents, set
+ * by the age — and shows the reason written before each scene's figures.
  */
+
+/** a staged plan's life stage as the form shows it (actions.ts previewQuote) */
+export interface StageView {
+  /** "ช่วงวัย: เด็ก · คลิปนี้พูดกับพ่อแม่ เรียกผู้เอาประกันว่า ลูก" */
+  note: string;
+  /** the customers this stage offers */
+  keys: Audience[];
+  /** the customer the stage sets by itself: "พ่อแม่ซื้อให้ลูก" */
+  locked?: string;
+}
+
+const WHY_WORD: Record<Mid, string> = { price: "เหตุผลของฉากราคา", cover: "เหตุผลของฉากคุ้มครอง", value: "เหตุผลของฉากมูลค่า" };
+/** the reason a scene opens with, as this narrator says it (script.ts spokenBy), where the line still opens with it */
+function reasonSaid(voice: string, why: string | undefined): string | undefined {
+  if (!why) return undefined;
+  const man = why.replace(/นะคะ/g, "นะครับ").replace(/ค่ะ/g, "ครับ").replace(/คะ(?=[\s?!.,…]|$)/g, "ครับ");
+  return [why, man].find((x) => voice.startsWith(x));
+}
 
 const chip = (on: boolean, off = false) =>
   `min-h-11 rounded-full border px-4 py-1.5 text-sm ${off ? "cursor-not-allowed opacity-40" : ""} ${on ? "border-[var(--ct-solid)] bg-[var(--ct-soft)] font-medium text-[var(--ct-accent)]" : "border-[var(--ct-line)] text-[var(--ct-mute)] hover:bg-[var(--ct-ground)]"}`;
@@ -30,11 +53,13 @@ export interface ScriptState {
   written: boolean;
 }
 
-export function StoryBrief({ brief, setBrief, stories, longClip, script, setLines, busy, rewritesLeft, onPreview, error }: {
+export function StoryBrief({ brief, setBrief, stories, stage, longClip, script, setLines, busy, rewritesLeft, onPreview, error }: {
   brief: VideoBrief;
   setBrief: (b: VideoBrief) => void;
   /** the stories this quote backs, from the server (brief.ts storiesFor) */
   stories: { key: string; name: string }[];
+  /** the insured's life stage, where the plan is told by one */
+  stage?: StageView;
   /** a ~90 s or 2-minute clip: it tells the customer's story too */
   longClip: boolean;
   script: ScriptState | null;
@@ -48,8 +73,13 @@ export function StoryBrief({ brief, setBrief, stories, longClip, script, setLine
   const set = (patch: Partial<VideoBrief>) => setBrief({ ...brief, ...patch });
   const l = script?.lines;
   const edit = (patch: Partial<WrittenLines>) => l && setLines({ ...l, ...patch });
+  // a story kept from another quote, or another age, is not this one's: the first is taken, as the server does
+  const story = stories.some((s) => s.key === brief.story) ? brief.story : stories[0]?.key;
+  const fits = (a: Audience) => !stage || stage.keys.includes(a);
+  const whys = l?.why ? MIDS.filter((k) => l.why?.[k] && script?.script.some((s) => s.key === k)) : [];
   return (
     <div className="space-y-4">
+      {stage && <p className="rounded-lg bg-[var(--ct-soft)] px-3 py-2 text-sm font-medium text-[var(--ct-accent)]">{stage.note}</p>}
       <div>
         <span className={label}>เทคนิคเปิดฮุก</span>
         <div className="flex flex-wrap gap-2">
@@ -64,17 +94,24 @@ export function StoryBrief({ brief, setBrief, stories, longClip, script, setLine
           <div>
             <span className={label}>เรื่องที่เล่า</span>
             <div className="flex flex-wrap gap-2">
-              {stories.map((s) => <button key={s.key} type="button" className={chip((brief.story ?? stories[0]?.key) === s.key)} onClick={() => set({ story: s.key })}>{s.name}</button>)}
+              {stories.map((s) => <button key={s.key} type="button" className={chip(story === s.key)} aria-pressed={story === s.key} onClick={() => set({ story: s.key })}>{s.name}</button>)}
             </div>
-            <p className="mt-1 text-xs text-[var(--ct-mute)]">มีเฉพาะเรื่องที่แผนนี้มีข้อมูลรองรับ</p>
+            <p className="mt-1 text-xs text-[var(--ct-mute)]">{stage ? "มีเฉพาะเรื่องที่เข้ากับช่วงวัยและแผนนี้มีข้อมูลรองรับ" : "มีเฉพาะเรื่องที่แผนนี้มีข้อมูลรองรับ"}</p>
           </div>
           <div>
-            <span className={label}>ลูกค้าเป็นใคร <span className="font-normal text-[var(--ct-mute)]">(ไม่บังคับ)</span></span>
+            <span className={label}>ลูกค้าเป็นใคร {!stage?.locked && <span className="font-normal text-[var(--ct-mute)]">(ไม่บังคับ)</span>}</span>
             <div className="flex flex-wrap gap-2">
+              {stage?.locked && <span className={chip(true)} aria-current="true">{stage.locked}</span>}
               {AUDIENCES.map((a) => (
-                <button key={a.key} type="button" className={chip(brief.audience === a.key)} onClick={() => set({ audience: brief.audience === a.key ? undefined : (a.key as Audience) })}>{a.name}</button>
+                <button key={a.key} type="button" className={chip(fits(a.key) && brief.audience === a.key, !fits(a.key))} disabled={!fits(a.key)} aria-pressed={fits(a.key) && brief.audience === a.key}
+                  onClick={() => set({ audience: brief.audience === a.key ? undefined : (a.key as Audience) })}>{a.name}</button>
               ))}
             </div>
+            {stage && (
+              <p className="mt-1 text-xs text-[var(--ct-mute)]">
+                {stage.locked ? "ระบบเลือกให้จากอายุ ตัวเลือกของผู้ใหญ่ถูกปิดไว้" : stage.keys.length < AUDIENCES.length ? "ตัวเลือกที่ไม่เข้ากับช่วงวัยนี้เลือกไม่ได้" : ""}
+              </p>
+            )}
           </div>
           <div>
             <label htmlFor="qv-note" className={label}>สิ่งที่อยากเน้น <span className="font-normal text-[var(--ct-mute)]">(ไม่บังคับ · {NOTE_MAX} ตัวอักษร)</span></label>
@@ -115,10 +152,12 @@ export function StoryBrief({ brief, setBrief, stories, longClip, script, setLine
           <ol className="divide-y divide-[var(--ct-hair)] text-sm">
             {script.script.map((s, i) => {
               const own = Boolean(l) && (s.key === "lead" || s.key === "contact" || s.key === "story");
+              // a staged plan's scene opens with its written reason: marked, the figures after it are the quote's
+              const reason = reasonSaid(s.voice, l?.why?.[s.key as Mid]);
               return (
                 <li key={i} className={`grid grid-cols-[5rem_minmax(0,1fr)] gap-2 py-2 ${own ? "rounded bg-[var(--ct-soft)] px-2" : ""}`}>
                   <span className="pt-0.5 text-xs font-medium text-[var(--ct-mute)]">{`ฉาก ${i + 1} ${SCENE_WORD[s.key]}`}</span>
-                  <span>{s.voice}</span>
+                  <span>{reason ? <><mark className="rounded bg-[var(--ct-soft)] px-1 text-inherit">{reason}</mark>{s.voice.slice(reason.length)}</> : s.voice}</span>
                 </li>
               );
             })}
@@ -157,6 +196,12 @@ export function StoryBrief({ brief, setBrief, stories, longClip, script, setLine
                     <input id="qv-close" className={field} maxLength={80} value={l.close ?? ""} onChange={(e) => edit({ close: e.target.value })} />
                   </div>
                 )}
+                {whys.map((k) => (
+                  <div key={k}>
+                    <label htmlFor={`qv-why-${k}`} className={label}>{WHY_WORD[k]} <span className="font-normal text-[var(--ct-mute)]">(1 ประโยค ไม่มีตัวเลข ลงท้าย ค่ะ)</span></label>
+                    <input id={`qv-why-${k}`} className={field} maxLength={WHY_MAX} value={l.why?.[k] ?? ""} onChange={(e) => edit({ why: { ...l.why, [k]: e.target.value } })} />
+                  </div>
+                ))}
                 {longClip && (
                   <div>
                     <label htmlFor="qv-story" className={label}>เรื่องของลูกค้า</label>

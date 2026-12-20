@@ -27,6 +27,7 @@ import type { VideoBrief, WrittenLines } from "./brief";
 import type { RecipeKey } from "./recipes";
 import type { AdPlan } from "@/lib/ad-video/keys";
 import { extraVoice, linesOf, loops, sceneOrder, storyOrder, type Told } from "./told";
+import { childSaid, isChild, MIDS, type Mid } from "./life-stage";
 import { VIDEO_WORDS, type VideoLang } from "./video-words";
 import { figure } from "@/lib/ihealthy-lang";
 import { WORDS } from "@/lib/ihealthy-words";
@@ -407,6 +408,13 @@ export interface QuoteVideoFacts {
 export const KEEP_ONE_LINE = (...words: string[]) => words.join("\u2060");
 const digits = (s: string) => Number(s.replace(/[^\d]/g, ""));
 const SEX_WHO = { M: "คุณผู้ชาย", F: "คุณผู้หญิง" } as const;
+/**
+ * How the insured is named in a line: "คุณผู้ชายอายุ 35", only the age after a customer's name — and a child always
+ * as the parents' "ลูกชายอายุ 10 ขวบ", whose clip speaks to them (owner, 2026-12-20; life-stage.ts).
+ */
+const whoSaid = (f: QuoteVideoFacts, name?: string): string => (isChild(f) ? childSaid(f) : name || !f.sex ? `อายุ ${f.age}` : `${SEX_WHO[f.sex]}อายุ ${f.age}`);
+/** the value scene's standing opener: a staged clip says the scene's own reason in its place (WrittenLines.why) */
+const VALUE_OPENER = "ที่ชอบที่สุดคือ เงินที่ออมไปไม่หายไปไหน ";
 
 export const planInput = (v: Extract<VideoInput, { variant: string }>): PlanCardInput => ({
   kind: "plan", planCode: productOf(v), variant: v.variant, age: v.age, sex: v.sex, sumAssured: v.sumAssured,
@@ -998,7 +1006,11 @@ function healthCoverLine(f: QuoteVideoFacts): string {
  * and the closing ends on the brief's line; a looping clip asks for the chat at the end of its
  * price scene and closes on a hanging line that runs into the opening. The longer lengths add the
  * customer's story, a comparison, two questions and how to start. The price, cover and value
- * lines are always the fixed ones: the value table's pen notes are timed to their words.
+ * figures are always the fixed sentences: the value table's pen notes are timed to their words.
+ *
+ * A staged plan (Life Protect; owner, 2026-12-20, choice ข; life-stage.ts) is told as its life stage's story: the
+ * middle scenes in the story's order, each opened by the written reason it matters to this customer, and a child's
+ * clip speaks to the parents about ลูก.
  */
 export function quoteVideoScript(f: QuoteVideoFacts, customer?: string, narrator: "F" | "M" = "F", length: VideoLength = "full", told: Told = {}): SceneScript[] {
   // วิดีโอเทียบ 4 แผน: its own six lines, at one length, with no brief (the form offers neither)
@@ -1009,9 +1021,12 @@ export function quoteVideoScript(f: QuoteVideoFacts, customer?: string, narrator
   if (f.lang && f.lang !== "th") return foreignScript(f, f.lang, name, short);
   const base = short ? shortScript(f) : femaleScript(f, name);
   const standing = base.filter((s) => s.key !== "lead" && s.key !== "contact");
-  // แบบปกติ in its plan's own order (owner, 2026-12-17); the short clip keeps its three
-  const middle = told.arc && !short ? storyOrder(f.product, standing.map((s) => s.key)).map((k) => standing.find((s) => s.key === k)!) : standing;
   const w = linesOf(f, told);
+  // a staged plan's story (owner, 2026-12-20): each scene opened by why it matters, in the story's own order;
+  // else แบบปกติ in its plan's own order (owner, 2026-12-17). The short clip keeps its three.
+  const scenes = w && !short ? reasoned(standing, w.why) : standing;
+  const middle = w?.order && !short ? inOrder(scenes, w.order)
+    : told.arc && !short ? storyOrder(f.product, scenes.map((s) => s.key)).map((k) => scenes.find((s) => s.key === k)!) : scenes;
   const loop = loops(told);
   let lead = base[0].voice;
   let contact = base[base.length - 1].voice;
@@ -1036,11 +1051,27 @@ export function quoteVideoScript(f: QuoteVideoFacts, customer?: string, narrator
   return lines.map((s) => ({ key: s.key, voice: spokenBy(s.voice.replace(/\s+/g, " ").trim(), narrator) }));
 }
 
+/** each scene's reason said before its own figures; the value scene's in place of its standing opener */
+function reasoned(scenes: SceneScript[], why: Partial<Record<Mid, string>> | undefined): SceneScript[] {
+  if (!why) return scenes;
+  return scenes.map((s) => {
+    const r = MIDS.includes(s.key as Mid) ? why[s.key as Mid]?.trim() : undefined;
+    return r ? { key: s.key, voice: `${r} ${s.key === "value" ? s.voice.replace(VALUE_OPENER, "") : s.voice}` } : s;
+  });
+}
+
+/** the middle scenes in a story's order: the riders' scenes stay behind the cover, the rest after in their own order */
+function inOrder(scenes: SceneScript[], order: Mid[]): SceneScript[] {
+  const block = (k: Mid) => (k === "cover" ? scenes.filter((s) => s.key === "cover" || s.key === "riders" || s.key === "payout" || /^rider\d$/.test(s.key)) : scenes.filter((s) => s.key === k));
+  const placed = order.flatMap(block);
+  return [...placed, ...scenes.filter((s) => !placed.includes(s))];
+}
+
 /** The plan's lead sentence without a greeting: what follows a written hook. */
 function leadFact(f: QuoteVideoFacts, name: string): string {
   if (f.product === "GROUP" && f.group) return grLeadFact(f.group);
   if (f.product === "PA" && f.pa) return `แผนนี้ ${paLeadLine(f.pa, spokenWithBaht).replace(/^อุบัติเหตุไม่เลือกวัน /, "")}`;
-  const who = name || !f.sex ? `อายุ ${f.age}` : `${SEX_WHO[f.sex]}อายุ ${f.age}`;
+  const who = whoSaid(f, name);
   if (f.product === "PENSION" && f.pension) {
     return `แผนนี้ ${name ? "" : `${who} `}${budgetLead(f, "ถ้าออม")}ตั้งแต่อายุ ${f.pension.start} รับบำนาญเดือนละ ${f.pension.monthly} บาท ไปจนถึงอายุ 95 เลยค่ะ`;
   }
@@ -1075,8 +1106,13 @@ function leadFact(f: QuoteVideoFacts, name: string): string {
   if (f.product === "ISHIELD") {
     return `แผนนี้ ${who} ${budgetLead(f, "ถ้าออม")}ทำทุน ${sum} คุ้มครองโรคร้ายแรง${f.illness ? ` ${f.illness.total} โรค` : ""} จ่ายเป็นเงินก้อนตั้งแต่ระยะเริ่มต้นเลยค่ะ`;
   }
-  return `แผนนี้ ${who} ${budgetLead(f, "ถ้าออม")}ทำทุน ${sum} ถ้าเป็นอะไรไป ครอบครัวได้เงินก้อนสูงสุดถึง ${spokenWithBaht(f.lead.baht)}ค่ะ`;
+  return `แผนนี้ ${who} ${budgetLead(f, "ถ้าออม")}ทำทุน ${sum} ${lifeLead(f)}`;
 }
+
+/** Life Protect's lead figure: the family's lump sum — a child's as its own cover, the parents hear no "ถ้าเป็นอะไรไป" */
+const lifeLead = (f: QuoteVideoFacts): string => (isChild(f)
+  ? `คุ้มครองชีวิตสูงสุดถึง ${spokenWithBaht(f.lead.baht)}ค่ะ`
+  : `ถ้าเป็นอะไรไป ครอบครัวได้เงินก้อนสูงสุดถึง ${spokenWithBaht(f.lead.baht)}ค่ะ`);
 
 /**
  * The 15-second clip for a Page's Reels (owner, 2026-10-11): the hook, the price, the invitation —
@@ -1188,7 +1224,9 @@ function shortScript(f: QuoteVideoFacts): SceneScript[] {
     ];
   }
   return [
-    { key: "lead", voice: `${budgetLead(f, "ถ้าออม")}${f.budget ? "" : "ถ้าเป็นอะไรไป "}ครอบครัวได้เงินก้อนสูงสุดถึง ${spokenWithBaht(f.lead.baht)}ค่ะ` },
+    { key: "lead", voice: isChild(f)
+      ? `${budgetLead(f, "ถ้าออม")}${childSaid(f)} ${lifeLead(f)}`
+      : `${budgetLead(f, "ถ้าออม")}${f.budget ? "" : "ถ้าเป็นอะไรไป "}ครอบครัวได้เงินก้อนสูงสุดถึง ${spokenWithBaht(f.lead.baht)}ค่ะ` },
     { key: "price", voice: `ออมแค่วันละ ${f.perDayAmount} บาท${f.riders ? ` รวม${f.riders.said}` : ""} ${years} คุ้มครองถึงอายุ ${f.coverToAge} ค่ะ` },
     { key: "contact", voice: ask },
   ];
@@ -1198,7 +1236,7 @@ function femaleScript(f: QuoteVideoFacts, customer?: string): SceneScript[] {
   const name = cleanCustomerName(customer);
   const hello = name ? `สวัสดีค่ะ คุณ${name}` : "สวัสดีค่ะ";
   // a plan priced by plan alone names no one (pricedByPlan): its lines never say `who`
-  const who = name || !f.sex ? `อายุ ${f.age}` : `${SEX_WHO[f.sex]}อายุ ${f.age}`;
+  const who = whoSaid(f, name);
   const closing = name
     ? `คุณ${name}สนใจ ทักมาคุยกันได้เลยนะคะ ยินดีช่วยดูแผนให้ค่ะ`
     : "สนใจ ทักมาคุยกันได้เลยนะคะ ยินดีช่วยดูแผนให้ค่ะ";
@@ -1228,13 +1266,15 @@ function femaleScript(f: QuoteVideoFacts, customer?: string): SceneScript[] {
     ];
   }
 
+  // a child's ages are said as the parents say them: "ออมครบตอนลูกอายุ 28" (the pen notes wait for these words, pen.ts)
+  const at = isChild(f) ? "ลูกอายุ" : "อายุ";
   const value = f.payToEnd
     ? (f.breakEven
-      ? `ที่ชอบที่สุดคือ เงินที่ออมไปไม่หายไปไหน มูลค่าเงินสดโตขึ้นทุกปี พออายุ ${f.breakEven.age} ขอคืนได้ ${f.breakEven.cash} บาท มากกว่าที่ออมไปทั้งหมดค่ะ`
-      : "ที่ชอบที่สุดคือ เงินที่ออมไปไม่หายไปไหน มูลค่าเงินสดโตขึ้นทุกปี ขอคืนได้ตามตารางเลยค่ะ")
+      ? `${VALUE_OPENER}มูลค่าเงินสดโตขึ้นทุกปี พอ${at} ${f.breakEven.age} ขอคืนได้ ${f.breakEven.cash} บาท มากกว่าที่ออมไปทั้งหมดค่ะ`
+      : `${VALUE_OPENER}มูลค่าเงินสดโตขึ้นทุกปี ขอคืนได้ตามตารางเลยค่ะ`)
     : f.breakEven
-    ? `ที่ชอบที่สุดคือ เงินที่ออมไปไม่หายไปไหน ออมครบตอนอายุ ${f.lastPayAge} แล้วเงินก็ยังโตทุกปี พออายุ ${f.breakEven.age} ถ้าอยากได้เงินก้อนคืน ก็ขอคืนได้ ${f.breakEven.cash} บาท มากกว่าที่ออมไปทั้งหมดแล้วค่ะ`
-    : `ที่ชอบที่สุดคือ เงินที่ออมไปไม่หายไปไหน ออมครบตอนอายุ ${f.lastPayAge} แล้วเงินก็ยังโตทุกปี ถ้าอยากได้เงินก้อนคืน ก็ขอคืนได้ตามตารางเลยค่ะ`;
+    ? `${VALUE_OPENER}ออมครบตอน${at} ${f.lastPayAge} แล้วเงินก็ยังโตทุกปี พอ${at} ${f.breakEven.age} ถ้าอยากได้เงินก้อนคืน ก็ขอคืนได้ ${f.breakEven.cash} บาท มากกว่าที่ออมไปทั้งหมดแล้วค่ะ`
+    : `${VALUE_OPENER}ออมครบตอน${at} ${f.lastPayAge} แล้วเงินก็ยังโตทุกปี ถ้าอยากได้เงินก้อนคืน ก็ขอคืนได้ตามตารางเลยค่ะ`;
 
   if (f.product === "ISHIELD") {
     const row = (re: RegExp) => f.cover.find((r) => re.test(r.label));
@@ -1261,11 +1301,16 @@ function femaleScript(f: QuoteVideoFacts, customer?: string): SceneScript[] {
   // Life Protect
   const [first, second] = f.cover;
   const beforeAge = first?.label.match(/(\d+)/)?.[1];
+  const child = isChild(f);
   const cover = second && beforeAge
-    ? `ถ้าเป็นอะไรไปก่อนอายุ ${beforeAge} ครอบครัวได้ ${spokenBaht(digits(first.amount))} หลังจากนั้นได้ ${spokenBaht(digits(second.amount))} และดูแลยาวไปถึงอายุ ${f.coverToAge} เลยค่ะ`
-    : `ถ้าเป็นอะไรไป ครอบครัวได้ ${spokenBaht(digits(first.amount))} และดูแลยาวไปถึงอายุ ${f.coverToAge} เลยค่ะ`;
+    ? child
+      ? `ก่อนอายุ ${beforeAge} คุ้มครองชีวิต ${spokenBaht(digits(first.amount))} หลังจากนั้น ${spokenBaht(digits(second.amount))} และดูแลยาวไปถึงอายุ ${f.coverToAge} เลยค่ะ`
+      : `ถ้าเป็นอะไรไปก่อนอายุ ${beforeAge} ครอบครัวได้ ${spokenBaht(digits(first.amount))} หลังจากนั้นได้ ${spokenBaht(digits(second.amount))} และดูแลยาวไปถึงอายุ ${f.coverToAge} เลยค่ะ`
+    : child
+      ? `คุ้มครองชีวิต ${spokenBaht(digits(first.amount))} และดูแลยาวไปถึงอายุ ${f.coverToAge} เลยค่ะ`
+      : `ถ้าเป็นอะไรไป ครอบครัวได้ ${spokenBaht(digits(first.amount))} และดูแลยาวไปถึงอายุ ${f.coverToAge} เลยค่ะ`;
   return [
-    { key: "lead", voice: `${hello} ขอเล่าแผนนี้ให้ฟังสั้นๆ นะคะ ${who} ${budgetLead(f, "ถ้าออม")}ทำทุน ${spokenBaht(digits(f.insuredLine))} ถ้าเป็นอะไรไป ครอบครัวได้เงินก้อนสูงสุดถึง ${spokenWithBaht(f.lead.baht)}ค่ะ` },
+    { key: "lead", voice: `${hello} ขอเล่าแผนนี้ให้ฟังสั้นๆ นะคะ ${who} ${budgetLead(f, "ถ้าออม")}ทำทุน ${spokenBaht(digits(f.insuredLine))} ${lifeLead(f)}` },
     { key: "price", voice: lifeProtectPriceLine(f) },
     { key: "cover", voice: f.riders?.scenes.length ? cover : `${cover}${ridersCoverLine(f)}` },
     ...riderLines(f),
@@ -1608,7 +1653,7 @@ export function sceneMotion(f: QuoteVideoFacts, key: SceneKey): SceneMotion {
  * the customer's name — a clip that carries one does not go to a Page at all. The admin edits it.
  */
 export function pageCaption(f: QuoteVideoFacts): string {
-  const who = f.sex ? `${SEX_WHO[f.sex]}อายุ ${f.age}` : "";
+  const who = f.sex ? whoSaid(f) : "";
   const ask = "ทักแชทขอใบเสนอของคุณได้เลย";
   if (f.product === "GROUP" && f.group) {
     const g = f.group;

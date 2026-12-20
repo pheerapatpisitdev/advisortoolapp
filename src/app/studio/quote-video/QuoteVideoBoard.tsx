@@ -1352,7 +1352,7 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
         {kind === "quote" && !foreign && !allOn && !recipeOn && (
           <Step n={4} title="โจทย์การเล่า" summary={summary.brief}>
             <StoryBrief
-              brief={brief} setBrief={setBrief} stories={ok?.stories ?? []} longClip={length === "long" || length === "max"}
+              brief={brief} setBrief={setBrief} stories={ok?.stories ?? []} stage={ok?.stage} longClip={length === "long" || length === "max"}
               script={script} setLines={(l: WrittenLines) => setScript((was) => (was ? { ...was, lines: l } : was))}
               busy={scriptBusy} rewritesLeft={rewrites} onPreview={(again) => void showScript(again)} error={scriptError}
             />

@@ -117,7 +117,7 @@ export interface VideoInfo {
   aiThb: number;
 }
 
-const VIDEO_TASKS = ["quote-video-brief", "quote-video-stick-story", "quote-video-fact-check", "prompt-story-script", "quote-video-post", "prompt-story-picture", "quote-video-voice", "content-clip", "quote-video-render"];
+const VIDEO_TASKS = ["quote-video-brief", "quote-video-stick-story", "quote-video-fact-check", "quote-video-plan", "quote-video-review", "prompt-story-script", "quote-video-post", "prompt-story-picture", "quote-video-voice", "content-clip", "quote-video-render"];
 const PICTURE_NAME: Record<string, [string, string]> = {
   "gpt-image-2": ["GPT Image", "OpenAI"], "gemini-3.1-flash-lite-image": ["Gemini Image Lite", "Google"], "gemini-3.1-flash-image": ["Gemini Image", "Google"],
 };

@@ -61,15 +61,21 @@ export function penBeats(f: QuoteVideoFacts): PenBeat[] {
 /**
  * The word each note waits for in the value line (script.ts): "ออมครบตอนอายุ 53", "เงินก็ยังโต",
  * "พออายุ 64", "มากกว่าที่ออมไป" (อีซี่ โพรเทค 6: "ครบเท่าที่ออมไป"). Should a line ever be worded otherwise, a note falls back to its
- * share of the line.
+ * share of the line. A child's clip says the ages as the parents do: "ออมครบตอนลูกอายุ 28", "พอลูกอายุ 39".
  */
-const CUE: Record<PenBeat, RegExp | undefined> = { steady: undefined, stop: /ครบ/, growth: /โต/, breakEven: /^พออายุ|ขอคืน/, gain: /^(มากกว่า|ครบเท่า)/ };
+const CUE: Record<PenBeat, RegExp | undefined> = { steady: undefined, stop: /ครบ/, growth: /โต/, breakEven: /^พอ(ลูก)?อายุ|ขอคืน/, gain: /^(มากกว่า|ครบเท่า)/ };
+/**
+ * Where Life Protect's and iShield's own figures begin in the value line. A staged clip opens the scene with a
+ * written reason (WrittenLines.why), whose words may hold a cue's — "ลูกโตขึ้น", "ออมครบ" — so the notes are looked
+ * for from here on, never in the reason.
+ */
+const FIGURES_FROM = /^(ออมครบตอน|มูลค่าเงินสดโต)/;
 const SHARE: Record<PenBeat, number> = { steady: 0.03, stop: 0.25, growth: 0.4, breakEven: 0.55, gain: 0.85 };
 
 /** When the voice reaches each note, in scene seconds, never earlier than the one before. */
 export function beatCues(beats: PenBeat[], voice: string, voiceSec: number): { beat: PenBeat; at: number }[] {
   const words = wordTimes(voice, voiceSec);
-  let from = 0;
+  let from = Math.max(0, words.findIndex((w) => FIGURES_FROM.test(w.word)));
   let prev = 0;
   return beats.map((beat) => {
     const re = CUE[beat];

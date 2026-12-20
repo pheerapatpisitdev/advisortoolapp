@@ -40,13 +40,14 @@ import { getCustomer, listCustomers } from "@/lib/fhc/customers";
 import { MONTHLY_FACTOR_FIRST } from "@/calc/pension/engine";
 import { gsPlanName, gsPlanOf, rateLabel } from "@/lib/quote-video/gsaving";
 import { GAP_WORD } from "@/lib/fhc/gaps";
-import { storiesFor, writes, type WrittenLines } from "@/lib/quote-video/brief";
+import { storiesFor, writes, type Audience, type WrittenLines } from "@/lib/quote-video/brief";
+import { stageAudiences, stageNote, stageOf } from "@/lib/quote-video/life-stage";
 import { readVideoLang } from "@/lib/quote-video/video-words";
 import { LANG_NAME } from "@/lib/ihealthy-lang";
 import { arcOf, readLength } from "@/lib/quote-video/told";
 import { DEFAULT_THEME, readTheme, THEME_LABELS } from "@/lib/quote-video/theme-keys";
 import { FESTIVALS, readFestival } from "@/lib/quote-video/festival";
-import { writeLines } from "@/lib/quote-video/writer";
+import { writeStory } from "@/lib/quote-video/team";
 import { quoteVideoScript, type SceneScript } from "@/lib/quote-video/script";
 import { readRecipe, RECIPE_NAMES, recipeOf, recipeScript, recipesFor, type RecipeKey } from "@/lib/quote-video/recipes";
 import { adBasis, adCaption, adPlanOf } from "@/lib/ad-video/caption";
@@ -74,6 +75,8 @@ export interface Preview {
   lead: { label: string; amount: string }; mark: string; prices: { label: string; amount: string; main: boolean }[];
   /** the stories this quote backs, for โจทย์การเล่า (brief.ts storiesFor) */
   stories: { key: string; name: string }[];
+  /** the insured's life stage, where the plan is told by one (life-stage.ts): what step 4 says and offers */
+  stage?: { note: string; keys: Audience[]; locked?: string };
   /** the สูตรคลิป this quote can be told as, for การเล่า (owner, 2026-11-12, ก ก): none where none fits */
   recipes: RecipeKey[];
   /** what the form asked for settled into: the sum, or iHealthy's plan (a budget works these out); บำนาญ 95's monthly pension too; มรดก's tier */
@@ -186,7 +189,7 @@ export async function previewScript(v: VideoInput, customer: string, seed = 0, r
   if (!writes(c.brief)) return { script: quoteVideoScript(f, name, c.narrator, length, arcOf(c)), written: false };
   const brief = c.brief;
   if (!rewrite && c.lines) return { lines: c.lines, script: quoteVideoScript(f, name, c.narrator, length, { brief, lines: c.lines, ...arcOf(c) }), written: true };
-  const got = await asWho(viewer.agentId, () => writeLines(f, brief, length, Number.isInteger(seed) ? seed : 0));
+  const got = await asWho(viewer.agentId, () => writeStory(f, brief, length, Number.isInteger(seed) ? seed : 0));
   return { lines: got.lines, script: quoteVideoScript(f, name, c.narrator, length, { brief, lines: got.lines, ...arcOf(c) }), written: got.written };
 }
 
@@ -361,9 +364,11 @@ export async function previewQuote(v: VideoInput): Promise<Preview | { error: st
   if (typeof c === "string") return { error: c };
   const f = quoteVideoFacts(c);
   if (!f) return { error: NOT_PRICED };
+  const stage = stageOf(f);
   return {
     lead: { label: f.lead.label, amount: f.lead.amount }, mark: f.leadMark, prices: f.prices,
     stories: storiesFor(f).map((x) => ({ key: x.key, name: x.name })),
+    ...(stage ? { stage: { note: stageNote(f, stage), ...stageAudiences(stage) } } : {}),
     recipes: recipesFor(f),
     resolved: c.product === "IHEALTHY" ? { plan: c.plan }
       : c.product === "PENSION" ? { sum: c.sumAssured, monthly: f.lead.baht }

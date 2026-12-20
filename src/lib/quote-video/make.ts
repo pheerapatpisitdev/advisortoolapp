@@ -58,7 +58,8 @@ import { recipeOf, recipeScript, type RecipeKey } from "./recipes";
 import { writes } from "./brief";
 import { checkWritten } from "./fact-check";
 import { directStick, freshBrief } from "./stick-director";
-import { writeLines } from "./writer";
+import { writeStory } from "./team";
+import { stageOf } from "./life-stage";
 import { cleanCustomerName, planInput, productOf, quoteVideoFacts, quoteVideoScript, sceneMotion, spokenBy, type QuoteVideoFacts, type SceneKey, type VideoInput } from "./script";
 import { clipLength, LOOP_TAIL, planScenes, sizeOf, type ScenePlan, type VideoSize } from "./timeline";
 import { VOICE_FULL, voiceDay } from "./voice-quota";
@@ -791,10 +792,12 @@ export async function produce(id: string, agentName: string): Promise<void> {
       const facts = quoteVideoFacts(row.input);
       if (facts) {
         const brief = stick ? freshBrief(row.input.brief, facts, seed) : row.input.brief;
-        const { lines } = await writeLines(facts, brief, readLength(row.input.length), stick ? seed : 0);
-        row.input = { ...row.input, ...(stick ? { brief } : {}), lines };
+        // a staged plan's story is laid out anew each time it is made (life-stage.ts rulePlan): its own seed too
+        const got = await writeStory(facts, brief, readLength(row.input.length), stick || stageOf(facts) ? seed : 0);
+        // lines the team's reviewer has just read against the plan and the customer are not read a second time
+        row.input = { ...row.input, ...(stick ? { brief } : {}), lines: got.lines, ...(got.reviewed ? { checked: true } : {}) };
         await setRow(id, { input: row.input });
-        lap("lines written to the brief");
+        lap(`lines written to the brief${got.reviewed ? ", reviewed by the team" : ""}`);
       }
     }
     // the written lines checked against the plan before anything is voiced or drawn (fact-check.ts)
