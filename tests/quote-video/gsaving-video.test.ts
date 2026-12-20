@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { quoteGlobalSaving } from "@/calc/global-saving/engine";
 import { quoteGlobalSaving255 } from "@/calc/global-saving/engine-25-5";
 import { fallbackLines, lineProblem, storiesFor, writtenProblems, WRITTEN_HOOKS } from "@/lib/quote-video/brief";
-import { resolveBudget } from "@/lib/quote-video/budget";
+import { GS_YEARLY_ONLY, resolveBudget } from "@/lib/quote-video/budget";
 import { checkedGsaving, gsavingVideoFacts, GS_RATES, type GsVideoInput } from "@/lib/quote-video/gsaving";
 import { videoStartFrom, videoStartHref } from "@/lib/quote-video/link";
 import { gsTableImage, gsTablePlan, GS_VIDEO_COLUMNS } from "@/lib/quote-video/gsaving-table";
@@ -92,14 +92,14 @@ describe("Global Savings 15/8 in วิดีโอนำเสนอ", () => {
     expect(checkedGsaving(PAGE)).toEqual(PAGE);
   });
 
-  it("takes a budget as the yearly premium, twelve months of it when monthly", () => {
+  it("takes a yearly budget as the premium, and no monthly one", () => {
     const yearly = resolveBudget(PAGE, { baht: 60_000, per: "year" });
     expect(typeof yearly !== "string" && yearly.product === "GSAVING" && yearly.premium).toBe(60_000);
-    const monthly = resolveBudget(PAGE, { baht: 5_000, per: "month" });
-    if (typeof monthly === "string") throw new Error(monthly);
-    expect(monthly.product === "GSAVING" && monthly.premium).toBe(60_000);
-    expect(monthly.product === "GSAVING" && monthly.rate).toBe(3);
-    expect(resolveBudget(PAGE, { baht: 1_000, per: "month" })).toMatch(/ยังไม่พอ/);
+    expect(typeof yearly !== "string" && yearly.product === "GSAVING" && yearly.rate).toBe(3);
+    expect(resolveBudget(PAGE, { baht: 10_000, per: "year" })).toMatch(/ยังไม่พอ/);
+    // paid once a year only (owner, 2026-12-20): refused from a tab left open from before, on both plans
+    expect(resolveBudget(PAGE, { baht: 5_000, per: "month" })).toBe(GS_YEARLY_ONLY);
+    expect(resolveBudget(PAGE25, { baht: 5_000, per: "month" })).toBe(GS_YEARLY_ONLY);
   });
 
   it("opens the Studio form from the /global-saving shortcut", () => {
@@ -220,7 +220,7 @@ describe("Global Savings 25/5 in the same clip", () => {
     expect(checkedGsaving({ ...PAGE25, premium: 19_999 })).toMatch(/20,000/);
     // from 71 the sum must reach 200,000
     expect(checkedGsaving({ ...PAGE25, age: 72, premium: 100_000 })).toMatch(/200,000/);
-    const budget = resolveBudget(PAGE25, { baht: 10_000, per: "month" });
+    const budget = resolveBudget(PAGE25, { baht: 120_000, per: "year" });
     if (typeof budget === "string") throw new Error(budget);
     expect(budget).toMatchObject({ product: "GSAVING", plan: "25/5", premium: 120_000 });
     // 15/8's input never carries a plan, so a clip made before 25/5 reads as it did

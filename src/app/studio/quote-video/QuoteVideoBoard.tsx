@@ -558,8 +558,8 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
         : product === "PLB"
           ? { product, variant: variant as PlbVariant, sex, age: Number(age), sumAssured: Number(sum.replace(/[^\d]/g, "")), ...look }
         : product === "GSAVING"
-          // a budget works the premium out itself
-          ? { product, sex, age: Number(age), premium: Number(gsPremium.replace(/[^\d]/g, "")), rate: gsRate, ...(gsPlan === "25/5" ? { plan: gsPlan } : {}), ...look }
+          // paid yearly only: the premium typed is the whole ask, no budget
+          ? { product, sex, age: Number(age), premium: Number(gsPremium.replace(/[^\d]/g, "")), rate: gsRate, ...(gsPlan === "25/5" ? { plan: gsPlan } : {}), ...look, budget: undefined }
         : product === "EASYPROTECT"
           ? { product, sex, age: Number(age), sumAssured: Number(sum.replace(/[^\d]/g, "")), ...look }
         : product === "LIFETREASURE"
@@ -591,8 +591,8 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
     if (p === "CI123") setSum((was) => (CI123_SUMS.includes(Number(was.replace(/[^\d]/g, ""))) ? was : "1,000,000"));
     // the cancer plan's sums are its page's eight packages: anything else opens on its 1 ล้าน
     if (p === "CANCER") setSum((was) => (CANCER_SUMS.includes(Number(was.replace(/[^\d]/g, ""))) ? was : "1,000,000"));
-    // PA is never worked out from a budget (owner, 2026-11-26)
-    if (p === "PA" || p === "GROUP") setSource("sum");
+    // PA is never worked out from a budget (owner, 2026-11-26), nor is Global Savings: its yearly premium is typed (owner, 2026-12-20)
+    if (p === "PA" || p === "GROUP" || p === "GSAVING") setSource("sum");
   }
   function toggleCompare(code: string) {
     if (code === plan) return;
@@ -608,15 +608,15 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
       previewQuote(input()).then((p) => { if (n === seq.current) setPreview(p); }).catch(() => undefined);
     }, 400);
     return () => clearTimeout(t);
-    // style and length too: the price under the button is the clip's whole (clipSatang), and a recipe changes the length
+    // style, length and voice too: the price under the button is the clip's whole (clipSatang), and a recipe changes the length
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind, product, sex, age, sum, variant, plan, compare, source, budget, pensionStart, pay, monthly, pensionSum, tier, setup, lpRiders, dividend, all4, lang, style, length, paCode, paCls, grKind, grGroups, grCount]);
+  }, [kind, product, sex, age, sum, variant, plan, compare, source, budget, pensionStart, pay, monthly, pensionSum, tier, gsPremium, gsRate, gsPlan, setup, lpRiders, dividend, all4, lang, style, length, voice, paCode, paCls, grKind, grGroups, grCount]);
 
   // the script shown is the one for what the form holds: anything changed, and it is written again
   useEffect(() => {
     setScript(null);
     setScriptError(null);
-  }, [kind, product, sex, age, sum, variant, plan, compare, source, budget, pensionStart, pay, monthly, pensionSum, length, brief, customer, narrator, voice, gemini, setup, lang, lpRiders, dividend, all4, recipeOn, tell, paCode, paCls, grKind, grGroups, grCount]);
+  }, [kind, product, sex, age, sum, variant, plan, compare, source, budget, pensionStart, pay, monthly, pensionSum, tier, gsPremium, gsRate, gsPlan, length, brief, customer, narrator, voice, gemini, setup, lang, lpRiders, dividend, all4, recipeOn, tell, paCode, paCls, grKind, grGroups, grCount]);
 
   /** ดูสคริปต์: written to the brief (again: another try), or the agent's edits read back */
   async function showScript(again: boolean) {
@@ -803,6 +803,8 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
         ? `${paPicked.plan.name} · อาชีพชั้น ${paCls}`
       : product === "GROUP"
         ? `${GROUP_KIND_SHORT[grKind]} ${groupPlanWord(grKind, grFirst)} · ${grAll.length > 1 ? `${grAll.length} กลุ่ม ` : ""}${grTotal.toLocaleString("en-US")} คน`
+      : product === "GSAVING"
+        ? `เบี้ยปีละ ${gsPremium}`
       : product === "TWELVEPL" || product === "EASYPROTECT"
         ? `${source === "sum" ? sumWord(Number(sum.replace(/[^\d]/g, "")) || 0) : `งบ${source === "month" ? "เดือน" : "ปี"}ละ ${budget}`} · ${product === "EASYPROTECT" ? 6 : 12} ปี`
       : `${source === "sum" ? sumWord(Number(sum.replace(/[^\d]/g, "")) || 0) : `งบ${source === "month" ? "เดือน" : "ปี"}ละ ${budget}`} · ${termWord(variant)}`,
@@ -1127,15 +1129,18 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
                   </div>
                 </div>
               ) : (<>
-              <div>
-                <span className={label}>เริ่มจาก</span>
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" className={chip(source === "sum")} onClick={() => setSource("sum")}>{product === "IHEALTHY" ? "เลือกแผนเอง" : product === "PENSION" ? "บำนาญต่อเดือน" : product === "LEGACY" ? "ขนาดมรดก" : product === "PLB" ? "ทุน" : product === "GSAVING" ? "เบี้ยต่อปี" : "ทุนประกัน"}</button>
-                  {/* a monthly budget is said as a monthly amount: not offered to an agent who hid the monthly instalment */}
-                  {!hide.includes("monthly") && <button type="button" className={chip(source === "month")} onClick={() => setSource("month")}>{product === "LEGACY" || product === "PLB" ? "งบเดือน" : "งบต่อเดือน"}</button>}
-                  <button type="button" className={chip(source === "year")} onClick={() => setSource("year")}>{product === "LEGACY" || product === "PLB" ? "งบปี" : "งบต่อปี"}</button>
+              {/* Global Savings is paid once a year and its premium is typed as it is: no budget to start from (owner, 2026-12-20) */}
+              {product !== "GSAVING" && (
+                <div>
+                  <span className={label}>เริ่มจาก</span>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" className={chip(source === "sum")} onClick={() => setSource("sum")}>{product === "IHEALTHY" ? "เลือกแผนเอง" : product === "PENSION" ? "บำนาญต่อเดือน" : product === "LEGACY" ? "ขนาดมรดก" : product === "PLB" ? "ทุน" : "ทุนประกัน"}</button>
+                    {/* a monthly budget is said as a monthly amount: not offered to an agent who hid the monthly instalment */}
+                    {!hide.includes("monthly") && <button type="button" className={chip(source === "month")} onClick={() => setSource("month")}>{product === "LEGACY" || product === "PLB" ? "งบเดือน" : "งบต่อเดือน"}</button>}
+                    <button type="button" className={chip(source === "year")} onClick={() => setSource("year")}>{product === "LEGACY" || product === "PLB" ? "งบปี" : "งบต่อปี"}</button>
+                  </div>
                 </div>
-              </div>
+              )}
               {product === "LEGACY" && source === "sum" && (
                 <div>
                   <span className={label}>ขนาดมรดก</span>
@@ -1156,7 +1161,6 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
                       <p className="mt-1 text-xs text-[var(--ct-mute)]">{product === "IHEALTHY" ? "ระบบเลือกแผนที่วงเงินสูงสุดที่เบี้ยไม่เกินงบ" : product === "PENSION" ? "ระบบคิดทุนจากงบนี้ ด้วยเครื่องคิดเดียวกับหน้า บำนาญ 95"
                         : product === "LEGACY" ? "ระบบเลือกขนาดมรดกที่ใหญ่ที่สุดที่ค่าใช้จ่ายปีแรกไม่เกินงบ · รายเดือนขั้นต่ำ 1,000 บาท"
                         : product === "PLB" ? "ระบบเลือกทุนสูงสุด (ตามขั้นของหน้า Protection Life) ที่ค่าใช้จ่ายไม่เกินงบ ในระยะที่เลือก · รายเดือนขั้นต่ำ 1,000 บาท"
-                        : product === "GSAVING" ? "แบบนี้จ่ายรายปี งบต่อเดือนคิดเป็นเบี้ยปีละ 12 เท่า · ขั้นต่ำปีละ 20,000 บาท"
                         : product === "CI123" ? "ระบบเลือกทุน CI 123 สูงสุด (ตามขั้นของหน้า CI 123) ที่ยอดออมปีแรกไม่เกินงบ · รายเดือนขั้นต่ำ 1,000 บาท"
                         : product === "CANCER" ? "ระบบเลือกแพ็กสูงสุด (ตามแพ็กของหน้าประกันมะเร็ง) ที่ยอดออมปีแรกไม่เกินงบ · รายเดือนขั้นต่ำ 1,000 บาท"
                         : product === "TWELVEPL" || product === "EASYPROTECT" || product === "LIFETREASURE" ? `ระบบเลือกทุนสูงสุด (ตามขั้นของหน้า ${product === "TWELVEPL" ? "12PL" : product === "EASYPROTECT" ? "Easy Protect 6" : "Life Treasure"}) ที่เบี้ยไม่เกินงบ${product === "LIFETREASURE" ? " ในระยะจ่ายที่เลือก" : ""}` : "ระบบเลือกทุนสูงสุด (ทีละ 50,000) ที่เบี้ยไม่เกินงบ"}</p>

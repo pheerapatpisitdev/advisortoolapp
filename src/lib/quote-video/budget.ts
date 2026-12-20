@@ -83,8 +83,8 @@ export function resolveBudget(v: VideoInput, budget: Budget, today: Date = new D
   if (v.product === "PENSION") return pensionFromBudget(v, budget);
   if (v.product === "LEGACY") return legacyFromBudget(v, budget, today);
   if (v.product === "PLB") return plbFromBudget(v, budget, today);
-  // Global Savings: the budget is the yearly premium itself (gsaving.ts)
-  if (v.product === "GSAVING") return gsFromBudget(v, budget);
+  // Global Savings is paid once a year only: a yearly budget is the premium itself (gsaving.ts), a monthly one is refused
+  if (v.product === "GSAVING") return budget.per === "month" ? GS_YEARLY_ONLY : gsFromBudget(v, budget);
   if (v.product === "EASYPROTECT") return easyProtectFromBudget(v, budget, today);
   if (v.product === "LIFETREASURE") return lifeTreasureFromBudget(v, budget, today);
   if (v.product === "CI123") return ci123FromBudget(v, budget, today);
@@ -132,6 +132,12 @@ export function resolveBudget(v: VideoInput, budget: Budget, today: Date = new D
 
 /** a PA clip asked from a budget (an older tab): its plans are few and priced by class, so the agent picks the plan (owner, 2026-11-26) */
 export const PA_NO_BUDGET = "PA เลือกแผนเอง ไม่คิดจากงบ";
+
+/**
+ * a Global Savings clip asked from a monthly budget (an older tab): the form takes the yearly premium alone (owner,
+ * 2026-12-20). Kept here, not in gsaving.ts: that file is part of the drawing code the Remotion image is built from.
+ */
+export const GS_YEARLY_ONLY = "Global Savings คิดเบี้ยรายปีอย่างเดียว ใส่เป็นเบี้ยต่อปี";
 
 /** a group clip asked from a budget (an older tab): it is priced per head from the page's tables, so the agent picks the plan (owner, 2026-11-26) */
 export const GROUP_NO_BUDGET = "ประกันกลุ่ม เลือกแผนเอง ไม่คิดจากงบ";
