@@ -17,6 +17,11 @@ import type { Stroke } from "./whiteboard-trace";
 
 export const W = 1080;
 export const H = 1920;
+/** seconds the camera takes to glide from one page to the next */
+const MOVE = 0.55;
+/** the board itself, on each page: a page the camera pushes into is its own layer, so the pictures' white must
+ * multiply against the board inside that page, not against what lies under it */
+const BOARD = "radial-gradient(ellipse at 50% 40%, rgba(255,255,255,0.9), rgba(236,232,222,0.6)), #fbfaf6";
 export const INK = { black: "#1e1e22", blue: "#1b4fbf", red: "#c82424" } as const;
 export type Ink = keyof typeof INK;
 const FONT = "Mali";
@@ -134,7 +139,8 @@ export function wbPages(plan: StickPlan, facts: QuoteVideoFacts, contact: WbCont
     sc.shots.forEach((sh, i) => {
       const t0 = sc.start + sh.at, t1 = sc.start + sh.end, room = t1 - t0;
       const marks: Mark[] = [];
-      let cursor = t0 + 0.15;
+      // the camera takes MOVE to reach a fresh page; the pen starts once it is there
+      let cursor = t0 + MOVE + 0.05;
       // the title: the scene's kicker on its first shot, the chapter line after
       const title = neutral(i === 0 || sh.opening ? (sh.opening ? sc.words.slice(0, sc.hookWords).join(" ") : sc.kicker) : "");
       let below = 140;
@@ -215,7 +221,14 @@ export function wbPages(plan: StickPlan, facts: QuoteVideoFacts, contact: WbCont
           if (label) marks.push({ kind: "text", text: label, x: cx, y: baseY - big * 0.95, size: 42, ink: "black", at, dur: writeDur(label, 0.4), weight: 400 });
           const value = short(f);
           const fit = Math.min(big, (colW - 60) / Math.max(1, textWidth(value, big) / big));
-          marks.push({ kind: "text", text: value, x: cx, y: baseY, size: fit, ink: "blue", at: at + (label ? 0.3 : 0), dur: writeDur(value, 0.6) });
+          const vAt = at + (label ? 0.3 : 0), vDur = writeDur(value, 0.6);
+          marks.push({ kind: "text", text: value, x: cx, y: baseY, size: fit, ink: "blue", at: vAt, dur: vDur });
+          // the page's one figure that matters most gets a quick red underline once written (owner's master prompt, 2026-12-21:
+          // keyword highlight, one focus at a time)
+          if (j === 0) {
+            const vw = Math.min(colW - 60, textWidth(value, fit));
+            marks.push({ kind: "line", d: `M${cx - vw / 2} ${baseY + 16} q ${vw / 2} 10 ${vw} -4`, len: vw, ink: "red", width: 6, at: vAt + vDur + 0.08, dur: 0.28 });
+          }
         });
       }
       // สปีดวาด (owner, 2026-12-21: "ถ้าวิดีโอเนื้อหามันมีจำกัดเวลาอาจจะทำเหมือนกับเป็นสปีดวาดให้เร็วขึ้น"): what does not
@@ -230,6 +243,19 @@ export function wbPages(plan: StickPlan, facts: QuoteVideoFacts, contact: WbCont
     });
   });
   return pages;
+}
+
+/** when the pen is on the board, for its sound (owner's master prompt, 2026-12-21: the pen's sound follows the drawing):
+ * every mark the pen draws, runs closer than 0.15 s joined, a picture that slides in left silent */
+export function penTimes(pages: Page[]): [number, number][] {
+  const runs = pages.flatMap((pg) => pg.marks.filter((m) => !(m.kind === "art" && m.slide)).map((m) => [m.at, Math.min(m.at + m.dur, pg.end)] as [number, number]))
+    .filter(([a, b]) => b - a > 0.05).sort((a, b) => a[0] - b[0]);
+  const out: [number, number][] = [];
+  for (const r of runs) {
+    const last = out[out.length - 1];
+    if (last && r[0] - last[1] < 0.15) last[1] = Math.max(last[1], r[1]); else out.push([r[0], r[1]]);
+  }
+  return out;
 }
 
 /** where the pen is at time T in a mark, and whether it is down */
@@ -262,11 +288,37 @@ function lengthsOf(st: Stroke[]) {
   }
   return hit;
 }
+/** the pen as a person moves it (owner's master prompt, 2026-12-21): each stroke starts slow, runs, and slows into its
+ * end; between strokes the pen lifts and travels for a moment rather than the picture filling at one even speed */
+const smooth = (x: number) => { const t = clamp01(x); return t * t * (3 - 2 * t); };
+const LIFT = 0.012;
+function penPlan(st: Stroke[]) {
+  const { each, total } = lengthsOf(st);
+  const lift = Math.max(total * LIFT, 1);
+  return { each, total, lift, sum: total + lift * st.length };
+}
+/** how much of a picture's line is down at progress p, and where the pen is while it travels between strokes */
+function penProgress(st: Stroke[], p: number): { drawn: number; travel?: { from: [number, number]; to: [number, number]; k: number } } {
+  const { each, lift, sum } = penPlan(st);
+  let t = clamp01(p) * sum, acc = 0;
+  for (let i = 0; i < st.length; i++) {
+    if (t <= each[i]) return { drawn: acc + each[i] * smooth(t / each[i]) * 0.999 + (t / each[i]) * each[i] * 0.001 };
+    t -= each[i]; acc += each[i];
+    if (t <= lift) {
+      const s = st[i], n = st[i + 1];
+      return n ? { drawn: acc, travel: { from: s[s.length - 1], to: n[0], k: smooth(t / lift) } } : { drawn: acc };
+    }
+    t -= lift;
+  }
+  return { drawn: acc };
+}
 /** the point the pen has reached at progress p through a picture's strokes */
 function strokeAt(st: Stroke[], p: number): [number, number] | null {
   if (!st.length) return null;
-  const { each, total } = lengthsOf(st);
-  let left = p * total;
+  const { each } = lengthsOf(st);
+  const pr = penProgress(st, p);
+  if (pr.travel) { const { from, to, k } = pr.travel; return [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k]; }
+  let left = pr.drawn;
   for (let i = 0; i < st.length; i++) {
     if (left <= each[i]) {
       const s = st[i];
@@ -292,8 +344,8 @@ function ArtMark({ m, T, strokes }: { m: Drawing; T: number; strokes: WbStrokes 
     return <img src={m.art.url} alt="" style={{ position: "absolute", left: m.x + (1 - k) * 260, top: m.y, width: m.w, height: m.h, opacity: k, mixBlendMode: "multiply" }} />;
   }
   const st = strokes[m.art.id];
-  const { each, total } = lengthsOf(st);
-  const done = p * total;
+  const { each } = lengthsOf(st);
+  const done = penProgress(st, p).drawn;
   const whole = clamp01((T - (m.at + m.dur)) / 0.35);
   let acc = 0;
   const paths: ReactNode[] = [];
@@ -309,9 +361,20 @@ function ArtMark({ m, T, strokes }: { m: Drawing; T: number; strokes: WbStrokes 
   const id = `wb-${m.art.id}-${Math.round(m.at * 100)}`;
   return (
     <svg style={{ position: "absolute", left: m.x, top: m.y, width: m.w, height: m.h, overflow: "visible", mixBlendMode: "multiply" }} viewBox={`0 0 ${m.art.w} ${m.art.h}`}>
-      <defs><mask id={id} maskUnits="userSpaceOnUse" x={0} y={0} width={m.art.w} height={m.art.h}>{paths}</mask></defs>
+      <defs>
+        <mask id={id} maskUnits="userSpaceOnUse" x={0} y={0} width={m.art.w} height={m.art.h}>{paths}</mask>
+        {/* line boil: a new seed ten times a second, a pixel or so of wobble, the same on every render */}
+        <filter id={`${id}-boil`} x="-2%" y="-2%" width="104%" height="104%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves={1} seed={(Math.floor(T * 10) % 7) + Math.round(m.at)} result="n" />
+          <feDisplacementMap in="SourceGraphic" in2="n" scale={1.6 * (m.art.w / m.w)} xChannelSelector="R" yChannelSelector="G" />
+        </filter>
+      </defs>
       {whole < 1 ? <image href={m.art.url} width={m.art.w} height={m.art.h} mask={`url(#${id})`} /> : null}
-      {whole > 0 ? <image href={m.art.url} width={m.art.w} height={m.art.h} opacity={whole} /> : null}
+      {whole > 0 ? (
+        <g style={{ transformBox: "fill-box", transformOrigin: "50% 100%", transform: m.art.kind === "person" ? `scale(1, ${1 + 0.006 * Math.sin(((T - m.at) / 3.6) * Math.PI * 2)})` : undefined }}>
+          <image href={m.art.url} width={m.art.w} height={m.art.h} opacity={whole} filter={`url(#${id}-boil)`} />
+        </g>
+      ) : null}
     </svg>
   );
 }
@@ -348,11 +411,14 @@ export function WhiteboardFrame({ pages, strokes, contact, T, hands }: { pages: 
   const idx = Math.max(0, pages.findIndex((p) => T >= p.start && T < p.end));
   const cur = pages[idx] ?? pages[pages.length - 1];
   const prev = idx > 0 ? pages[idx - 1] : null;
-  // the camera slides to a fresh page in the first 0.35 s of a shot
-  const move = prev ? ease((T - cur.start) / 0.35) : 1;
-  const page = (p: Page, dx: number) => (
-    <div key={p.key} style={{ position: "absolute", left: dx, top: 0, width: W, height: H }}>
+  // the camera glides to a fresh page (eased, MOVE s), then pushes in slowly while the page is drawn (owner's master
+  // prompt, 2026-12-21: 3-12% a shot, every move eased)
+  const move = prev ? ease((T - cur.start) / MOVE) : 1;
+  const push = (p: Page) => 1 + 0.04 * smooth((Math.min(T, p.end) - p.start) / Math.max(1, p.end - p.start));
+  const page = (p: Page, dx: number, hand?: ReactNode) => (
+    <div key={p.key} style={{ position: "absolute", left: dx, top: 0, width: W, height: H, transformOrigin: "50% 40%", transform: `scale(${push(p)})`, background: BOARD }}>
       {p.marks.map((m, i) => m.kind === "text" ? <TextMark key={i} m={m} T={T} /> : m.kind === "line" ? <LineMark key={i} m={m} T={T} /> : <ArtMark key={i} m={m} T={T} strokes={strokes} />)}
+      {hand}
     </div>
   );
   // the pen: on whichever mark is being drawn; else it leaves the board to the lower right
@@ -381,9 +447,8 @@ export function WhiteboardFrame({ pages, strokes, contact, T, hands }: { pages: 
   }
   return (
     <div style={{ position: "absolute", inset: 0, width: W, height: H, overflow: "hidden", background: PAPER }}>
-      <div style={{ position: "absolute", inset: 0, background: "radial-gradient(ellipse at 50% 40%, rgba(255,255,255,0.9), rgba(236,232,222,0.6))" }} />
       {prev && move < 1 ? page(prev, -W * move) : null}
-      {page(cur, prev ? W * (1 - move) : 0)}
+      {page(cur, prev ? W * (1 - move) : 0, hand ? <Hand x={hand.x} y={hand.y} ink={hand.ink} hands={hands} /> : null)}
       {/* the agent's own credit line (บัญชีของฉัน), as on every other clip; none when they set none, and none on the
           closing page, which shows their details already (owner, 2026-12-21) */}
       {contact.credit?.trim() && !cur.contact ? (
@@ -391,7 +456,6 @@ export function WhiteboardFrame({ pages, strokes, contact, T, hands }: { pages: 
           {contact.credit.trim()}
         </div>
       ) : null}
-      {hand ? <Hand x={hand.x} y={hand.y} ink={hand.ink} hands={hands} /> : null}
     </div>
   );
 }

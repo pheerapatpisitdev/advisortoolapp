@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { AbsoluteFill, Audio, continueRender, delayRender, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Audio, continueRender, delayRender, Sequence, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import type { ClassicClipProps } from "@/lib/quote-video/remotion";
 import type { OverlayState } from "@/lib/quote-video/timeline";
 import { stickPlan } from "@/lib/quote-video/stick-plan";
-import { usedArts, WhiteboardFrame, wbPages, type WbStrokes } from "@/lib/quote-video/whiteboard";
+import { penTimes, usedArts, WhiteboardFrame, wbPages, type WbStrokes } from "@/lib/quote-video/whiteboard";
 import { classicCues } from "@/lib/quote-video/fx-cues";
 import { loadFonts } from "./Clip";
 import { FxSound } from "./Fx";
@@ -21,6 +21,8 @@ function wordStarts(frames: { t: number; state: OverlayState }[], n: number): nu
 }
 
 const HANDS = { black: staticFile("whiteboard/hand-black.png"), blue: staticFile("whiteboard/hand-blue.png"), red: staticFile("whiteboard/hand-red.png") };
+/** a marker on a whiteboard, looped under every run of the pen, quiet under the voice */
+const PEN = staticFile("whiteboard/pen.mp3");
 const linkOf = (u: string) => (/^https?:\/\//.test(u) ? u : staticFile(u));
 const loadImage = (src: string) => new Promise<void>((ok) => { const i = new Image(); i.onload = () => ok(); i.onerror = () => ok(); i.src = src; });
 
@@ -54,6 +56,11 @@ export function WhiteboardClip(p: ClassicClipProps) {
     <AbsoluteFill style={{ background: "#fbfaf6" }}>
       <WhiteboardFrame pages={pages} strokes={strokes} contact={p.contact} T={frame / fps} hands={HANDS} />
       <Audio src={/^https?:\/\//.test(p.audio) ? p.audio : staticFile(p.audio)} />
+      {penTimes(pages).map(([a, b]) => (
+        <Sequence key={a} from={Math.round(a * fps)} durationInFrames={Math.max(1, Math.round((b - a) * fps))}>
+          <Audio src={PEN} loop volume={(f) => 0.16 * Math.min(1, f / 3, (Math.round((b - a) * fps) - f) / 3)} />
+        </Sequence>
+      ))}
       {p.fx ? <FxSound music={p.fx.music} cues={classicCues(p.scenes)} scenes={p.scenes} total={p.total} fps={fps} /> : null}
     </AbsoluteFill>
   );

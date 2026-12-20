@@ -71,6 +71,8 @@ it.skipIf(Boolean(process.env.IHEALTHY))("prepares the Remotion props and assets
   // ไวท์บอร์ด's drawing hand, one per ink (remotion/whiteboard/hand.mjs)
   mkdirSync(join(PUB, "whiteboard"), { recursive: true });
   for (const ink of ["black", "blue", "red"]) copyFileSync(join(ROOT, "whiteboard", `hand-${ink}.png`), join(PUB, "whiteboard", `hand-${ink}.png`));
+  // and its marker's sound on the board (remotion/whiteboard/pen.mp3, made with ffmpeg from filtered noise)
+  copyFileSync(join(ROOT, "whiteboard", "pen.mp3"), join(PUB, "whiteboard", "pen.mp3"));
 
   // every cartoon face: วาดมือบนกระดาษ's opening picks the insured's, their partner's and a child's by sex
   for (const f of readdirSync(join(APP, "public/story/faces"))) copyFileSync(join(APP, "public/story/faces", f), join(PUB, "story/faces", f));
