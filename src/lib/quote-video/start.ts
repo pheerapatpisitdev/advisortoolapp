@@ -27,8 +27,9 @@ export type Started = { ok: true; id: string } | { ok: false; error: string; nee
  * the "คลิปทำเสร็จ" switch says), and the job is queued now, from the LINE answer's own tail.
  * `press` / `ask`: the form's กันกดซ้ำ (createVideo) — the press's own id, and the same-clip question.
  * `photo`: รูปลูกค้า (customer-photo.ts), read and its consent checked by the form's action; a แบบปกติ card clip only.
+ * `photoAi`: the agent ticked ให้ AI ตัดพื้นหลังและเกลี่ยหน้า; the photo is redrawn when the clip is made (make.ts customerPhotoFor).
  */
-export async function startQuoteClip(viewer: Viewer, v: VideoInput, customer: string, opts: { lineOrder?: boolean; press?: unknown; ask?: { dupOk?: boolean }; photo?: Buffer } = {}): Promise<Started> {
+export async function startQuoteClip(viewer: Viewer, v: VideoInput, customer: string, opts: { lineOrder?: boolean; press?: unknown; ask?: { dupOk?: boolean }; photo?: Buffer; photoAi?: boolean } = {}): Promise<Started> {
   const closed = await closedFor(viewer, "quote-video");
   if (closed) return { ok: false, error: closed };
   // Motion Graphic is off วิดีโอนำเสนอ (owner, 2026-12-17): asked for, it is made แบบปกติ (presentationLook)
@@ -36,7 +37,7 @@ export async function startQuoteClip(viewer: Viewer, v: VideoInput, customer: st
   if (typeof asked === "string") return { ok: false, error: asked };
   // the customer's photo goes in the card's portrait only: แอนิเมชันแบบใหม่ and Motion draw no photo, so it is not kept for them
   const photo = opts.photo && asked.style !== "motion" && asked.art !== "stick" ? opts.photo : undefined;
-  const c: VideoInput = photo ? { ...asked, customerPhoto: true } : asked;
+  const c: VideoInput = photo ? { ...asked, customerPhoto: true, ...(opts.photoAi ? { customerPhotoAi: true as const } : {}) } : asked;
   if (!quoteVideoFacts(c)) return { ok: false, error: NOT_PRICED };
   const contact = await getContact(viewer.agentId);
   if (!(contact.name || viewer.name).trim() || !contact.phone) return { ok: false, needContact: true, error: NEED_CONTACT };

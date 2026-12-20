@@ -7,7 +7,7 @@ import { CUSTOMER_PHOTO_SIDE, PHOTO_BAD } from "@/lib/quote-video/customer-photo
  * opening. Shrunk here to a small JPEG, so only that goes up; the agent confirms the customer agreed before it is sent.
  * The server files it with the clip and deletes it when the clip is done (src/lib/quote-video/customer-photo.ts).
  */
-export interface CustomerPhotoPick { jpeg: string; consent: boolean }
+export interface CustomerPhotoPick { jpeg: string; consent: boolean; ai?: boolean }
 
 /** the picked file drawn again at CUSTOMER_PHOTO_SIDE on its long side, as a JPEG data URL; null when it will not open */
 async function shrink(file: File): Promise<string | null> {
@@ -40,7 +40,7 @@ export function CustomerPhoto({ value, onChange, label }: { value: CustomerPhoto
     if (input.current) input.current.value = "";
     if (!jpeg) { setError(PHOTO_BAD); return; }
     // a new photo asks for the customer's word again
-    onChange({ jpeg, consent: false });
+    onChange({ jpeg, consent: false, ai: value?.ai ?? false });
   }
   return (
     <div>
@@ -64,6 +64,12 @@ export function CustomerPhoto({ value, onChange, label }: { value: CustomerPhoto
         <label className="mt-2 flex items-start gap-2 text-sm">
           <input type="checkbox" className="mt-1" checked={value.consent} onChange={(e) => onChange({ ...value, consent: e.target.checked })} />
           <span>ลูกค้าอนุญาตให้ใช้รูปนี้ในวิดีโอแล้ว</span>
+        </label>
+      )}
+      {value && (
+        <label className="mt-1 flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-1" checked={value.ai === true} onChange={(e) => onChange({ ...value, ai: e.target.checked })} />
+          <span>✨ ให้ AI ตัดพื้นหลังเป็นสีขาวและเกลี่ยหน้าเบาๆ <span className="text-[var(--ct-mute)]">· หน้ายังเป็นคนเดิม รูปจะถูกส่งไปให้ AI ของ Google ปรับ</span></span>
         </label>
       )}
       <p className="mt-1 text-xs text-[var(--ct-mute)]">

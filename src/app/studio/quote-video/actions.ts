@@ -402,7 +402,7 @@ function setupWords(c: Extract<VideoInput, { product: "IHEALTHY" }>): { line: st
   return { line: card.insuredLine, riders: attached.length ? attached.join(" · ") : "ไม่มี" };
 }
 
-export async function makeVideo(v: VideoInput, customer: string, press?: string, dupOk?: boolean, photo?: { jpeg: string; consent: boolean }): Promise<Made> {
+export async function makeVideo(v: VideoInput, customer: string, press?: string, dupOk?: boolean, photo?: { jpeg: string; consent: boolean; ai?: boolean }): Promise<Made> {
   const viewer = await requireMember();
   // รูปลูกค้า (customer-photo.ts): sent only with the agent's word that the customer agreed
   let bytes: Buffer | undefined;
@@ -413,7 +413,7 @@ export async function makeVideo(v: VideoInput, customer: string, press?: string,
     bytes = read;
   }
   // the steps a clip ordered in the LINE chat starts by too (src/lib/quote-video/start.ts)
-  return startQuoteClip(viewer, v, customer, { press, ask: { dupOk: dupOk === true }, ...(bytes ? { photo: bytes } : {}) });
+  return startQuoteClip(viewer, v, customer, { press, ask: { dupOk: dupOk === true }, ...(bytes ? { photo: bytes, photoAi: photo?.ai === true } : {}) });
 }
 
 const SEX = { M: "ชาย", F: "หญิง" } as const;

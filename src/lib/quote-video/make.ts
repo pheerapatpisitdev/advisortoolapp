@@ -1,6 +1,6 @@
 import { demoRefusal } from "@/lib/auth/demo";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { providerKey } from "@/lib/ai/client";
+import { drawImage, providerKey } from "@/lib/ai/client";
 import { TTS_RATE } from "@/lib/ai/tts";
 import { speakClip } from "./speak";
 import { spokenWordTimes } from "./voice-timing";
@@ -49,7 +49,7 @@ import { festivalGreeting, readFestival } from "./festival";
 import { MY_COLORS, type MyColor } from "@/lib/card-theme";
 import { fxPropsOf, type FxChoice } from "./fx";
 import { fxFor } from "./fx-switch";
-import { CUSTOMER_PHOTO } from "./customer-photo";
+import { CUSTOMER_PHOTO, CUSTOMER_PHOTO_AI, polishCustomerPhoto } from "./customer-photo";
 import { clipProps, REMOTION_DRAWING, REMOTION_JOB, storyClipProps, type ClassicClipProps, type ClipProps, type FhcClipProps, type RemotionMotion, type StoryClipProps } from "./remotion";
 import { secondsBetween, type CostParts } from "./run-record";
 import { WIDE_CHART_W } from "./classic-wide";
@@ -1001,12 +1001,35 @@ async function scriptFontLinks(id: string, scriptFace?: { family: string; text: 
 
 /**
  * รูปลูกค้า (customer-photo.ts): a link to the photo the agent sent, for the card only (แอนิเมชันแบบใหม่ draws no photo).
- * One gone already — a redraw after the clip was done — is no error: the clip gets the age-group portrait.
+ * Asked for, the AI first redraws it on white with a light retouch (polishCustomerPhoto), filed as customer-ai.jpg in
+ * place of the photo sent, so a clip drawn again does not pay for it twice; `cut` then says it is drawn as the
+ * portraits are. One gone already — a redraw after the clip was done — is no error: the clip gets the portrait.
  */
-export async function customerPhotoLink(row: { id: string; input: { customerPhoto?: true; art?: "stick" } }): Promise<string | undefined> {
+export async function customerPhotoFor(
+  row: { id: string; input: { customerPhoto?: true; customerPhotoAi?: true; art?: "stick" } }, draw: Parameters<typeof polishCustomerPhoto>[1] = drawImage,
+): Promise<{ url: string; cut?: true } | undefined> {
   if (!row.input.customerPhoto || row.input.art === "stick") return undefined;
-  const { data, error } = await bucket().createSignedUrl(`${row.id}/${CUSTOMER_PHOTO}`, LINK_SECONDS);
-  return error || !data?.signedUrl ? undefined : data.signedUrl;
+  const link = async (name: string) => {
+    const { data, error } = await bucket().createSignedUrl(`${row.id}/${name}`, LINK_SECONDS);
+    return error || !data?.signedUrl ? undefined : data.signedUrl;
+  };
+  if (row.input.customerPhotoAi) {
+    const done = await link(CUSTOMER_PHOTO_AI);
+    if (done) return { url: done, cut: true };
+    const { data: sent } = await bucket().download(`${row.id}/${CUSTOMER_PHOTO}`);
+    const polished = sent ? await polishCustomerPhoto(Buffer.from(await sent.arrayBuffer()), draw) : null;
+    if (polished) {
+      const { error } = await bucket().upload(`${row.id}/${CUSTOMER_PHOTO_AI}`, polished.bytes, { contentType: polished.mimeType, upsert: true });
+      const url = error ? undefined : await link(CUSTOMER_PHOTO_AI);
+      if (url) {
+        // the photo as it was sent is not needed once redrawn
+        await bucket().remove([`${row.id}/${CUSTOMER_PHOTO}`]).catch(() => undefined);
+        return { url, cut: true };
+      }
+    }
+  }
+  const url = await link(CUSTOMER_PHOTO);
+  return url ? { url } : undefined;
 }
 
 /**
@@ -1028,11 +1051,12 @@ async function cutClassicWithRemotion(
   const urls = (data ?? []).map((d) => d.signedUrl);
   if (e || urls.length !== names.length || urls.some((u) => !u)) throw new Error(`links: ${e?.message ?? "a link is missing"}`);
   lap(`voice${fonts.length ? ` and ${c.scriptFace!.family} (${fonts.length})` : ""} up for Remotion`);
-  const customerPhoto = await customerPhotoLink(row);
+  const photo = await customerPhotoFor(row);
+  if (photo?.cut) lap("customer photo redrawn on white");
   bar.note({ step: "submit", done: 0, of: 0 });
   const { layers, ...drawn } = classic;
   const props: ClassicClipProps = {
-    composition: "ClassicClip", drawing: REMOTION_DRAWING, ...drawn, ...(customerPhoto ? { customerPhoto } : {}), ...fxPropsOf(row.input), total: c.total, audio: urls[0] as string,
+    composition: "ClassicClip", drawing: REMOTION_DRAWING, ...drawn, ...(photo ? { customerPhoto: photo.url, ...(photo.cut ? { customerPhotoCut: true as const } : {}) } : {}), ...fxPropsOf(row.input), total: c.total, audio: urls[0] as string,
     ...(fonts.length ? { scriptFont: fonts.map((f, i) => ({ url: urls[i + 1] as string, weight: f.weight })) } : {}),
     scenes: c.plans.map((p, i) => ({
       key: p.key as SceneKey, voice: c.script[i].voice, voiceSec: c.secs[i], start: p.start, dur: p.dur, frames: p.frames,

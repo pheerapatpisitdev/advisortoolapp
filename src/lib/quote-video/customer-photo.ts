@@ -10,6 +10,8 @@
  */
 
 export const CUSTOMER_PHOTO = "customer.jpg";
+/** the photo as the AI redrew it, when the agent asked for that */
+export const CUSTOMER_PHOTO_AI = "customer-ai.jpg";
 /** the board sends it at most this long on its long side */
 export const CUSTOMER_PHOTO_SIDE = 900;
 /** what the server takes: a 900px JPEG is far under it; the server action's own limit is one megabyte */
@@ -18,6 +20,37 @@ export const CUSTOMER_PHOTO_MAX = 600_000;
 export const PHOTO_BAD = "รูปลูกค้าเปิดไม่ได้ ลองใช้รูป JPG หรือ PNG อีกรูปนะครับ";
 export const PHOTO_BIG = "รูปลูกค้าใหญ่เกินไป ลองรูปอื่นนะครับ";
 export const PHOTO_CONSENT = "ติ๊กยืนยันว่าลูกค้าอนุญาตให้ใช้รูปก่อนนะครับ";
+
+/** the AI's task in the usage ledger (admin/ai task-labels.ts) */
+export const PHOTO_TASK = "quote-video-photo";
+
+/**
+ * ให้ AI ตัดพื้นหลังและเกลี่ยหน้า (owner chose Gemini, 2026-12-21): the customer's photo redrawn on plain white with
+ * a light, natural retouch, the same person still — so it sits in the opening as the age-group portraits do.
+ * English, as the image models read it best.
+ */
+export const POLISH_PROMPT = "Edit this photo of a real person for a professional insurance presentation. "
+  + "It must stay exactly the same person: keep the face shape, eyes, nose, mouth, skin tone, hairstyle, age and expression, clearly recognisable to their family. "
+  + "Replace the whole background with plain pure white, with clean natural edges around the hair and shoulders. "
+  + "Retouch lightly and naturally: even out the lighting, soften small blemishes and under-eye shadows a little, keep real skin texture. "
+  + "Do not slim or reshape the face or body, do not change the clothes, add no makeup, jewellery, glasses, text, logos or watermark. "
+  + "Square image, head and shoulders, the person centred with the face in the upper half and a little white space above the head.";
+
+type Draw = (a: { task: string; prompt: string; aspect?: "1:1"; references?: { bytes: Buffer; mimeType: string }[] }) => Promise<{ bytes: Buffer; mimeType: string }>;
+
+/**
+ * The photo redrawn by the AI, or null when it could not be (no model, the month's budget, a refusal, a timeout):
+ * the clip then shows the photo as the agent sent it. One try: the clip is waiting on it.
+ */
+export async function polishCustomerPhoto(photo: Buffer, draw: Draw): Promise<{ bytes: Buffer; mimeType: string } | null> {
+  try {
+    const out = await draw({ task: PHOTO_TASK, prompt: POLISH_PROMPT, aspect: "1:1", references: [{ bytes: photo, mimeType: "image/jpeg" }] });
+    return out.bytes.length > 1000 ? out : null;
+  } catch (e) {
+    console.error(`${PHOTO_TASK} failed: ${e instanceof Error ? e.message.split("\n")[0] : "unknown error"}`);
+    return null;
+  }
+}
 
 /** The photo as the board sent it — a JPEG data URL — read to its bytes, or why it was refused. */
 export function readCustomerPhoto(dataUrl: unknown): Buffer | string {

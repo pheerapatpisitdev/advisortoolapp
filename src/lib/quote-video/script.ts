@@ -236,6 +236,8 @@ export type VideoInput = (
    * as `<id>/customer.jpg` until the clip is done. Only that there was one is kept; absent = the age-group portrait
    */
   customerPhoto?: true;
+  /** ให้ AI ตัดพื้นหลังและเกลี่ยหน้า (owner chose Gemini, 2026-12-21): the photo is redrawn on white before the clip is drawn */
+  customerPhotoAi?: true;
   /**
    * แอนิเมชันแบบใหม่'s storyboard (owner, 2026-12-18: "ให้ดูเป็น Story"): drawn up when the clip is made (stick-director.ts)
    * and kept, so a redraw tells the same story; absent = each scene its plan's own picture

@@ -264,6 +264,8 @@ function CardClip(p: ClassicClipProps) {
   const boxes = CLASSIC_BOXES[p.size];
   const portrait = insuredPortrait(p.facts);
   // A two-line headline overlays the bottom 190px in portrait videos. Leave room for the chin at full zoom.
+  // the photo the AI redrew on white is drawn whole, as the portraits are (customer-photo.ts)
+  const cut = Boolean(photo && p.customerPhotoCut);
   const underHeadline = (photo || portrait) && p.size === "portrait" && (p.shown.headline?.length ?? 0) > 1;
   const layers = p.scenes.map((sc, s) => {
     if (T < sc.start || T >= sc.start + sc.dur) return null;
@@ -299,9 +301,9 @@ function CardClip(p: ClassicClipProps) {
                 // Keep the hairline in frame through the zoom, even in the wide photo boxes. The customer's own photo
                 // fills its box (a phone photo is no cut-out on white), rounded as a card: cut so a face in the upper
                 // half of a head-and-shoulders shot stays clear of the headline over the box's foot
-                objectFit: portrait && !photo ? "contain" : "cover",
-                ...(photo ? { objectPosition: "center 40%", borderRadius: 24 } : {}),
-                transformOrigin: photo ? "center 35%" : portrait ? "center 22%" : "center",
+                objectFit: (portrait && !photo) || cut ? "contain" : "cover",
+                ...(photo && !cut ? { objectPosition: "center 40%", borderRadius: 24 } : {}),
+                transformOrigin: photo && !cut ? "center 35%" : portrait || cut ? "center 22%" : "center",
                 transform: `scale(${1 + 0.12 * Math.min(1, t / sc.dur)})`,
               }}
             />
