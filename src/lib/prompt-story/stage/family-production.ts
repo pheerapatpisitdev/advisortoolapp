@@ -6,6 +6,7 @@ import type { Ask } from "../writer";
 import { animate, continuity, isBeat, poses, revise, signature, type Board, type Pose } from "./family";
 
 export type FamilyRequest = {
+  creative?: boolean;
   brief: string;
   format?: PromptFormat;
   scenes: SceneCount;

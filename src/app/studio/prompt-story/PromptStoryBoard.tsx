@@ -133,6 +133,7 @@ export function StyleChips({ design, style, onPick }: { design: FormDesign; styl
 
 /** what the script was written from: the clip is made from these, not from a form edited since */
 interface Written {
+  creative: boolean;
   brief: string;
   scenes: SceneCount;
   figure: FigureChoice | null;
@@ -172,6 +173,7 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
   const [withFigure, setWithFigure] = useState(false);
   const [figure, setFigure] = useState<FigureChoice>(DEFAULT_FIGURE);
   const [premium, setPremium] = useState<{ annual: number; monthly: number } | null>(null);
+  const [creative, setCreative] = useState(start?.format !== "claimreview");
   const [format, setFormat] = useState<PromptFormat>(start?.format ?? "free");
   const [look, setLook] = useState<Look>(DEFAULT_LOOK);
   const [design, setDesign] = useState<FormDesign>(() => (linkedPictures ? "motion" : readDesign(undefined)));
@@ -237,7 +239,8 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
 
   const figureAsked = withFigure ? figure : null;
   const briefOk = brief.trim().length > 0 && brief.length <= BRIEF_MAX;
-  const stale = Boolean(written) && isStale(written!, { brief, scenes, format, design, figure: figureAsked });
+  const modeChanged = !!written && written.creative !== creative;
+  const stale = modeChanged || (!!written && isStale(written, { brief, scenes, format, design, figure: figureAsked }));
   // the figures a device may show, from what the script was written from: the server's very test (checkedPromptStory)
   const forDevice = useMemo(() => (written ? deviceAllowed(written.brief, written.nums ?? undefined) : new Set<number>()), [written]);
   // a taxback's bracket and premium: the brief's own, never the plan's (briefTax)
@@ -258,7 +261,7 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
 
   const board = saved && draft ? revise(saved, draft.scenes) : null;
   const dirty = !!board && saved?.scenes !== draft?.scenes;
-  const needsReview = board ? board.approved !== 3 || dirty || !useFamily || Boolean(board.dynamic)!==dynamic || stale : useFamily;
+  const needsReview = modeChanged || (board ? board.approved !== 3 || dirty || !useFamily || Boolean(board.dynamic)!==dynamic || stale : useFamily);
   function remember(id: string) {
     setResume(id);
     try {
@@ -289,9 +292,10 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
       setBrief(brief);
       setScenes(scenes);
       setFormat(format);
+      setCreative(row.brief.creative === true);
       setWithFigure(!!figure);
       if (figure) setFigure(figure);
-      setWritten({ brief, scenes, format, figure, design: "stage", nums: figure });
+      setWritten({ creative: row.brief.creative === true, brief, scenes, format, figure, design: "stage", nums: figure });
       showBoard(id, row.script);
     } catch {
       setError({ text: "เปิดฉบับล่าสุดไม่ได้ ลองอีกครั้ง" });
@@ -318,7 +322,7 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
     setWriting(true);
     setError(null);
     try {
-      const r = await writePromptStory({...writeArgs({ brief, scenes, format, figure: figureAsked, design, stageLook }), ...(useFamily?{family:true,dynamic}:{})});
+      const r = await writePromptStory({creative, ...writeArgs({ brief, scenes, format, figure: figureAsked, design, stageLook }), ...(useFamily?{family:true,dynamic}:{})});
       if (!r.ok) { setError({ text: r.error }); return; }
       if (r.board) showBoard(r.id, r.board);
       else {
@@ -327,7 +331,7 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
       }
       setNotes(r.notes);
       // the server's own figure, never the page's preview: devices are checked against what the clip will use
-      setWritten({ brief, scenes, figure: figureAsked, format, design, nums: r.figureNums });
+      setWritten({ creative, brief, scenes, figure: figureAsked, format, design, nums: r.figureNums });
     } catch {
       setError({ text: "ติดต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง" });
     } finally {
@@ -375,14 +379,23 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
           <p className="mt-0.5 text-xs text-[var(--ct-mute)]">พิมพ์โจทย์ → เขียนบท (ฟรี) → แก้บท → สร้างคลิป</p>
         </div>
         <Step n={1} title="โจทย์" summary={`${PROMPT_FORMATS.find((f) => f.id === format)?.name ?? ""} · ${brief.length.toLocaleString("en-US")}/${BRIEF_MAX.toLocaleString("en-US")}`} first>
+          <div className="grid grid-cols-2 gap-1" role="group" aria-label="โหมดเรื่อง">
+            <button type="button" aria-pressed={!creative} className={chip(!creative)} onClick={() => { setCreative(false); setError(null); }}>Insurance Story</button>
+            <button type="button" aria-pressed={creative} className={chip(creative)} onClick={() => {
+              setCreative(true);
+              setWithFigure(false);
+              if (format === "claimreview") setFormat("free");
+              setError(null);
+            }}>Creative Story</button>
+          </div>
           <textarea
             aria-label="โจทย์" value={brief} maxLength={BRIEF_MAX} rows={10} onChange={(e) => setBrief(e.target.value)}
-            placeholder="เช่น ลูกค้าเป็นพ่อค้าออนไลน์ อายุ 40 ไม่มีประกันกลุ่ม กลัวป่วยแล้วร้านต้องหยุด อยากเล่าให้เห็นว่าเงินก้อนช่วยร้านได้ยังไง"
+            placeholder={creative ? "เช่น เส้นชัยของพ่อ ครอบครัวสี่คนออกวิ่งด้วยกัน แต่พ่อกลับพบว่าการเข้าเส้นชัยพร้อมลูกสำคัญกว่าการชนะ" : "เช่น ลูกค้าเป็นพ่อค้าออนไลน์ อายุ 40 ไม่มีประกันกลุ่ม กลัวป่วยแล้วร้านต้องหยุด อยากเล่าให้เห็นว่าเงินก้อนช่วยร้านได้ยังไง"}
             className="min-h-[220px] w-full resize-y rounded-lg border border-[var(--ct-line)] bg-[var(--ct-ground)] px-3 py-2 text-sm"
           />
-          <p className="text-xs text-[var(--ct-mute)]">เรื่องประกันและการเงินครอบครัวเท่านั้น · {brief.length.toLocaleString("en-US")}/{BRIEF_MAX.toLocaleString("en-US")} ตัวอักษร</p>
+          <p className="text-xs text-[var(--ct-mute)]">{creative ? "เรื่องทั่วไป นิทาน หรือหนังสั้น" : "เรื่องประกันและการเงินครอบครัวเท่านั้น"} · {brief.length.toLocaleString("en-US")}/{BRIEF_MAX.toLocaleString("en-US")} ตัวอักษร</p>
           <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="รูปแบบบท">
-            {PROMPT_FORMATS.map((f) => <button key={f.id} type="button" role="radio" aria-checked={format === f.id} className={chip(format === f.id)} onClick={() => setFormat(f.id)}>{f.name}</button>)}
+            {PROMPT_FORMATS.filter((f) => !creative || f.id !== "claimreview").map((f) => <button key={f.id} type="button" role="radio" aria-checked={format === f.id} className={chip(format === f.id)} onClick={() => setFormat(f.id)}>{f.name}</button>)}
           </div>
           {format === "claimreview" && <p className="text-xs text-[var(--ct-warn-ink)]">ไม่ใส่ชื่อลูกค้า ตัวเลขตามที่คุณพิมพ์</p>}
         </Step>
@@ -428,14 +441,14 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
             </div>
           )}
         </Step>
-        <Step n={3} title="ใส่เบี้ยจริงจากตาราง (ไม่ใส่ก็ได้)" summary={withFigure ? "ใส่เบี้ยจริง" : "ไม่ใส่"}>
+        {!creative && <Step n={3} title="ใส่เบี้ยจริงจากตาราง (ไม่ใส่ก็ได้)" summary={withFigure ? "ใส่เบี้ยจริง" : "ไม่ใส่"}>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={chip(!withFigure)} onClick={() => setWithFigure(false)}>ไม่ใส่</button>
             <button type="button" className={chip(withFigure)} onClick={() => setWithFigure(true)}>ใส่เบี้ยจริง</button>
           </div>
           {withFigure && <FigurePicker value={figure} onChange={setFigure} onPremium={setPremium} />}
-        </Step>
-        <Step n={4} title={design === "stage" ? "เสียงและขนาด" : "หน้าตาคลิป"} summary="">
+        </Step>}
+        <Step n={creative ? 3 : 4} title={design === "stage" ? "เสียงและขนาด" : "หน้าตาคลิป"} summary="">
           <LookStep portraitOnly={useFamily||!!board} look={look} pick={pickLook} customer={customer} setCustomer={setCustomer} eleven={eleven} paxa={paxa} prices={prices} />
         </Step>
 
@@ -455,7 +468,7 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
             <>
               {!board && useFamily && <p role="status">กดเขียนใหม่ทั้งบทเพื่อใช้ลายเส้น A</p>}
               {board && (!useFamily||stale||Boolean(board.dynamic)!==dynamic) && <p role="status">กลับไปใช้โจทย์และโหมดเดิม หรือเขียนบทใหม่</p>}
-              {!board && stale && <p role="status" className="text-xs text-[var(--ct-warn-ink)]">{staleWords(written!.design, design)}</p>}
+              {!board && stale && <p role="status" className="text-xs text-[var(--ct-warn-ink)]">{modeChanged ? "กลับไปใช้โหมดเดิม หรือเขียนบทใหม่" : staleWords(written!.design, design)}</p>}
               {missing !== null && <p role="status" className="text-xs text-[var(--ct-alert)]">{needPictureWords(missing + 1)}</p>}
               {gap !== null && <p role="status" className="text-xs text-[var(--ct-alert)]">{needLayoutWords(gap + 1)}</p>}
               <p className="rounded-lg bg-[var(--ct-soft)] px-3 py-2 text-sm tabular-nums">
