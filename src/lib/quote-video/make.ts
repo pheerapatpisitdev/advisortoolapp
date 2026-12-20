@@ -95,7 +95,13 @@ const LINK_SECONDS = 2 * 3600;
  * its look, and an ElevenLabs voice on top (+฿2). The wallet holds the price when the clip is
  * asked for and takes it when the clip is done.
  */
-export const videoPrice = (v: ClipInput, prices: Prices): number =>
+export const videoPrice = (v: ClipInput, prices: Prices): number => clipPrice(v, prices) + photoPolishPrice(v, prices);
+/**
+ * รูปลูกค้า redrawn by the AI (ตัดพื้นหลังและเกลี่ยหน้า), paid from the agent's wallet (owner, 2026-12-21: หักจากตัวแทน):
+ * on top of the clip's price, and from the wallet even on a free clip. Taken off again when the AI cannot redraw it (dropPolish).
+ */
+export const photoPolishPrice = (v: ClipInput, prices: Prices): number => isQuoteInput(v) && v.customerPhotoAi ? prices.photoPolish : 0;
+const clipPrice = (v: ClipInput, prices: Prices): number =>
   // วิดีโอโฆษณา: the Motion clip, its voice and its photos (ad-video/make.ts adPrice)
   isQuoteInput(v) && v.ad ? adPrice(v as VideoInput & { ad: AdPlan }, prices) :
   isPromptStory(v) ? promptStoryPrice(v, prices) :
@@ -242,12 +248,16 @@ export async function createVideo(viewer: Viewer, input: ClipInput, customer: st
     if ((await freeUsed(viewer.agentId, from)) < limit) {
       // a คลิปตามโจทย์'s free clip covers the clip only: its pictures, and ดีไซน์พิเศษ's extra, are still paid from the wallet (spec, Money);
       // a วิดีโอโฆษณา's the same: the free clip is the Motion clip, its photos are paid from the wallet (R11, 2026-11-22)
-      const pictures = isPromptStory(input) ? promptFreePrice(input, await walletPrices())
-        : isQuoteInput(input) && input.ad ? adPhotosPrice(input as VideoInput & { ad: AdPlan }, await walletPrices()) : 0;
+      // and รูปลูกค้า redrawn by the AI the same: paid from the wallet on a free clip too (owner, 2026-12-21)
+      const priced = await walletPrices();
+      const art = isPromptStory(input) ? promptFreePrice(input, priced)
+        : isQuoteInput(input) && input.ad ? adPhotosPrice(input as VideoInput & { ad: AdPlan }, priced) : 0;
+      const pictures = art + photoPolishPrice(input, priced);
       if (pictures > 0) {
+        const what = art > 0 ? "ค่าภาพประกอบ" : "ค่า AI ปรับรูปลูกค้า";
         const s = await walletSettings().catch(() => null);
-        if (!s?.enabled) return { refusal: "ค่าภาพประกอบจ่ายจากกระเป๋าเงิน แต่กระเป๋าเงินยังไม่เปิดใช้" };
-        const hold = await holdFor(viewer.agentId, pictures, clipRound(input), `ค่าภาพประกอบต้องมีเงินในกระเป๋าอย่างน้อย ${formatBaht(pictures)} เติมเงินได้ที่เมนู "กระเป๋าเงิน"`);
+        if (!s?.enabled) return { refusal: `${what}จ่ายจากกระเป๋าเงิน แต่กระเป๋าเงินยังไม่เปิดใช้` };
+        const hold = await holdFor(viewer.agentId, pictures, clipRound(input), `${what}ต้องมีเงินในกระเป๋าอย่างน้อย ${formatBaht(pictures)} เติมเงินได้ที่เมนู "กระเป๋าเงิน"`);
         if ("refusal" in hold) return hold;
         pay = { paid_by: "free", hold_id: hold.id, held_satang: pictures, multiplier: 1 };
       } else pay = { paid_by: "free" };
@@ -1005,8 +1015,27 @@ async function scriptFontLinks(id: string, scriptFace?: { family: string; text: 
  * place of the photo sent, so a clip drawn again does not pay for it twice; `cut` then says it is drawn as the
  * portraits are. One gone already — a redraw after the clip was done — is no error: the clip gets the portrait.
  */
+/** a clip's row as customerPhotoFor reads it */
+type PhotoRow = { id: string; input: { customerPhoto?: true; customerPhotoAi?: true; art?: "stick" }; hold_id?: string | null; held_satang?: number | null };
+
+/**
+ * The AI could not redraw รูปลูกค้า: its price comes off what the wallet takes (owner, 2026-12-21: ไม่หักถ้าปรับไม่สำเร็จ), and
+ * the row no longer asks for it, so a recut neither tries again nor takes it off twice.
+ */
+async function dropPolish(row: PhotoRow): Promise<void> {
+  const { customerPhotoAi: _asked, ...input } = row.input;
+  void _asked;
+  const patch: Partial<VideoRow> = { input: input as ClipInput };
+  if (row.hold_id && row.held_satang) {
+    patch.held_satang = Math.max(0, Number(row.held_satang) - (await walletPrices()).photoPolish);
+    row.held_satang = patch.held_satang;
+  }
+  row.input = input;
+  await setRow(row.id, patch).catch((e) => console.error(`quote video ${row.id}: photo polish not taken off:`, e));
+}
+
 export async function customerPhotoFor(
-  row: { id: string; input: { customerPhoto?: true; customerPhotoAi?: true; art?: "stick" } }, draw: Parameters<typeof polishCustomerPhoto>[1] = drawImage,
+  row: PhotoRow, draw: Parameters<typeof polishCustomerPhoto>[1] = drawImage, drop: (row: PhotoRow) => Promise<void> = dropPolish,
 ): Promise<{ url: string; cut?: true } | undefined> {
   if (!row.input.customerPhoto || row.input.art === "stick") return undefined;
   const link = async (name: string) => {
@@ -1027,6 +1056,7 @@ export async function customerPhotoFor(
         return { url, cut: true };
       }
     }
+    await drop(row);
   }
   const url = await link(CUSTOMER_PHOTO);
   return url ? { url } : undefined;

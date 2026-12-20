@@ -12,7 +12,8 @@ const store = {
   remove: vi.fn(async (paths: string[]) => { paths.forEach((p) => files.delete(p)); return { data: [], error: null }; }),
 };
 vi.mock("@/lib/supabase/admin", () => ({ supabaseAdmin: () => ({ storage: { from: () => store } }) }));
-const { customerPhotoFor } = await import("@/lib/quote-video/make");
+const { customerPhotoFor, photoPolishPrice } = await import("@/lib/quote-video/make");
+const { DEFAULT_PRICES, PRICE_ITEMS } = await import("@/lib/wallet/prices");
 
 const jpeg = (n: number) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(n - 6, 7), Buffer.from([0xff, 0xd9])]);
 const url = (b: Buffer) => `data:image/jpeg;base64,${b.toString("base64")}`;
@@ -78,6 +79,31 @@ describe("รูปลูกค้า: the link the render gets", () => {
   it("falls back to the photo as sent when the AI cannot redraw it", async () => {
     files.set("c5/customer.jpg", jpeg(3000));
     const draw = vi.fn(async () => { throw new Error("budget"); });
-    expect(await customerPhotoFor({ id: "c5", input: { customerPhoto: true, customerPhotoAi: true } }, draw)).toEqual({ url: "https://store.test/c5/customer.jpg?token=t" });
+    const drop = vi.fn(async () => undefined);
+    const row = { id: "c5", input: { customerPhoto: true as const, customerPhotoAi: true as const }, hold_id: "h5", held_satang: 800 };
+    expect(await customerPhotoFor(row, draw, drop)).toEqual({ url: "https://store.test/c5/customer.jpg?token=t" });
+    // not redrawn: its price comes off what the wallet takes (owner, 2026-12-21)
+    expect(drop).toHaveBeenCalledWith(row);
+  });
+  it("takes nothing off when the redraw worked, or when none was asked", async () => {
+    files.set("c6/customer.jpg", jpeg(3000));
+    const drop = vi.fn(async () => undefined);
+    await customerPhotoFor({ id: "c6", input: { customerPhoto: true, customerPhotoAi: true } }, vi.fn(async () => redrawn), drop);
+    files.set("c7/customer.jpg", jpeg(3000));
+    await customerPhotoFor({ id: "c7", input: { customerPhoto: true } }, vi.fn(async () => redrawn), drop);
+    expect(drop).not.toHaveBeenCalled();
+  });
+});
+
+describe("รูปลูกค้า: what the AI's redraw costs the agent (owner, 2026-12-21: หักจากตัวแทน)", () => {
+  it("is the owner's photoPolish price, only when asked", () => {
+    expect(photoPolishPrice({ customerPhoto: true, customerPhotoAi: true } as never, DEFAULT_PRICES)).toBe(DEFAULT_PRICES.photoPolish);
+    expect(photoPolishPrice({ customerPhoto: true } as never, DEFAULT_PRICES)).toBe(0);
+    expect(photoPolishPrice({ customerPhoto: true, customerPhotoAi: true } as never, { ...DEFAULT_PRICES, photoPolish: 450 })).toBe(450);
+  });
+  it("is on the owner's price list, above what one Gemini picture costs", () => {
+    const item = PRICE_ITEMS.find((i) => i.key === "photoPolish");
+    expect(item?.group).toBe("picture");
+    expect(DEFAULT_PRICES.photoPolish / 100).toBeGreaterThan(item!.costThb);
   });
 });

@@ -27,7 +27,8 @@ async function shrink(file: File): Promise<string | null> {
   }
 }
 
-export function CustomerPhoto({ value, onChange, label }: { value: CustomerPhotoPick | null; onChange: (v: CustomerPhotoPick | null) => void; label: string }) {
+/** `aiPay`: what the AI's redraw costs this agent, said beside its tick (owner, 2026-12-21: หักจากตัวแทน); none for who pays nothing */
+export function CustomerPhoto({ value, onChange, label, aiPay }: { value: CustomerPhotoPick | null; onChange: (v: CustomerPhotoPick | null) => void; label: string; aiPay?: string }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -69,7 +70,7 @@ export function CustomerPhoto({ value, onChange, label }: { value: CustomerPhoto
       {value && (
         <label className="mt-1 flex items-start gap-2 text-sm">
           <input type="checkbox" className="mt-1" checked={value.ai === true} onChange={(e) => onChange({ ...value, ai: e.target.checked })} />
-          <span>✨ ให้ AI ตัดพื้นหลังเป็นสีขาวและเกลี่ยหน้าเบาๆ <span className="text-[var(--ct-mute)]">· หน้ายังเป็นคนเดิม รูปจะถูกส่งไปให้ AI ของ Google ปรับ</span></span>
+          <span>✨ ให้ AI ตัดพื้นหลังเป็นสีขาวและเกลี่ยหน้าเบาๆ{aiPay && <span className="font-semibold"> · {aiPay}</span>} <span className="text-[var(--ct-mute)]">· หน้ายังเป็นคนเดิม รูปจะถูกส่งไปให้ AI ของ Google ปรับ{aiPay && " · ถ้า AI ปรับไม่สำเร็จ ใช้รูปเดิมและไม่หักเงิน"}</span></span>
         </label>
       )}
       <p className="mt-1 text-xs text-[var(--ct-mute)]">

@@ -539,7 +539,13 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
   // a recipe clip is kept as the 15-second clip and priced as one (recipes.ts recipeInput)
   const length: VideoLength = recipeOn ? "short" : baseLength;
   // an FHC summary has its own price, whatever its look (owner, 2026-10-12: ฿3); a quote clip its look's and length's
-  const line = costLine(cost, kind === "fhc" ? "videoFhc" : videoPriceKey(style, length), kind === "fhc" || !preview || "error" in preview ? undefined : preview.clipSatang);
+  const lineKey: PriceKey = kind === "fhc" ? "videoFhc" : videoPriceKey(style, length);
+  const clipTotal = kind === "fhc" || !preview || "error" in preview ? undefined : preview.clipSatang;
+  // รูปลูกค้า redrawn by the AI is paid from the wallet on top, on a free clip too (owner, 2026-12-21: หักจากตัวแทน)
+  const polish = photoOn && photo?.ai && (cost?.kind === "wallet" || cost?.kind === "free") ? prices.photoPolish : 0;
+  const polishPay = cost?.kind === "wallet" || cost?.kind === "free" ? `+${priceBaht(prices.photoPolish)} บาท หักจากกระเป๋า` : undefined;
+  const line0 = costLine(cost, lineKey, polish && cost?.kind === "wallet" ? (clipTotal ?? cost.prices[lineKey]?.satang ?? 0) + polish : clipTotal);
+  const line = line0 && polish && cost?.kind === "free" ? { ...line0, text: `${line0.text} · AI ปรับรูปลูกค้า ${priceBaht(polish)} บาท หักจากกระเป๋า` } : line0;
 
   const budgetOf = () => (source === "sum" ? undefined : { baht: Number(budget.replace(/[^\d]/g, "")), per: source });
   // the music only means something on a clip with the new look, which the server decides (make.ts createVideo)
@@ -879,7 +885,7 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
               </div>
               <p className="mt-1 text-xs text-[var(--ct-mute)]">{art ? "ตัวการ์ตูนเส้นบนเวทีมืด เล่าเรื่องตามเสียงพากย์ ตัวเลขทองขึ้นตามที่พูด · แนวตั้งเท่านั้น ราคาเท่าเดิม" : "การ์ด รูปครอบครัว และตารางมูลค่า แบบเดียวกับใบเสนอ"}</p>
             </div>}
-            {photoOn && <CustomerPhoto value={photo} onChange={setPhoto} label={label} />}
+            {photoOn && <CustomerPhoto value={photo} onChange={setPhoto} label={label} aiPay={polishPay} />}
             {/* a recipe has its own length: the row folds into the line under การเล่า */}
             {!recipeOn && <div>
               <span className={label}>ความยาว</span>

@@ -31,7 +31,7 @@ import type { StickStory } from "./stick-story";
  * The version of the drawing code a clip's props are made for: the image refuses props of another
  * (remotion/src/Root.tsx). tests/quote-video/remotion-drawing.test.ts says when it must change.
  */
-export const REMOTION_DRAWING = "8f63251957a4";
+export const REMOTION_DRAWING = "6cd6dcf989bf";
 
 /**
  * the Cloud Run job that renders them (remotion/cloudrun), started with the same key as clip-ffmpeg: one
