@@ -77,16 +77,14 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           pattern: count-*
       - name: Add the four parts up
         run: |
           [ "$(ls count-*/count.json | wc -l)" = 4 ] || { echo "a part gave no count" >&2; exit 1; }
-          jq -s '{files: (map(.testResults | length) | add), tests: (map(.numTotalTests) | add), passed: (map(.numPassedTests) | add),
-                  skipped: (map(.numPendingTests) | add), failed: (map(.numFailedTests) | add)}' count-*/count.json | tee total.json
-          jq -r '"ทดสอบ \(.tests) ข้อ จาก \(.files) ไฟล์ · ผ่าน \(.passed) · ข้าม \(.skipped) · ไม่ผ่าน \(.failed)"' total.json >> "$GITHUB_STEP_SUMMARY"
-          jq -s -r '.[].testResults[].assertionResults[] | select(.status == "failed") | "- \(.fullName)"' count-*/count.json >> "$GITHUB_STEP_SUMMARY"
+          node scripts/ship-count.mjs count-*/count.json | tee -a "$GITHUB_STEP_SUMMARY"
 
   # a push to main has its job made by remotion-job.yml; a ship tag has it made here
   clips:
