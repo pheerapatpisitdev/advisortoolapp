@@ -1,0 +1,122 @@
+# The checks before the live site, on GitHub instead of the Mac (owner chose ก, 2026-12-20: "เริ่มย้ายแบบขึ้นเอง").
+# Step 1 of the move, the trial: this runs beside .githooks/pre-push and decides nothing yet. It does what the hook
+# does (types, the whole suite, the Remotion job) and its count of tests must match the Mac's.
+# Started by a tag ship/<anything> (a tag, so Cloudflare and Vercel build nothing for it) and, for the trial,
+# by every push to main.
+#
+# The repository is public and so are these logs: no key is given to the tests, and none may be.
+name: ทดสอบก่อนขึ้นเว็บ
+on:
+  push:
+    tags: ["ship/**"]
+    branches: [main]
+
+permissions:
+  contents: read
+
+# one push at a time, the rest wait their turn
+concurrency:
+  group: ship
+  queue: max
+  cancel-in-progress: false
+
+env:
+  TZ: Asia/Bangkok # as the Mac
+
+jobs:
+  types:
+    name: ชนิดข้อมูล
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      # next-env.d.ts is written by next and not kept in git
+      - run: printf '/// <reference types="next" />\n/// <reference types="next/image-types/global" />\n' > next-env.d.ts
+      - run: node --max-old-space-size=6144 node_modules/typescript/bin/tsc --noEmit
+
+  tests:
+    name: ทดสอบ ${{ matrix.part }}/4
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            remotion/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
+        working-directory: remotion
+      # remotion/public is not in git: the drawing tests read its fonts and sounds
+      - name: Fonts and sounds
+        run: npx vitest run --config remotion/prepare/vitest.config.ts --reporter=dot -t "prepares the Remotion props and assets"
+      - name: The suite
+        run: npx vitest run --shard=${{ matrix.part }}/4 --reporter=dot --reporter=json --outputFile.json=count.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: count-${{ matrix.part }}
+          path: count.json
+          retention-days: 7
+
+  count:
+    name: นับข้อที่ทดสอบ
+    needs: tests
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: count-*
+      - name: Add the four parts up
+        run: |
+          [ "$(ls count-*/count.json | wc -l)" = 4 ] || { echo "a part gave no count" >&2; exit 1; }
+          jq -s '{files: (map(.testResults | length) | add), tests: (map(.numTotalTests) | add), passed: (map(.numPassedTests) | add),
+                  skipped: (map(.numPendingTests) | add), failed: (map(.numFailedTests) | add)}' count-*/count.json | tee total.json
+          jq -r '"ทดสอบ \(.tests) ข้อ จาก \(.files) ไฟล์ · ผ่าน \(.passed) · ข้าม \(.skipped) · ไม่ผ่าน \(.failed)"' total.json >> "$GITHUB_STEP_SUMMARY"
+          jq -s -r '.[].testResults[].assertionResults[] | select(.status == "failed") | "- \(.fullName)"' count-*/count.json >> "$GITHUB_STEP_SUMMARY"
+
+  # a push to main has its job made by remotion-job.yml; a ship tag has it made here
+  clips:
+    name: คลิปทดสอบ
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    # ship.sh points the one trial job remotion-port at its image: one run at a time, with remotion-job.yml
+    concurrency:
+      group: remotion-ship
+      queue: max
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/172913509850/locations/global/workloadIdentityPools/github/providers/advisortoolapp
+          service_account: github-ship@advisortool-video.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            remotion/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: remotion/cloudrun/ship.sh
+        env:
+          SHIP_NO_PRUNE: "1" # not main's yet: it deletes no job

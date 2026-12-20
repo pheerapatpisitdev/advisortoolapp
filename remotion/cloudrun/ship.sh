@@ -53,10 +53,27 @@ fi
 #    metaphor as its opener) and เก็บเงินไว้ใช้ตอนเกษียณ (round 4's pricerise, savejar and paidgot on the pension's own figures) and ผู้ป่วยใน ผู้ป่วยนอก ต่างกันยังไง (round 5's ipdopd, renew98 and hospitals on iHealthy Gold's sheet and the hospital list) and a วิดีโอโฆษณา (its two photos, the closing words and the regulator's line) and both ละครตัวเส้น clips (every
 #    stage kind, trouble and help, portrait and landscape, with their rain, dust and ambience), at once
 g run jobs update remotion-port --region "$REGION" --image "$IMAGE"
+# One smoke render. Google now and then takes its machine back in the middle: the execution then ends "Internal error"
+# with exit code 0, as no container of ours ends a failed run. Only that is tried again, twice at most (owner,
+# 2026-12-20); a clip that fails by itself stops the ship at once.
+smoke() {
+  local theme="$1" try out ex why
+  for try in 1 2 3; do
+    if out="$(g run jobs execute remotion-port --region "$REGION" --wait --args=node,cloudrun/smoke.mjs \
+      --update-env-vars "THEME=$theme,PUBLIC=build/public,PREFIX=ship" 2>&1)"; then return 0; fi
+    ex="$(grep -oE 'remotion-port-[a-z0-9]{5}' <<<"$out" | head -1 || true)"
+    [ -n "$ex" ] || { echo "ship: $theme did not start: $(tail -3 <<<"$out")" >&2; return 1; }
+    why="$(g run jobs executions describe "$ex" --region "$REGION" --format='value(status.conditions[0].message)' 2>/dev/null || true)"
+    case "$why" in
+      *"exit code: 0 and message: Internal error"*) echo "ship: Google took back the machine of $theme ($ex), try $try of 3" >&2 ;;
+      *) echo "ship: $theme ($ex): ${why:-no reason given}" >&2; return 1 ;;
+    esac
+  done
+  return 1
+}
 pids=()
 for theme in paper cinematic st-pool48 st-free c-lp r-ask st-health-roomcost st-neon-health st-money-lifeneed st-meta-mythjinx st-save-retiresave st-health2-ipdopd ad-lp st-free-stage st-free-stage-2 st-free-stage-white st-free-stage-mix st-free-stage-cinematic; do
-  g run jobs execute remotion-port --region "$REGION" --wait --args=node,cloudrun/smoke.mjs \
-    --update-env-vars "THEME=$theme,PUBLIC=build/public,PREFIX=ship" >/dev/null 2>&1 &
+  smoke "$theme" &
   pids+=("$!:$theme")
 done
 for p in "${pids[@]}"; do
