@@ -81,6 +81,11 @@ export interface Viewer {
    * view only (owner, 2026-11-09, mockup WjpC1vZN2AW9SB8KCHXhwk 1ก 2ก)
    */
   roomLead?: true;
+  /**
+   * ใช้ฟรี ไม่หักเครดิต (owner chose ก, 2026-12-20, mockup https://claude.ai/artifact/Xk2SojrZdPKeyLwAnz7q4W):
+   * Studio's AI costs them nothing, as the owner; every other right is an ordinary agent's. Set on ins_special_access
+   */
+  freeUse?: true;
 }
 
 /**
@@ -304,4 +309,13 @@ export function can(viewer: Viewer | null, perm: Perm): boolean {
   if (!staff) return false;
   if (staff.owner) return true;
   return perm === "owner" ? false : staff[perm];
+}
+
+/**
+ * Whose AI in Studio nobody is charged for: the owner, and an agent given ใช้ฟรี on /admin/team
+ * (owner, 2026-12-20). Asked only where money is: it opens nothing else the owner has. The
+ * บัญชีสาธิต is free too, under its own daily cap, and is asked about apart.
+ */
+export function paysNothing(viewer: Viewer | null): boolean {
+  return can(viewer, "owner") || viewer?.freeUse === true;
 }

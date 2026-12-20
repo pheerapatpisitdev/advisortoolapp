@@ -1,12 +1,12 @@
 import { demoRefusal } from "@/lib/auth/demo";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { providerKey } from "@/lib/ai/client";
+import { drawImage, providerKey } from "@/lib/ai/client";
 import { TTS_RATE } from "@/lib/ai/tts";
 import { speakClip } from "./speak";
 import { spokenWordTimes } from "./voice-timing";
 import { sayNumbers } from "./say-numbers";
 import { valueTableChart } from "@/lib/quote-card";
-import { can } from "@/lib/auth/access";
+import { can, paysNothing } from "@/lib/auth/access";
 import type { Viewer } from "@/lib/auth/access";
 import { memberAccess, PASS_EXPIRED, PASS_UNREADABLE, passOpen } from "@/lib/members/access";
 import { siteUrl } from "@/lib/site-url";
@@ -49,6 +49,7 @@ import { festivalGreeting, readFestival } from "./festival";
 import { MY_COLORS, type MyColor } from "@/lib/card-theme";
 import { fxPropsOf, type FxChoice } from "./fx";
 import { fxFor } from "./fx-switch";
+import { CUSTOMER_PHOTO, CUSTOMER_PHOTO_AI, polishCustomerPhoto } from "./customer-photo";
 import { clipProps, REMOTION_DRAWING, REMOTION_JOB, storyClipProps, type ClassicClipProps, type ClipProps, type FhcClipProps, type RemotionMotion, type StoryClipProps } from "./remotion";
 import { secondsBetween, type CostParts } from "./run-record";
 import { WIDE_CHART_W } from "./classic-wide";
@@ -94,7 +95,13 @@ const LINK_SECONDS = 2 * 3600;
  * its look, and an ElevenLabs voice on top (+฿2). The wallet holds the price when the clip is
  * asked for and takes it when the clip is done.
  */
-export const videoPrice = (v: ClipInput, prices: Prices): number =>
+export const videoPrice = (v: ClipInput, prices: Prices): number => clipPrice(v, prices) + photoPolishPrice(v, prices);
+/**
+ * รูปลูกค้า redrawn by the AI (ตัดพื้นหลังและเกลี่ยหน้า), paid from the agent's wallet (owner, 2026-12-21: หักจากตัวแทน):
+ * on top of the clip's price, and from the wallet even on a free clip. Taken off again when the AI cannot redraw it (dropPolish).
+ */
+export const photoPolishPrice = (v: ClipInput, prices: Prices): number => isQuoteInput(v) && v.customerPhotoAi ? prices.photoPolish : 0;
+const clipPrice = (v: ClipInput, prices: Prices): number =>
   // วิดีโอโฆษณา: the Motion clip, its voice and its photos (ad-video/make.ts adPrice)
   isQuoteInput(v) && v.ad ? adPrice(v as VideoInput & { ad: AdPlan }, prices) :
   isPromptStory(v) ? promptStoryPrice(v, prices) :
@@ -120,7 +127,8 @@ export const isQuoteInput = (v: ClipInput): v is VideoInput => !isFhcInput(v) &&
 /** How the next clip would be paid for, as the board says it under the button. */
 export type CostView =
   /** demo: the บัญชีสาธิต, which says so instead of เจ้าของใช้ฟรี (2026-11-11) */
-  | { kind: "staff"; demo?: true }
+  /** freeUse: an agent given ใช้ฟรี (owner, 2026-12-20), who is not the owner either */
+  | { kind: "staff"; demo?: true; freeUse?: true }
   /** walletOff: the wallet is shut, so a คลิปตามโจทย์'s pictures (paid even on a free clip) cannot be */
   | { kind: "free"; left: number; of: number; walletOff?: true }
   /** the price of each look (an FHC summary its own), and whether the wallet holds it */
@@ -135,6 +143,7 @@ export async function costView(viewer: Viewer): Promise<CostView> {
   // the บัญชีสาธิต pays nothing, as the owner (owner chose 2ข, 2026-11-11); its daily cap is asked at the press
   if (viewer.kind === "demo") return { kind: "staff", demo: true };
   if (can(viewer, "owner")) return { kind: "staff" };
+  if (viewer.freeUse) return { kind: "staff", freeUse: true };
   const { limit, from } = await freeClips(viewer);
   const used = await freeUsed(viewer.agentId, from);
   const s = await walletSettings().catch(() => null);
@@ -210,7 +219,7 @@ export async function createVideo(viewer: Viewer, input: ClipInput, customer: st
     // free under the daily cap the owner set (owner chose 2ข, 2026-11-11)
     const refusal = await demoRefusal();
     if (refusal) return { refusal };
-  } else if (!can(viewer, "owner")) {
+  } else if (!paysNothing(viewer)) {
     // an outside member makes clips while their pass is live (owner, 2026-10-13); unreadable refuses
     access = await memberAccess(viewer).catch((e) => {
       console.error("quote video refused, pass unreadable:", e);
@@ -239,12 +248,16 @@ export async function createVideo(viewer: Viewer, input: ClipInput, customer: st
     if ((await freeUsed(viewer.agentId, from)) < limit) {
       // a คลิปตามโจทย์'s free clip covers the clip only: its pictures, and ดีไซน์พิเศษ's extra, are still paid from the wallet (spec, Money);
       // a วิดีโอโฆษณา's the same: the free clip is the Motion clip, its photos are paid from the wallet (R11, 2026-11-22)
-      const pictures = isPromptStory(input) ? promptFreePrice(input, await walletPrices())
-        : isQuoteInput(input) && input.ad ? adPhotosPrice(input as VideoInput & { ad: AdPlan }, await walletPrices()) : 0;
+      // and รูปลูกค้า redrawn by the AI the same: paid from the wallet on a free clip too (owner, 2026-12-21)
+      const priced = await walletPrices();
+      const art = isPromptStory(input) ? promptFreePrice(input, priced)
+        : isQuoteInput(input) && input.ad ? adPhotosPrice(input as VideoInput & { ad: AdPlan }, priced) : 0;
+      const pictures = art + photoPolishPrice(input, priced);
       if (pictures > 0) {
+        const what = art > 0 ? "ค่าภาพประกอบ" : "ค่า AI ปรับรูปลูกค้า";
         const s = await walletSettings().catch(() => null);
-        if (!s?.enabled) return { refusal: "ค่าภาพประกอบจ่ายจากกระเป๋าเงิน แต่กระเป๋าเงินยังไม่เปิดใช้" };
-        const hold = await holdFor(viewer.agentId, pictures, clipRound(input), `ค่าภาพประกอบต้องมีเงินในกระเป๋าอย่างน้อย ${formatBaht(pictures)} เติมเงินได้ที่เมนู "กระเป๋าเงิน"`);
+        if (!s?.enabled) return { refusal: `${what}จ่ายจากกระเป๋าเงิน แต่กระเป๋าเงินยังไม่เปิดใช้` };
+        const hold = await holdFor(viewer.agentId, pictures, clipRound(input), `${what}ต้องมีเงินในกระเป๋าอย่างน้อย ${formatBaht(pictures)} เติมเงินได้ที่เมนู "กระเป๋าเงิน"`);
         if ("refusal" in hold) return hold;
         pay = { paid_by: "free", hold_id: hold.id, held_satang: pictures, multiplier: 1 };
       } else pay = { paid_by: "free" };
@@ -999,6 +1012,59 @@ async function scriptFontLinks(id: string, scriptFace?: { family: string; text: 
 }
 
 /**
+ * รูปลูกค้า (customer-photo.ts): a link to the photo the agent sent, for the card only (แอนิเมชันแบบใหม่ draws no photo).
+ * Asked for, the AI first redraws it on white with a light retouch (polishCustomerPhoto), filed as customer-ai.jpg in
+ * place of the photo sent, so a clip drawn again does not pay for it twice; `cut` then says it is drawn as the
+ * portraits are. One gone already — a redraw after the clip was done — is no error: the clip gets the portrait.
+ */
+/** a clip's row as customerPhotoFor reads it */
+type PhotoRow = { id: string; input: { customerPhoto?: true; customerPhotoAi?: true; art?: "stick" }; hold_id?: string | null; held_satang?: number | null };
+
+/**
+ * The AI could not redraw รูปลูกค้า: its price comes off what the wallet takes (owner, 2026-12-21: ไม่หักถ้าปรับไม่สำเร็จ), and
+ * the row no longer asks for it, so a recut neither tries again nor takes it off twice.
+ */
+async function dropPolish(row: PhotoRow): Promise<void> {
+  const { customerPhotoAi: _asked, ...input } = row.input;
+  void _asked;
+  const patch: Partial<VideoRow> = { input: input as ClipInput };
+  if (row.hold_id && row.held_satang) {
+    patch.held_satang = Math.max(0, Number(row.held_satang) - (await walletPrices()).photoPolish);
+    row.held_satang = patch.held_satang;
+  }
+  row.input = input;
+  await setRow(row.id, patch).catch((e) => console.error(`quote video ${row.id}: photo polish not taken off:`, e));
+}
+
+export async function customerPhotoFor(
+  row: PhotoRow, draw: Parameters<typeof polishCustomerPhoto>[1] = drawImage, drop: (row: PhotoRow) => Promise<void> = dropPolish,
+): Promise<{ url: string; cut?: true } | undefined> {
+  if (!row.input.customerPhoto || row.input.art === "stick") return undefined;
+  const link = async (name: string) => {
+    const { data, error } = await bucket().createSignedUrl(`${row.id}/${name}`, LINK_SECONDS);
+    return error || !data?.signedUrl ? undefined : data.signedUrl;
+  };
+  if (row.input.customerPhotoAi) {
+    const done = await link(CUSTOMER_PHOTO_AI);
+    if (done) return { url: done, cut: true };
+    const { data: sent } = await bucket().download(`${row.id}/${CUSTOMER_PHOTO}`);
+    const polished = sent ? await polishCustomerPhoto(Buffer.from(await sent.arrayBuffer()), draw) : null;
+    if (polished) {
+      const { error } = await bucket().upload(`${row.id}/${CUSTOMER_PHOTO_AI}`, polished.bytes, { contentType: polished.mimeType, upsert: true });
+      const url = error ? undefined : await link(CUSTOMER_PHOTO_AI);
+      if (url) {
+        // the photo as it was sent is not needed once redrawn
+        await bucket().remove([`${row.id}/${CUSTOMER_PHOTO}`]).catch(() => undefined);
+        return { url, cut: true };
+      }
+    }
+    await drop(row);
+  }
+  const url = await link(CUSTOMER_PHOTO);
+  return url ? { url } : undefined;
+}
+
+/**
  * A แบบปกติ clip drawn by Remotion (remotion.ts ClassicClipProps): no frame is drawn here. The narration goes up as
  * one WAV (with a script face for Chinese, Russian, Burmese), and the job gets the clip's facts, each scene's
  * overlay states as planned, its layer, and the table's moves. The render bundle carries the portraits and family photo.
@@ -1017,10 +1083,12 @@ async function cutClassicWithRemotion(
   const urls = (data ?? []).map((d) => d.signedUrl);
   if (e || urls.length !== names.length || urls.some((u) => !u)) throw new Error(`links: ${e?.message ?? "a link is missing"}`);
   lap(`voice${fonts.length ? ` and ${c.scriptFace!.family} (${fonts.length})` : ""} up for Remotion`);
+  const photo = await customerPhotoFor(row);
+  if (photo?.cut) lap("customer photo redrawn on white");
   bar.note({ step: "submit", done: 0, of: 0 });
   const { layers, ...drawn } = classic;
   const props: ClassicClipProps = {
-    composition: "ClassicClip", drawing: REMOTION_DRAWING, ...drawn, ...fxPropsOf(row.input), total: c.total, audio: urls[0] as string,
+    composition: "ClassicClip", drawing: REMOTION_DRAWING, ...drawn, ...(photo ? { customerPhoto: photo.url, ...(photo.cut ? { customerPhotoCut: true as const } : {}) } : {}), ...fxPropsOf(row.input), total: c.total, audio: urls[0] as string,
     ...(fonts.length ? { scriptFont: fonts.map((f, i) => ({ url: urls[i + 1] as string, weight: f.weight })) } : {}),
     scenes: c.plans.map((p, i) => ({
       key: p.key as SceneKey, voice: c.script[i].voice, voiceSec: c.secs[i], start: p.start, dur: p.dur, frames: p.frames,
@@ -1160,7 +1228,7 @@ export async function redrawPicture(
   if (viewer.kind === "demo") {
     const refusal = await demoRefusal();
     if (refusal) return { ok: false, error: refusal };
-  } else if (!can(viewer, "owner")) {
+  } else if (!paysNothing(viewer)) {
     // as createVideo: an outside member pays while their pass is live
     const access = await memberAccess(viewer).catch(() => null);
     if (!access) return { ok: false, error: PASS_UNREADABLE };

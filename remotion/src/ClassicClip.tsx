@@ -46,9 +46,10 @@ function stateAt(frames: { t: number; state: OverlayState }[], t: number): Overl
   return at ?? frames[0]?.state;
 }
 
-function useReady(p: ClassicClipProps): boolean {
+function useReady(p: ClassicClipProps): { ready: boolean; photo?: string } {
   const [handle] = useState(() => delayRender("fonts and pictures"));
   const [ready, setReady] = useState(false);
+  const [photo, setPhoto] = useState<string>();
   useEffect(() => {
     (async () => {
       await loadFonts();
@@ -59,11 +60,17 @@ function useReady(p: ClassicClipProps): boolean {
         img.src = p.contact.photo;
         await img.decode();
       }
+      // รูปลูกค้า (customer-photo.ts): decoded first too; one that will not load leaves the age-group portrait, no failed clip
+      if (p.customerPhoto) {
+        const img = new Image();
+        img.src = p.customerPhoto;
+        if (await img.decode().then(() => true, () => false)) setPhoto(p.customerPhoto);
+      }
       setReady(true);
       continueRender(handle);
     })().catch((e) => { console.error(e); throw e; });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  return ready;
+  return { ready, photo };
 }
 
 /** when each word of a scene is first lit, in scene time, from its overlay frames: Infinity for a word never reached */
@@ -242,7 +249,7 @@ export function ClassicClip(p: ClassicClipProps) {
 function CardClip(p: ClassicClipProps) {
   const frame = useCurrentFrame();
   const { fps, width: w } = useVideoConfig();
-  const ready = useReady(p);
+  const { ready, photo } = useReady(p);
   const table = useMemo(() => (p.facts.pension ? pensionTableImage(p.facts) : p.facts.gsaving ? gsTableImage(p.facts) : tableImage(p.facts)), [p.facts]);
   const contexts = useMemo(() => p.scenes.map((sc): DrawContext => ({
     facts: p.facts, narrator: p.narrator, customer: p.customer, contact: p.contact, ...(p.chart ? { chart: p.chart } : {}),
@@ -257,7 +264,9 @@ function CardClip(p: ClassicClipProps) {
   const boxes = CLASSIC_BOXES[p.size];
   const portrait = insuredPortrait(p.facts);
   // A two-line headline overlays the bottom 190px in portrait videos. Leave room for the chin at full zoom.
-  const underHeadline = portrait && p.size === "portrait" && (p.shown.headline?.length ?? 0) > 1;
+  // the photo the AI redrew on white is drawn whole, as the portraits are (customer-photo.ts)
+  const cut = Boolean(photo && p.customerPhotoCut);
+  const underHeadline = (photo || portrait) && p.size === "portrait" && (p.shown.headline?.length ?? 0) > 1;
   const layers = p.scenes.map((sc, s) => {
     if (T < sc.start || T >= sc.start + sc.dur) return null;
     const t = T - sc.start;
@@ -286,12 +295,15 @@ function CardClip(p: ClassicClipProps) {
         {sc.layer === "photo" ? (
           <div style={{ position: "absolute", left: boxes.photo.x, top: boxes.photo.y + dy, width: boxes.photo.w, height: boxes.photo.h, overflow: "hidden" }}>
             <Img
-              src={staticFile(portrait ?? "card/family.jpg")}
+              src={photo ?? staticFile(portrait ?? "card/family.jpg")}
               style={{
                 width: "100%", height: underHeadline ? "86%" : "100%",
-                // Keep the hairline in frame through the zoom, even in the wide photo boxes.
-                objectFit: portrait ? "contain" : "cover",
-                transformOrigin: portrait ? "center 22%" : "center",
+                // Keep the hairline in frame through the zoom, even in the wide photo boxes. The customer's own photo
+                // fills its box (a phone photo is no cut-out on white), rounded as a card: cut so a face in the upper
+                // half of a head-and-shoulders shot stays clear of the headline over the box's foot
+                objectFit: (portrait && !photo) || cut ? "contain" : "cover",
+                ...(photo && !cut ? { objectPosition: "center 40%", borderRadius: 24 } : {}),
+                transformOrigin: photo && !cut ? "center 35%" : portrait || cut ? "center 22%" : "center",
                 transform: `scale(${1 + 0.12 * Math.min(1, t / sc.dur)})`,
               }}
             />

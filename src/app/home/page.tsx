@@ -1,7 +1,7 @@
 import "../home-theme.css";
 import { AppShell } from "@/components/shell/AppShell";
 import { DemoBanner, PassReminder, reminderOf } from "@/components/shell/PassReminder";
-import { can } from "@/lib/auth/access";
+import { paysNothing } from "@/lib/auth/access";
 import { myPages } from "@/lib/auth/pages";
 import { allowanceOf } from "@/lib/auth/quota";
 import { gatePage } from "@/lib/auth/viewer";
@@ -57,14 +57,13 @@ export default async function Home() {
   // members only (owner, 2026-10-12: "เป็นระบบปิด"); an expired member renews first
   const viewer = await gatePage("/home");
   const now = new Date();
-  const owner = can(viewer, "owner");
   const [from, to] = bangkokDay(now);
 
   const [reminder, access, wallet, allowance, pages, drafts, customers, videos, history, news] = await Promise.all([
     reminderOf(viewer, memberAccess),
     memberAccess(viewer).catch(orNull("pass")),
-    // the owner pays for nothing and has no wallet (2026-10-02)
-    owner || viewer.kind === "demo" ? null : walletView(viewer.agentId),
+    // the owner pays for nothing and has no wallet (2026-10-02), nor an agent given ใช้ฟรี (2026-12-20)
+    paysNothing(viewer) || viewer.kind === "demo" ? null : walletView(viewer.agentId),
     allowanceOf(viewer).catch(orNull("rounds")),
     myPages().catch(() => []),
     countByStatus().then((c) => c.draft).catch(orNull("drafts")),

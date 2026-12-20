@@ -256,7 +256,7 @@ export function PromptStoryBoard({ initial, cost: firstCost, prices, quota: firs
   const elevenIsOff = useElevenOff(eleven.length > 0);
   const notice = look.voice && elevenIsOff ? ELEVEN_TO_GOOGLE : quota && !look.voice ? voiceNotice(quota, true) : null;
   const voiceBlocked = Boolean(notice?.blocked);
-  const total = totalLine({ scenes: draft?.scenes.length ?? scenes, pictures, painter, voice: look.voice || undefined, prices, kind: cost?.kind ?? "wallet", walletOff: cost?.kind === "free" && cost.walletOff, demo: cost?.kind === "staff" && cost.demo === true, design });
+  const total = totalLine({ scenes: draft?.scenes.length ?? scenes, pictures, painter, voice: look.voice || undefined, prices, kind: cost?.kind ?? "wallet", walletOff: cost?.kind === "free" && cost.walletOff, demo: cost?.kind === "staff" && cost.demo === true, freeUse: cost?.kind === "staff" && cost.freeUse === true, design });
   const closed = cost?.kind === "closed";
 
   const board = saved && draft ? revise(saved, draft.scenes) : null;

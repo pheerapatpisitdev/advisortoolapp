@@ -18,7 +18,9 @@ export type PriceKey =
   | "videoStory"
   | "videoStoryShort"
   /** คลิปตามโจทย์ (owner, 2026-10-16): its own price, apart from คลิปเล่าเรื่อง; the pictures are charged on top */
-  | "videoPrompt";
+  | "videoPrompt"
+  /** รูปลูกค้าในวิดีโอนำเสนอ (owner, 2026-12-21: หักจากตัวแทน): AI ตัดพื้นหลังและเกลี่ยหน้า, per photo, on top of the clip */
+  | "photoPolish";
 
 export type Prices = Record<PriceKey, number>;
 
@@ -41,6 +43,8 @@ export const DEFAULT_PRICES: Prices = {
   videoStoryShort: 300,
   // คลิปตามโจทย์ (owner, 2026-10-16): ฿5 to start, the same as คลิปเล่าเรื่อง was
   videoPrompt: 500,
+  // ฿3 a photo to start: one Gemini picture costs about ฿2.41; the owner sets it on /admin/wallet
+  photoPolish: 300,
 };
 
 const paint = (id: string): number => (PAINTERS.find((p) => p.id === id)?.thb ?? 0) + OVERHEAD_THB;
@@ -73,6 +77,7 @@ export const PRICE_ITEMS: { key: PriceKey; group: PriceGroup; label: string; uni
   { key: "drawSharp", group: "picture", label: "วาดรูป คมชัด", unit: "รูป", costThb: paint("sharp") },
   { key: "drawGemini", group: "picture", label: "วาดรูป Gemini (ใช้อัตโนมัติเมื่อใส่รูปคนจริง)", unit: "รูป", costThb: paint("gemini") },
   { key: "describe", group: "picture", label: "ถอดรูปเป็นพรอมต์", unit: "ครั้ง", costThb: 0.3 },
+  { key: "photoPolish", group: "picture", label: "AI ตัดพื้นหลังและเกลี่ยหน้ารูปลูกค้า (วิดีโอนำเสนอ)", unit: "รูป", costThb: paint("gemini") },
 ];
 
 /** the highest price the owner may set, in satang: ฿1,000 */
