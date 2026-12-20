@@ -29,7 +29,7 @@ export function CreditForm({ credit }: { credit: string }) {
           onChange={(e) => { setTyped(e.target.value); setResult(undefined); }} />
       </Field>
       {typed.trim() && (
-        <div className="rounded-lg bg-[#0d1b3e] px-3 py-6 text-center">
+        <div className="rounded-lg bg-[var(--bot-navy-deep)] px-3 py-6 text-center">
           <span className="text-xs text-white/60">{typed.trim()}</span>
         </div>
       )}
