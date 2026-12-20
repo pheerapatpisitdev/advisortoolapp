@@ -230,7 +230,7 @@ export type VideoInput = (
    * clip, its scenes and voice as they are, drawn as the stick-figure stage (stick.tsx). Kept by checked() only on a
    * portrait clip in Thai; absent = the card, as every clip before it
    */
-  art?: "stick";
+  art?: "stick" | "whiteboard";
   /**
    * รูปลูกค้า (owner, 2026-12-21; customer-photo.ts): the agent sent the customer's photo with a แบบปกติ clip, filed
    * as `<id>/customer.jpg` until the clip is done. Only that there was one is kept; absent = the age-group portrait

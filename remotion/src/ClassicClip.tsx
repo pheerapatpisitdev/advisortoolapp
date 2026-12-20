@@ -15,6 +15,7 @@ import { transitionOf } from "@/lib/quote-video/fx";
 import { classicCues } from "@/lib/quote-video/fx-cues";
 import { KeepWords } from "./KeepWords";
 import { StickClip } from "./StickClip";
+import { WhiteboardClip } from "./WhiteboardClip";
 import { insuredPortrait } from "./insured-portrait";
 import { BAND_GAP, CARD_H, FigureCards, LifeRoad, ROAD_H, roadOf, spokenFigures, type Road, type SpokenFigure } from "@/lib/quote-video/classic-fill";
 
@@ -241,9 +242,12 @@ function LowerBand({ lay, t, starts }: { lay: Layout; t: number; starts: number[
   );
 }
 
-/** แบบปกติ as the card, or แอนิเมชันแบบใหม่ (owner, 2026-12-17) when the props say art "stick": the same scenes and voice */
+/**
+ * แบบปกติ as the card, แอนิเมชันแบบใหม่ (owner, 2026-12-17) when the props say art "stick", or ไวท์บอร์ด (owner,
+ * 2026-12-21) when they say "whiteboard": the same scenes and voice
+ */
 export function ClassicClip(p: ClassicClipProps) {
-  return p.art === "stick" ? <StickClip {...p} /> : <CardClip {...p} />;
+  return p.art === "stick" ? <StickClip {...p} /> : p.art === "whiteboard" ? <WhiteboardClip {...p} /> : <CardClip {...p} />;
 }
 
 function CardClip(p: ClassicClipProps) {

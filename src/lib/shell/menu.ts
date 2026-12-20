@@ -299,6 +299,7 @@ export const ADMIN_SECTIONS: MenuGroup[] = [
     links: [
       { href: "/admin/updates", label: "มีอะไรใหม่", icon: "bell", hue: "#672c7c", keywords: "อัปเดต ข่าว" },
       { href: "/admin/hospitals", label: "โรงพยาบาลในเครือ", icon: "hospital", hue: "#6d2b7a", keywords: "เบอร์โทร รพ" },
+      { href: "/admin/whiteboard", label: "คลังรูปไวท์บอร์ด", icon: "image", hue: "#1b4fbf", keywords: "รูปลายเส้น วิดีโอ whiteboard" },
     ],
   },
   {

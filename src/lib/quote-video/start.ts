@@ -36,7 +36,7 @@ export async function startQuoteClip(viewer: Viewer, v: VideoInput, customer: st
   const asked = checked(presentationLook(v), ...(await payAndPen(viewer.agentId)));
   if (typeof asked === "string") return { ok: false, error: asked };
   // the customer's photo goes in the card's portrait only: แอนิเมชันแบบใหม่ and Motion draw no photo, so it is not kept for them
-  const photo = opts.photo && asked.style !== "motion" && asked.art !== "stick" ? opts.photo : undefined;
+  const photo = opts.photo && asked.style !== "motion" && asked.art !== "stick" && asked.art !== "whiteboard" ? opts.photo : undefined;
   const c: VideoInput = photo ? { ...asked, customerPhoto: true, ...(opts.photoAi ? { customerPhotoAi: true as const } : {}) } : asked;
   if (!quoteVideoFacts(c)) return { ok: false, error: NOT_PRICED };
   const contact = await getContact(viewer.agentId);

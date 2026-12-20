@@ -68,6 +68,9 @@ it.skipIf(Boolean(process.env.IHEALTHY))("prepares the Remotion props and assets
   copyFileSync(join(APP, "public/video/ding.wav"), join(PUB, "video/ding.wav"));
   // ลูกเล่นคลิปใหม่'s music and sound effects (src/lib/quote-video/fx.ts), kept in remotion/sounds
   for (const f of readdirSync(join(ROOT, "sounds"))) copyFileSync(join(ROOT, "sounds", f), join(PUB, "fx", f));
+  // ไวท์บอร์ด's drawing hand, one per ink (remotion/whiteboard/hand.mjs)
+  mkdirSync(join(PUB, "whiteboard"), { recursive: true });
+  for (const ink of ["black", "blue", "red"]) copyFileSync(join(ROOT, "whiteboard", `hand-${ink}.png`), join(PUB, "whiteboard", `hand-${ink}.png`));
 
   // every cartoon face: วาดมือบนกระดาษ's opening picks the insured's, their partner's and a child's by sex
   for (const f of readdirSync(join(APP, "public/story/faces"))) copyFileSync(join(APP, "public/story/faces", f), join(PUB, "story/faces", f));

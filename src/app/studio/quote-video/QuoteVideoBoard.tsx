@@ -280,13 +280,13 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
   }
   // แอนิเมชันแบบใหม่ (owner, 2026-12-17: "สร้างวิดีโออาจจะมีให้เลือก ว่าเป็นอนิเมชั่น แบบใหม่ กับแบบธรรมดา"): the same
   // แบบปกติ clip, its scenes and voice, drawn as the stick-figure stage; upright only, kept in this browser
-  const [pickedArt, setArt] = useState<"card" | "stick">("card");
+  const [pickedArt, setArt] = useState<"card" | "stick" | "whiteboard">("card");
   useEffect(() => {
-    try { if (localStorage.getItem(ART_KEY) === "stick") setArt("stick"); } catch { /* storage closed: แบบธรรมดา stands */ }
+    try { const a = localStorage.getItem(ART_KEY); if (a === "stick" || a === "whiteboard") setArt(a); } catch { /* storage closed: แบบธรรมดา stands */ }
   }, []);
   // รูปลูกค้า (owner chose 1, 2026-12-21): kept for this page only, never stored in the browser
   const [photo, setPhoto] = useState<CustomerPhotoPick | null>(null);
-  function pickArt(a: "card" | "stick") {
+  function pickArt(a: "card" | "stick" | "whiteboard") {
     setArt(a);
     try { localStorage.setItem(ART_KEY, a); } catch { /* not remembered, still used */ }
   }
@@ -346,7 +346,8 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
   const [all4, setAll4] = useState<PayMode | null>(startProduct === "IHEALTHY" && start?.allPlans ? (hide.includes(start.allPlans) ? "annual" : start.allPlans) : null);
   const allOn = kind === "quote" && product === "IHEALTHY" && all4 !== null;
   // แอนิเมชันแบบใหม่ is drawn upright only
-  const artAsked = kind === "quote" && !allOn && pickedArt === "stick";
+  // ไวท์บอร์ด (owner, 2026-12-21) too
+  const artAsked = kind === "quote" && !allOn && pickedArt !== "card";
   const size: VideoSize = allOn || artAsked ? "portrait" : pickedSize;
   const [compare, setCompare] = useState<string[]>([]);
   // iHealthy from its page (owner, 2026-10-14): the page's base, sum, territory, coverage and riders
@@ -564,7 +565,7 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
     return foreign
       ? { ...quiet, narrator, ...(gemini ? { gemini } : {}), style, ...themed, length, size, budget: budgetOf() }
       : { ...quiet, narrator, ...(voice ? { voice } : {}), ...(gemini ? { gemini } : {}), style, ...themed, length: asRecipe ? length : baseLength, size, budget: budgetOf(),
-          ...(art && style === "classic" ? { art: "stick" as const } : {}),
+          ...(art && style === "classic" ? { art: pickedArt === "whiteboard" ? "whiteboard" as const : "stick" as const } : {}),
           ...(asRecipe ? {} : { brief, ...(script?.lines ? { lines: script.lines } : {}) }),
           // a picked recipe goes with every ask; สุ่มให้'s is chosen at the press of สร้าง (make)
           ...(chosen ? { recipe: chosen } : {}) };
@@ -849,7 +850,7 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
       : `${source === "sum" ? sumWord(Number(sum.replace(/[^\d]/g, "")) || 0) : `งบ${source === "month" ? "เดือน" : "ปี"}ละ ${budget}`} · ${termWord(variant)}`,
     look: [
       kind === "quote" && !recipeOn ? ({ short: "สั้น", full: "เต็ม", long: "90 วิ", max: "2 นาที" } as const)[length] : "",
-      kind === "quote" ? (style === "motion" ? "Motion" : art ? "แอนิเมชัน" : "ปกติ") : THEME_LABELS[theme].name,
+      kind === "quote" ? (style === "motion" ? "Motion" : art ? (pickedArt === "whiteboard" ? "ไวท์บอร์ด" : "แอนิเมชัน") : "ปกติ") : THEME_LABELS[theme].name,
       kind === "quote" && style === "motion" && !recipeOn && theme === "cinematic" ? THEME_LABELS[theme].name : "",
       // the recipe, as the finished clip's card names it
       recipeOn ? (chosen ? RECIPE_NAMES[chosen] : "สุ่มสูตร") : "",
@@ -881,9 +882,10 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
               <span className={label}>สไตล์</span>
               <div className="flex flex-wrap gap-2">
                 <button type="button" className={chip(!art)} onClick={() => pickArt("card")} aria-pressed={!art}>แบบธรรมดา</button>
-                <button type="button" className={chip(art)} onClick={() => pickArt("stick")} aria-pressed={art}>แอนิเมชันแบบใหม่</button>
+                <button type="button" className={chip(art && pickedArt === "stick")} onClick={() => pickArt("stick")} aria-pressed={art && pickedArt === "stick"}>แอนิเมชันแบบใหม่</button>
+                <button type="button" className={chip(art && pickedArt === "whiteboard")} onClick={() => pickArt("whiteboard")} aria-pressed={art && pickedArt === "whiteboard"}>✍️ ไวท์บอร์ด</button>
               </div>
-              <p className="mt-1 text-xs text-[var(--ct-mute)]">{art ? "ตัวการ์ตูนเส้นบนเวทีมืด เล่าเรื่องตามเสียงพากย์ ตัวเลขทองขึ้นตามที่พูด · แนวตั้งเท่านั้น ราคาเท่าเดิม" : "การ์ด รูปครอบครัว และตารางมูลค่า แบบเดียวกับใบเสนอ"}</p>
+              <p className="mt-1 text-xs text-[var(--ct-mute)]">{!art ? "การ์ด รูปครอบครัว และตารางมูลค่า แบบเดียวกับใบเสนอ" : pickedArt === "whiteboard" ? "มือจริงวาดรูปคนลายเส้นบนไวท์บอร์ด เขียนตัวเลขทีละตัวด้วยหมึกดำ น้ำเงิน แดง ตามเสียงพากย์ · แนวตั้งเท่านั้น ราคาเท่าเดิม" : "ตัวการ์ตูนเส้นบนเวทีมืด เล่าเรื่องตามเสียงพากย์ ตัวเลขทองขึ้นตามที่พูด · แนวตั้งเท่านั้น ราคาเท่าเดิม"}</p>
             </div>}
             {photoOn && <CustomerPhoto value={photo} onChange={setPhoto} label={label} aiPay={polishPay} />}
             {/* a recipe has its own length: the row folds into the line under การเล่า */}

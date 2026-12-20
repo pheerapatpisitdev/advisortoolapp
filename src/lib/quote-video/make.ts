@@ -59,6 +59,7 @@ import { recipeOf, recipeScript, type RecipeKey } from "./recipes";
 import { writes } from "./brief";
 import { checkWritten } from "./fact-check";
 import { directStick, freshBrief } from "./stick-director";
+import { clipLibrary } from "./whiteboard-store";
 import { writeStory } from "./team";
 import { stageOf } from "./life-stage";
 import { cleanCustomerName, planInput, productOf, quoteVideoFacts, quoteVideoScript, sceneMotion, spokenBy, type QuoteVideoFacts, type SceneKey, type VideoInput } from "./script";
@@ -616,7 +617,7 @@ export function quotePartsFor(row: Pick<VideoRow, "customer_name"> & { input: Vi
   return {
     script, motion, plans, size,
     ...(motion ? { motion$: { theme: theme!, ...festivalOf(theme, row.input.festival), ...myColorOf(theme, row.input.myColor), ...extrasOf(row.input), ...(size !== "portrait" ? { size } : {}), sex: asker, facts, customer, narrator, contact, shown: { loop, extra: shown.extra, ...(shown.headline ? { headline: shown.headline } : {}), ...(priceJar ? { priceJar } : {}), ...(coverRoad ? { coverRoad } : {}) } } } : {}),
-    ...(!motion ? { classic$: { size, ...(row.input.art === "stick" && size === "portrait" ? { art: "stick" as const, ...(row.input.stickStory ? { story: row.input.stickStory } : {}) } : {}), facts, narrator, customer, contact, ...(chart ? { chart } : {}), ...(pen?.notes.length ? { notes: pen.notes } : {}), shown: { loop, extra: shown.extra, ...(shown.headline ? { headline: shown.headline } : {}), ...(hookWords ? { hookWords } : {}) }, layers } } : {}),
+    ...(!motion ? { classic$: { size, ...((row.input.art === "stick" || row.input.art === "whiteboard") && size === "portrait" ? { art: row.input.art, ...(row.input.stickStory ? { story: row.input.stickStory } : {}) } : {}), facts, narrator, customer, contact, ...(chart ? { chart } : {}), ...(pen?.notes.length ? { notes: pen.notes } : {}), shown: { loop, extra: shown.extra, ...(shown.headline ? { headline: shown.headline } : {}), ...(hookWords ? { hookWords } : {}) }, layers } } : {}),
     ...(script$.script ? { scriptFace: script$.script } : {}),
   };
 }
@@ -799,7 +800,8 @@ export async function produce(id: string, agentName: string): Promise<void> {
     const narrator = narratorOf(row.input);
     // แอนิเมชันแบบใหม่ is a new story every time it is made (owner, 2026-12-18: "ทุกครั้งที่กดสร้างวิดีโอ ... ให้เอไอช่วยร่าง
     // Story ขึ้นมาใหม่หมดเลย แต่ยังอยู่ในเคล้าโครงของสูตรแบบประกันเดิม"): its own seed for the voice's story and the storyboard
-    const stick = isQuoteInput(row.input) && row.input.art === "stick" && !row.input.ad;
+    // ไวท์บอร์ด (owner, 2026-12-21) is told from the same storyboard, drawn on a whiteboard
+    const stick = isQuoteInput(row.input) && (row.input.art === "stick" || row.input.art === "whiteboard") && !row.input.ad;
     const seed = Math.floor(Math.random() * 2 ** 31);
     // a brief the agent did not preview is written now, and kept with the clip so every scene drawer tells the same lines
     if (isQuoteInput(row.input) && writes(row.input.brief) && !row.input.lines) {
@@ -1016,7 +1018,7 @@ async function scriptFontLinks(id: string, scriptFace?: { family: string; text: 
  * portraits are. One gone already — a redraw after the clip was done — is no error: the clip gets the portrait.
  */
 /** a clip's row as customerPhotoFor reads it */
-type PhotoRow = { id: string; input: { customerPhoto?: true; customerPhotoAi?: true; art?: "stick" }; hold_id?: string | null; held_satang?: number | null };
+type PhotoRow = { id: string; input: { customerPhoto?: true; customerPhotoAi?: true; art?: "stick" | "whiteboard" }; hold_id?: string | null; held_satang?: number | null };
 
 /**
  * The AI could not redraw รูปลูกค้า: its price comes off what the wallet takes (owner, 2026-12-21: ไม่หักถ้าปรับไม่สำเร็จ), and
@@ -1037,7 +1039,7 @@ async function dropPolish(row: PhotoRow): Promise<void> {
 export async function customerPhotoFor(
   row: PhotoRow, draw: Parameters<typeof polishCustomerPhoto>[1] = drawImage, drop: (row: PhotoRow) => Promise<void> = dropPolish,
 ): Promise<{ url: string; cut?: true } | undefined> {
-  if (!row.input.customerPhoto || row.input.art === "stick") return undefined;
+  if (!row.input.customerPhoto || row.input.art === "stick" || row.input.art === "whiteboard") return undefined;
   const link = async (name: string) => {
     const { data, error } = await bucket().createSignedUrl(`${row.id}/${name}`, LINK_SECONDS);
     return error || !data?.signedUrl ? undefined : data.signedUrl;
@@ -1085,8 +1087,11 @@ async function cutClassicWithRemotion(
   if (photo?.cut) lap("customer photo redrawn on white");
   bar.note({ step: "submit", done: 0, of: 0 });
   const { layers, ...drawn } = classic;
+  // ไวท์บอร์ด (owner, 2026-12-21): the enabled pictures of คลังรูปไวท์บอร์ด, each with a link the renderer opens
+  const board = drawn.art === "whiteboard" ? await clipLibrary() : undefined;
+  if (board) lap(`whiteboard library: ${board.length} pictures`);
   const props: ClassicClipProps = {
-    composition: "ClassicClip", drawing: REMOTION_DRAWING, ...drawn, ...(photo ? { customerPhoto: photo.url, ...(photo.cut ? { customerPhotoCut: true as const } : {}) } : {}), ...fxPropsOf(row.input), total: c.total, audio: urls[0] as string,
+    composition: "ClassicClip", drawing: REMOTION_DRAWING, ...drawn, ...(board ? { board } : {}), ...(photo ? { customerPhoto: photo.url, ...(photo.cut ? { customerPhotoCut: true as const } : {}) } : {}), ...fxPropsOf(row.input), total: c.total, audio: urls[0] as string,
     ...(fonts.length ? { scriptFont: fonts.map((f, i) => ({ url: urls[i + 1] as string, weight: f.weight })) } : {}),
     scenes: c.plans.map((p, i) => ({
       key: p.key as SceneKey, voice: c.script[i].voice, voiceSec: c.secs[i], start: p.start, dur: p.dur, frames: p.frames,
