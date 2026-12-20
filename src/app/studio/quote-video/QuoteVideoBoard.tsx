@@ -30,7 +30,8 @@ import { REWRITES, StoryBrief, type ScriptState } from "./StoryBrief";
 import type { VideoSize } from "@/lib/quote-video/timeline";
 import type { PayMode } from "@/calc/types";
 import { ClipList } from "./ClipList";
-import { geminiOf, VoicePicker } from "./VoicePicker";
+import { geminiOf, PAXA_NOTE, paxaOf, VoicePicker } from "./VoicePicker";
+import { NO_PAXA, paxaVoice, type PaxaOffer } from "@/lib/voice/paxa";
 import { GEMINI_DEFAULT, geminiVoice, type GeminiChoice } from "@/lib/voice/gemini";
 import { makeFhcVideo, makeVideo, myCost, myVideos, previewQuote, previewScript, voiceQuota, type FhcChoice, type Preview, type VideoItem, type VoiceQuota } from "./actions";
 import { useClipWatch } from "./useClipWatch";
@@ -214,6 +215,7 @@ export function SizePicker({ size, pick }: { size: VideoSize; pick: (s: VideoSiz
   );
 }
 const VOICE_KEY = "quote-video-eleven";
+const PAXA_KEY = "quote-video-paxa";
 const GEMINI_KEY = "quote-video-gemini";
 /**
  * a voice's sample in the clip's language: the 15-second iHealthy lines, read by Kore or Orus (owner,
@@ -226,7 +228,7 @@ const MAX_COMPARE = 3;
 
 export interface PlanChoice { code: string; name: string }
 
-export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: firstCost, start, pages, eleven, fhc, quota: firstQuota, prices, fx = false, hide = [], riderMenu, tpRiderMenu }: {
+export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: firstCost, start, pages, eleven, paxa: paxaOn = NO_PAXA, fhc, quota: firstQuota, prices, fx = false, hide = [], riderMenu, tpRiderMenu }: {
   /** 12 พีแอล's, the same riders on its own table */
   tpRiderMenu?: LpRiderMenu;
   /** Life Protect's riders as its page offers them, for the form's own picker (lp-rider-menu.ts) */
@@ -248,6 +250,8 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
   pages: { id: string; name: string }[];
   /** the ElevenLabs voices this viewer may pick; empty hides the AI-voice switch */
   eleven: ElevenChoice[];
+  /** Paxa's voices, and whether it reads a clip that named none */
+  paxa?: PaxaOffer;
   /** this viewer's clips get ลูกเล่นคลิปใหม่ (fx-switch.ts): the music switch shows */
   fx?: boolean;
 }) {
@@ -316,6 +320,18 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
   function pickGemini(name: string) {
     setGemini(name);
     try { localStorage.setItem(GEMINI_KEY, name); } catch { /* not remembered, still used */ }
+  }
+  // one of Paxa's voices (owner, 2026-12-20), or "" for none picked; kept like the others
+  const [paxa, setPaxa] = useState("");
+  useEffect(() => {
+    try {
+      const kept = paxaVoice(localStorage.getItem(PAXA_KEY));
+      if (kept) setPaxa(kept.id);
+    } catch { /* storage closed: none picked */ }
+  }, []);
+  function pickPaxa(id: string) {
+    setPaxa(id);
+    try { localStorage.setItem(PAXA_KEY, id); } catch { /* not remembered, still used */ }
   }
   const [plan, setPlan] = useState(start?.plan && ihuPlans.some((p) => p.code === start.plan) ? start.plan : "GOLD");
   // วิดีโอเทียบ 4 แผน (owner chose ข, 2026-11-11): the iHealthy Ultra Package page in one clip, in its instalment;
@@ -708,8 +724,9 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
   const notice = voice && !foreign && elevenIsOff ? ELEVEN_TO_GOOGLE : quota && (!voice || foreign) ? voiceNotice(quota, !foreign) : null;
   const voiceBlocked = Boolean(notice?.blocked);
   const named = geminiOf({ narrator, gemini });
+  const paxaNow = paxaOf({ narrator, gemini, paxa }, paxaOn, foreign ? lang : "th");
   const voiceWord = voice && !foreign ? eleven.find((v) => v.id === voice)?.name ?? "ElevenLabs"
-    : named.name !== GEMINI_DEFAULT[named.sex] ? `เสียง ${named.name}` : narrator === "M" ? "เสียงชาย" : "เสียงหญิง";
+    : paxaNow ? `เสียง ${paxaNow.name}` : named.name !== GEMINI_DEFAULT[named.sex] ? `เสียง ${named.name}` : narrator === "M" ? "เสียงชาย" : "เสียงหญิง";
   // the Motion Graphic look: วิดีโอนำเสนอ's in Motion, and สรุป FHC's (owner, 2026-10-17)
   // ลูกเล่นคลิปใหม่ (fx.ts): every look gets the music, so its switch stands apart from the Motion Graphic's chips
   const musicChips = fx ? (
@@ -877,12 +894,12 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
         {kind === "fhc" && musicChips}
         {!allOn && !art && <SizePicker size={size} pick={pickSize} />}
         <VoicePicker
-          id="qv-voice" pick={{ narrator, voice, gemini }} eleven={eleven} extraBaht={priceBaht(prices.elevenExtra)} foreign={foreign}
-          onPick={(p) => { pickVoice(p.voice); if (!p.voice) { pickNarrator(p.narrator); pickGemini(p.gemini); } }}
+          id="qv-voice" pick={{ narrator, voice, paxa, gemini }} eleven={eleven} paxa={paxaOn} lang={foreign ? lang : "th"} extraBaht={priceBaht(prices.elevenExtra)} foreign={foreign}
+          onPick={(p) => { pickVoice(p.voice); if (!p.voice) { pickNarrator(p.narrator); pickPaxa(p.paxa); pickGemini(p.gemini); } }}
           sampleOf={(g) => sampleIn(g, foreign ? lang : "th")}
           note={`${foreign
-            ? `เสียง AI ของ Google พูด ${LANG_NAME[lang]} · เสียง ElevenLabs ซ่อนไว้ เพราะเป็นเสียงคนไทย`
-            : voice ? `เสียงเหมือนคนพูด ใช้เสียงในบัญชี ElevenLabs · +${priceBaht(prices.elevenExtra)} บาท` : "เสียง AI ของ Google ราคาเดิม"} · ครั้งหน้าเปิดมาเป็นค่าเดิมทั้งขั้นนี้`}
+            ? `เสียง AI ของ ${paxaNow ? "Paxa Labs" : "Google"} พูด ${LANG_NAME[lang]} · เสียง ElevenLabs ซ่อนไว้ เพราะเป็นเสียงคนไทย`
+            : voice ? `เสียงเหมือนคนพูด ใช้เสียงในบัญชี ElevenLabs · +${priceBaht(prices.elevenExtra)} บาท` : paxaNow ? PAXA_NOTE : "เสียง AI ของ Google ราคาเดิม"} · ครั้งหน้าเปิดมาเป็นค่าเดิมทั้งขั้นนี้`}
         />
       </div>
     </Step>

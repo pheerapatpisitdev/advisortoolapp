@@ -85,6 +85,20 @@ describe("the LINE message", () => {
     expect(text.endsWith(LINK)).toBe(true);
   });
 
+  it("Paxa down or out of credits: what to do, and that clips go on to the next voice", () => {
+    const down: Health = { ...googleDown, provider: "paxa" };
+    const text = alertText([{ kind: "down", provider: "paxa", since: T0, error: "402: เครดิต Paxa หมด" }], [ok("google"), down], LINK)!;
+    expect(text).toContain("เสียงพากย์ Paxa Labs");
+    expect(text).toContain("ต้องเติม (402)");
+    expect(text).toContain("เสียงถัดไปในลำดับที่ตั้งไว้");
+    expect(text).not.toContain("บอทตอบลูกค้าไม่ได้");
+  });
+
+  it("Gemini's voice down while Paxa answers: clips are still read", () => {
+    const voiceDown: Health = { ...googleDown, provider: GEMINI_VOICE };
+    expect(alertText([{ kind: "down", provider: GEMINI_VOICE, since: T0, error: "429" }], [voiceDown, ok("paxa"), ok("elevenlabs")], LINK)).toContain("ยังทำได้ด้วยเสียง Paxa Labs");
+  });
+
   it("says the voice falls back to ElevenLabs when only the voice is down", () => {
     const voiceDown: Health = { ...googleDown, provider: GEMINI_VOICE };
     const text = alertText([{ kind: "down", provider: GEMINI_VOICE, since: T0, error: "429" }], [ok("google"), voiceDown, ok("elevenlabs")], LINK)!;

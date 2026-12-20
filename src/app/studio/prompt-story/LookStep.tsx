@@ -1,6 +1,7 @@
 "use client";
 import type { VideoSize } from "@/lib/quote-video/timeline";
 import type { ElevenChoice } from "@/lib/voice/elevenlabs";
+import type { PaxaOffer } from "@/lib/voice/paxa";
 import { priceBaht, type Prices } from "@/lib/wallet/prices";
 import { SizePicker } from "../quote-video/QuoteVideoBoard";
 import { VoicePicker } from "../quote-video/VoicePicker";
@@ -11,17 +12,18 @@ import { VoicePicker } from "../quote-video/VoicePicker";
  * `gemini`: one of Gemini's 30 voices by name, or "" for the narrator's own (owner, 2026-10-17).
  * (ดีไซน์พิเศษ, Shotstack's looks, removed 2026-11-11, owner.)
  */
-export interface Look { size: VideoSize; narrator: "F" | "M"; voice: string; gemini: string }
+export interface Look { size: VideoSize; narrator: "F" | "M"; voice: string; paxa: string; gemini: string }
 
 const label = "mb-1 block text-sm font-medium";
 
-export function LookStep({ portraitOnly, look, pick, customer, setCustomer, eleven, prices }: {
+export function LookStep({ portraitOnly, look, pick, customer, setCustomer, eleven, paxa, prices }: {
   portraitOnly?: boolean;
   look: Look;
   pick: (next: Partial<Look>) => void;
   customer: string;
   setCustomer: (v: string) => void;
   eleven: ElevenChoice[];
+  paxa?: PaxaOffer;
   prices: Prices;
 }) {
 
@@ -29,7 +31,7 @@ export function LookStep({ portraitOnly, look, pick, customer, setCustomer, elev
     <div className="space-y-3">
       {portraitOnly ? <p className="text-sm">ลายเส้นครอบครัว A · แนวตั้ง 9:16</p> : <SizePicker size={look.size} pick={(size) => pick({ size })} />}
       <VoicePicker
-        id="ps-voice" pick={look} eleven={eleven} extraBaht={priceBaht(prices.elevenExtra)}
+        id="ps-voice" pick={look} eleven={eleven} paxa={paxa} extraBaht={priceBaht(prices.elevenExtra)}
         onPick={(p) => pick(p)}
       />
       <label className="block">

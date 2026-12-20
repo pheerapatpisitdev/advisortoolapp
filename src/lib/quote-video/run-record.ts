@@ -22,6 +22,8 @@ export interface CostParts {
   renderThb?: number;
   /** the Google voice that read a clip whose ElevenLabs voice could not (owner, 2026-10-20) */
   googleVoice?: string;
+  /** who read a clip whose chosen ElevenLabs or Paxa voice could not: "Google (Kore)" (since 2026-12-20, in googleVoice's place) */
+  readBy?: string;
 }
 
 /**

@@ -42,8 +42,8 @@ export interface LaneDef {
   inherits?: LaneKey;
 }
 
-/** the voice services, in the owner's order of 2026-10-20 */
-export const VOICE_SERVICES = ["gemini-api", "gemini-cloud", "elevenlabs"] as const;
+/** the voice services, in the owner's order of 2026-12-20 ("ให้ Paxa เป็นตัวหลัก") */
+export const VOICE_SERVICES = ["paxa", "gemini-cloud", "gemini-api", "elevenlabs"] as const;
 export type VoiceService = (typeof VOICE_SERVICES)[number];
 
 const SMALL = [
@@ -86,7 +86,7 @@ export const LANES: LaneDef[] = [
   {
     key: "voice", group: "voice", kind: "voice", defaults: [...VOICE_SERVICES],
     title: "เสียงพากย์คลิป",
-    sub: "เสียงที่สมาชิกเลือกมาก่อน · ElevenLabs ใช้เสียง อ้อม หรือ สมชาย ตามเพศผู้พากย์ และอ่านเฉพาะคลิปภาษาไทย",
+    sub: "เสียงที่สมาชิกเลือกมาก่อน · Paxa ใช้เสียง ฝอยทอง หรือ กะเพรา ตามเพศผู้พากย์ อ่านไทย อังกฤษ จีน · ElevenLabs ใช้เสียง อ้อม หรือ สมชาย ตามเพศผู้พากย์ และอ่านเฉพาะคลิปภาษาไทย",
   },
   {
     key: "video-script", group: "video", kind: "text", defaults: SMALL, inherits: "write-help",

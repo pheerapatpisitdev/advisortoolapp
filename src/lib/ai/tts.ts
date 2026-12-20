@@ -1,6 +1,8 @@
 import { providerKey, voiceLane } from "@/lib/ai/client";
 import { recordUsage } from "@/lib/ai/ledger";
 import { ELEVEN_MODEL, ELEVENLABS, speakEleven } from "@/lib/voice/elevenlabs";
+import { PAXA, PAXA_MODEL } from "@/lib/voice/paxa";
+import { speakPaxa } from "@/lib/voice/paxa-speak";
 import { voiceDay } from "@/lib/quote-video/voice-quota";
 import { googleToken, parseGcpKey, type GcpKey } from "@/lib/video/engines/cloudrun";
 
@@ -254,9 +256,11 @@ export const forgetApiFull = () => { apiFullUntil = 0; };
  * 2 the same voice on Cloud). A way switched off there is not asked. Lines of one clip may come
  * from either; it is the same model and voice name. The API waits out a busy minute only when it
  * is the last way left; Cloud with a way after it hands its failure on rather than ending the line.
+ * `only` narrows it to the ways one step of a clip's order holds (speakClip).
  */
-export async function speakGemini(text: string, task: string, opts: { narrator?: Narrator; gemini?: string; lang?: SpeechLang; fetch?: typeof fetch } = {}): Promise<{ pcm: Buffer; costThb: number }> {
-  const [apiKey, cloud, lane] = await Promise.all([providerKey("google").catch(() => null), cloudVoiceKey(), voiceLane().catch(() => ["gemini-api", "gemini-cloud"])]);
+export async function speakGemini(text: string, task: string, opts: { narrator?: Narrator; gemini?: string; lang?: SpeechLang; fetch?: typeof fetch; only?: string[] } = {}): Promise<{ pcm: Buffer; costThb: number }> {
+  const [apiKey, cloud, set] = await Promise.all([providerKey("google").catch(() => null), cloudVoiceKey(), voiceLane().catch(() => ["gemini-api", "gemini-cloud"])]);
+  const lane = opts.only ? set.filter((w) => opts.only!.includes(w)) : set;
   // a way that cannot be asked now is left out, so the last one asked is the one that may wait
   const ways = lane.filter((w) => (w === "gemini-api" && apiKey && Date.now() >= apiFullUntil) || (w === "gemini-cloud" && cloud));
   if (ways.length === 0) {
@@ -280,12 +284,25 @@ export async function speakGemini(text: string, task: string, opts: { narrator?:
   throw new TtsError(RETRY);
 }
 
+/** who reads a line: Paxa or ElevenLabs by the voice's id; neither = Gemini, by `gemini` or the narrator's own */
+export interface Reader { paxa?: string; voice?: string; gemini?: string; only?: string[] }
+
 /**
- * One line read by the voice a clip asked for (owner, 2026-10-11: the AI-voice switch): an
- * ElevenLabs voice when `voice` names one, Gemini's narrator otherwise (API, then Cloud). Same PCM either way;
- * the cost goes on the ledger under `task` (ElevenLabs' credits as its output count).
+ * One line read by the voice a clip asked for (owner, 2026-10-11: the AI-voice switch; Paxa Labs since
+ * 2026-12-20). Same PCM whoever reads; the cost goes on the ledger under `task` (ElevenLabs' credits as
+ * its output count, Paxa's letters as its input count, since its credits come in tenths).
  */
-export async function speakLine(text: string, task: string, opts: { narrator?: Narrator; gemini?: string; voice?: string; lang?: SpeechLang; fetch?: typeof fetch } = {}): Promise<{ pcm: Buffer; costThb: number }> {
+export async function speakLine(text: string, task: string, opts: Reader & { narrator?: Narrator; lang?: SpeechLang; fetch?: typeof fetch } = {}): Promise<{ pcm: Buffer; costThb: number }> {
+  if (opts.paxa) {
+    const key = await providerKey(PAXA);
+    if (!key) throw new TtsError("ยังไม่ได้ตั้งค่าคีย์ Paxa Labs");
+    const spoken = await speakPaxa(key, text, opts.paxa, { lang: opts.lang, fetch: opts.fetch }).catch((e) => {
+      console.error("tts paxa:", e instanceof Error ? e.message.slice(0, 200) : "unknown error");
+      throw new TtsError(RETRY);
+    });
+    await recordUsage(PAXA_MODEL, task, text.length, 0, spoken.costThb);
+    return { pcm: spoken.pcm, costThb: spoken.costThb };
+  }
   if (!opts.voice) return speakGemini(text, task, opts);
   const key = await providerKey(ELEVENLABS);
   if (!key) throw new TtsError("ยังไม่ได้ตั้งค่าคีย์ ElevenLabs");

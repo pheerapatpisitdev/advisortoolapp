@@ -62,8 +62,10 @@ export interface StoryVideoInput {
   topic: StoryTopic;
   narrator?: "F" | "M";
   voice?: string;
-  /** one of Gemini's 30 voices by name (owner, 2026-10-17); none = the narrator's own, Kore or Orus */
+  /** one of Gemini's 30 voices by name (owner, 2026-10-17); none = the narrator's own */
   gemini?: string;
+  /** one of Paxa Labs' voices by id (owner, 2026-12-20; src/lib/voice/paxa.ts); none = the voice order on ตั้งค่า AI decides */
+  paxa?: string;
   style: "story";
   length: "full";
   size?: VideoSize;

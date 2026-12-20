@@ -64,6 +64,7 @@ import { cleanCustomerName, planInput, productOf, quoteVideoFacts, quoteVideoScr
 import { clipLength, LOOP_TAIL, planScenes, sizeOf, type ScenePlan, type VideoSize } from "./timeline";
 import { VOICE_FULL, voiceDay } from "./voice-quota";
 import { geminiVoice } from "@/lib/voice/gemini";
+import { paxaVoice } from "@/lib/voice/paxa";
 import { googleFontSubset } from "@/lib/google-font";
 import { readVideoLang, SCRIPT_FAMILY, wordsLetters, type VideoLang } from "./video-words";
 import { clipKind, DEFAULT_ESTIMATES, estimatesFrom, type ClipKind, type Estimate, type ProgressNote } from "./progress";
@@ -851,23 +852,23 @@ export async function produce(id: string, agentName: string): Promise<void> {
     // the ElevenLabs voices are Thai ones, so it is Gemini's narrator (owner, 2026-10-15)
     const lang = langOfInput(row.input);
     const voiceId = lang === "th" ? row.input.voice : undefined;
-    // Gemini's voice cannot be used (off, no key, day cap full): a Thai clip is read whole by อ้อม / สมชาย instead (owner, 2026-10-17)
-    const { spoken, fellBackTo, google } = await speakClip(
+    // the member's voice, then the order on ตั้งค่า AI; a company that cannot read hands the whole clip on (speak.ts)
+    const { spoken, instead, by } = await speakClip(
       spokenScript.map((s) => (lang === "th" ? sayNumbers(s.voice) : s.voice)),
-      { task: VIDEO_TASK_VOICE, narrator, voice: voiceId, gemini: geminiVoice(row.input.gemini)?.name, lang, pool,
+      { task: VIDEO_TASK_VOICE, narrator, voice: voiceId, gemini: geminiVoice(row.input.gemini)?.name, paxa: paxaVoice(row.input.paxa)?.id, lang, pool,
         onLine: () => bar.note({ step: "voice", done: ++lines, of: spokenScript.length }),
         onSwitch: () => { lines = 0; bar.note({ step: "voice", done: 0, of: spokenScript.length }); } },
     );
     const pcms = spoken.map((s) => s.pcm);
     const voiceThb = spoken.reduce((n, s) => n + s.costThb, 0);
-    row.cost_parts = { voice: voiceThb, pictures: picturesThb, ...(google ? { googleVoice: google } : {}) };
+    row.cost_parts = { voice: voiceThb, pictures: picturesThb, ...(instead ? { readBy: instead } : {}) };
     const voicePatch: Partial<VideoRow> = { cost_thb: voiceThb + picturesThb, cost_parts: row.cost_parts };
     // the ElevenLabs voice was not used: its +฿2 comes off what the wallet takes (owner, 2026-10-20, ก)
-    if (google && row.paid_by === "wallet" && row.hold_id && row.held_satang) {
+    if (voiceId && by !== "elevenlabs" && row.paid_by === "wallet" && row.hold_id && row.held_satang) {
       row.held_satang = voicePatch.held_satang = Math.max(0, Number(row.held_satang) - (await walletPrices()).elevenExtra);
     }
     await setRow(id, voicePatch);
-    lap(`voice done (${spokenScript.length} lines${google ? `, Google ${google} in place of ElevenLabs` : voiceId || fellBackTo ? ", ElevenLabs" : ""}${fellBackTo ? " (in place of Gemini)" : ""}${lang === "th" ? "" : `, ${lang}`})`);
+    lap(`voice done (${spokenScript.length} lines, ${by}${instead ? `: ${instead} in place of the voice asked for` : ""}${lang === "th" ? "" : `, ${lang}`})`);
     // kept with the clip, so a picture redrawn later is cut without speaking again
     if (isPromptStory(row.input)) await pool(pcms, 8, (pcm, i) => upload(id, voiceName(i), pcm, "application/octet-stream"));
     await cutClip(row, agentName, pcms, gcpKey, bar, t0, lap);

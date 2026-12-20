@@ -30,6 +30,7 @@ const PROVIDER_LABEL: Record<string, string> = {
   google: "Google (Gemini)",
   openrouter: "OpenRouter",
   elevenlabs: "ElevenLabs (เสียง)",
+  paxa: "Paxa Labs (เสียง)",
   cloudrun: "Google Cloud Run (เรนเดอร์คลิป)",
 };
 
@@ -49,6 +50,7 @@ export function providerOf(model: string, known: Map<string, string>): string {
   if (/^(gpt|o\d|dall-e|whisper|tts-1|chatgpt|text-embedding)/.test(m)) return "openai";
   if (/^(gemini|imagen|veo|text-embedding-004|embedding-)/.test(m)) return "google";
   if (m.includes("eleven")) return "elevenlabs";
+  if (m.startsWith("paxa")) return "paxa";
   return "อื่น ๆ";
 }
 

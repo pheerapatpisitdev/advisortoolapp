@@ -30,7 +30,7 @@ export type { PersonUse } from "./people";
 // DeepSeek removed 2026-11-03: never funded (402 Insufficient Balance), owner asked for it to go
 // Typhoon removed 2026-11-03: never answered a job, owner asked for it to go with DeepSeek
 // OpenRouter last on the page, below ElevenLabs (owner, 2026-10-14)
-const PROVIDERS = ["anthropic", "openai", "google", "zai", "typesafe", "elevenlabs", "openrouter"] as const;
+const PROVIDERS = ["anthropic", "openai", "google", "zai", "typesafe", "paxa", "elevenlabs", "openrouter"] as const;
 export type Provider = (typeof PROVIDERS)[number];
 
 /**

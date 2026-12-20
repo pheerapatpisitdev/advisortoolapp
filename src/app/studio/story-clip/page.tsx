@@ -5,6 +5,7 @@ import { can } from "@/lib/auth/access";
 import { myPages } from "@/lib/auth/pages";
 import { gatePage } from "@/lib/auth/viewer";
 import { ELEVEN_VOICES, ELEVENLABS } from "@/lib/voice/elevenlabs";
+import { paxaOffer } from "@/lib/quote-video/speak";
 import { walletPrices } from "@/lib/wallet/store";
 import { myCost, myVideos, voiceQuota } from "../quote-video/actions";
 import { StoryClipBoard } from "./StoryClipBoard";
@@ -33,6 +34,8 @@ export default async function StoryClipPage({ searchParams }: { searchParams: Pr
   const pages = can(viewer, "owner") ? (await myPages().catch(() => [])).map((p) => ({ id: p.pageId, name: p.pageName })) : [];
   const keyed = Boolean(await providerKey(ELEVENLABS).catch(() => null));
   const eleven = keyed ? ELEVEN_VOICES : [];
+  // Paxa's voices, and whether it reads first (owner, 2026-12-20)
+  const paxa = await paxaOffer();
   const [cost, prices, quota] = await Promise.all([myCost(), walletPrices(), voiceQuota()]);
   // คลังแอนิเมชัน's "ใช้แบบนี้": the topic and look the link asked for (spec 2026-11-14)
   const start = storyStartFrom(await searchParams);
@@ -47,7 +50,7 @@ export default async function StoryClipPage({ searchParams }: { searchParams: Pr
         คลิปการ์ตูนลายเส้น อธิบายให้ลูกค้าเข้าใจว่าทำไมต้องมีประกัน ไม่ได้ขายแผนไหน ใช้ส่งก่อนคุย ลงเพจ หรือทำแอด
       </p>
       <ClosedNotice viewer={viewer} feature="story-clip" />
-      <StoryClipBoard initial={initial} cost={cost} prices={prices} quota={quota} pages={pages} eleven={eleven} start={start} />
+      <StoryClipBoard initial={initial} cost={cost} prices={prices} quota={quota} pages={pages} eleven={eleven} paxa={paxa} start={start} />
     </div>
   );
 }

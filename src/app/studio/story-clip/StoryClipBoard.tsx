@@ -22,7 +22,8 @@ import { DuplicateAsk, pressWords, STARTED_TONE, usePress } from "../quote-video
 import { ChevronDownIcon } from "../ui/icons";
 import { ClipList } from "../quote-video/ClipList";
 import { costLine, SizePicker, Step } from "../quote-video/QuoteVideoBoard";
-import { geminiOf, VoicePicker } from "../quote-video/VoicePicker";
+import { geminiOf, paxaOf, VoicePicker } from "../quote-video/VoicePicker";
+import { NO_PAXA, paxaVoice, type PaxaOffer } from "@/lib/voice/paxa";
 import { GEMINI_DEFAULT, geminiVoice } from "@/lib/voice/gemini";
 import { startLook, type StoryStart } from "@/lib/scene-library/links";
 import { shelfSize } from "../quote-video/shelf";
@@ -78,8 +79,8 @@ const CAST_KEY = "story-cast";
  * `gemini`: one of Gemini's 30 voices by name, or "" for the narrator's own (owner, 2026-10-17);
  * `art`: the hand-drawn faces, or มินิมอล's whole people on one of three grounds (owner, 2026-10-20)
  */
-interface Look { size: VideoSize; palette: "reveal" | "color"; narrator: "F" | "M"; voice: string; gemini: string; art: "paper" | "minimal" | InfoArt | "line"; ground: FigureGround }
-const DEFAULT_LOOK: Look = { size: "portrait", palette: "reveal", narrator: "F", voice: "", gemini: "", art: "paper", ground: "warm" };
+interface Look { size: VideoSize; palette: "reveal" | "color"; narrator: "F" | "M"; voice: string; paxa: string; gemini: string; art: "paper" | "minimal" | InfoArt | "line"; ground: FigureGround }
+const DEFAULT_LOOK: Look = { size: "portrait", palette: "reveal", narrator: "F", voice: "", paxa: "", gemini: "", art: "paper", ground: "warm" };
 /** มินิมอล's two the agent dresses: the hero as a woman and as a man (the step-2 choice picks one), and the agent */
 interface Cast { hero: Record<"M" | "F", FigureLook>; narrator: FigureLook }
 const DEFAULT_FORM_CAST: Cast = { hero: DEFAULT_CAST.hero, narrator: DEFAULT_CAST.narrator };
@@ -104,6 +105,7 @@ export function readLook(): Look {
       palette: raw.palette === "color" ? "color" : "reveal",
       narrator: raw.narrator === "M" ? "M" : "F",
       voice: typeof raw.voice === "string" ? raw.voice : "",
+      paxa: paxaVoice(raw.paxa)?.id ?? "",
       gemini: geminiVoice(raw.gemini)?.name ?? "",
       art: raw.art === "minimal" || raw.art === "line" || infoArt(raw.art) ? raw.art : (raw.art as string) === "info" ? "plot" : "paper",
       // the old grounds left the form with มินิมอล (owner, 2026-11-12): every clip made now stands under the warm lamp
@@ -270,13 +272,14 @@ function PaperPreview({ title, hero, crowd, size, pose, ink }: { title: string; 
   );
 }
 
-export function StoryClipBoard({ initial, cost: firstCost, prices, quota: firstQuota, pages, eleven, start }: {
+export function StoryClipBoard({ initial, cost: firstCost, prices, quota: firstQuota, pages, eleven, paxa = NO_PAXA, start }: {
   initial: VideoItem[] | null;
   cost: CostView | null;
   prices: Prices;
   quota: VoiceQuota | null;
   pages: { id: string; name: string }[];
   eleven: ElevenChoice[];
+  paxa?: PaxaOffer;
   /** คลังแอนิเมชัน's link: the topic and look to open on (links.ts has checked them) */
   start?: StoryStart;
 }) {
@@ -511,7 +514,7 @@ export function StoryClipBoard({ initial, cost: firstCost, prices, quota: firstQ
     setError(null);
     try {
       const r = await pressing.run((press, ok) => makeStoryVideo({
-        topic, size: look.size, palette: look.palette, narrator: look.narrator, ...(look.voice ? { voice: look.voice } : {}), ...(look.gemini ? { gemini: look.gemini } : {}),
+        topic, size: look.size, palette: look.palette, narrator: look.narrator, ...(look.voice ? { voice: look.voice } : {}), ...(look.paxa ? { paxa: look.paxa } : {}), ...(look.gemini ? { gemini: look.gemini } : {}),
         faces: { narrator: narratorFace, hero: heroFace },
         ...(mini ? { art: "minimal" as const, ground: look.ground, cast: { hero: cast.hero[heroSex], narrator: cast.narrator } } : {}),
         ...(infoOn ? { art: infoOn } : {}),
@@ -542,8 +545,9 @@ export function StoryClipBoard({ initial, cost: firstCost, prices, quota: firstQ
   const terms = STORY_PLANS.find((p) => p.code === plan)!.terms;
   const plans = STORY_PLANS.filter((p) => !info.plans || info.plans.includes(p.code));
   const named = geminiOf(look);
+  const paxaNow = paxaOf(look, paxa);
   const voiceWord = look.voice ? eleven.find((v) => v.id === look.voice)?.name ?? "ElevenLabs"
-    : named.name !== GEMINI_DEFAULT[named.sex] ? `เสียง ${named.name}` : look.narrator === "M" ? "เสียงชาย" : "เสียงหญิง";
+    : paxaNow ? `เสียง ${paxaNow.name}` : named.name !== GEMINI_DEFAULT[named.sex] ? `เสียง ${named.name}` : look.narrator === "M" ? "เสียงชาย" : "เสียงหญิง";
 
   return (
     // Organic Studio's desk (owner, 2026-10-15, mockup https://claude.ai/artifact/8B39tj4VDgrd9RsdCC23RL, option ค):
@@ -904,7 +908,7 @@ export function StoryClipBoard({ initial, cost: firstCost, prices, quota: firstQ
               </div>
             </div>}
             <VoicePicker
-              id="sc-voice" pick={look} eleven={eleven} extraBaht={priceBaht(prices.elevenExtra)}
+              id="sc-voice" pick={look} eleven={eleven} paxa={paxa} extraBaht={priceBaht(prices.elevenExtra)}
               onPick={(p) => pickLook(p)}
             />
           </Step>

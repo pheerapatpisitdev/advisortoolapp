@@ -5,6 +5,7 @@ import { CLOUD_TTS_MODEL, TTS_MODEL } from "./tts";
 export const VOICE_API = "google-voice";
 export const VOICE_CLOUD = "gcp-voice";
 import { ELEVEN_MODEL, ELEVENLABS } from "@/lib/voice/elevenlabs";
+import { PAXA, PAXA_MODEL } from "@/lib/voice/paxa";
 
 /**
  * Which company a ledger line's money went to, by the model it names. The reference table
@@ -26,6 +27,7 @@ export function providerMap(models: { provider: string; model_name: string }[]):
     [TTS_MODEL, VOICE_API] as const,
     [CLOUD_TTS_MODEL, VOICE_CLOUD] as const,
     [ELEVEN_MODEL, ELEVENLABS] as const,
+    [PAXA_MODEL, PAXA] as const,
   ]);
   // a model the reference table no longer lists still cost money, and saying so under its
   // own name beats dropping the line and quietly under-reporting the month

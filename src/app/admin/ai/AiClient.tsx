@@ -60,13 +60,13 @@ const nameOf = (p: string) => (p === GCP ? "Google Cloud Run" : PROVIDER_LABEL[p
 /** where each company's keys are made */
 const SITE: Record<string, string> = {
   anthropic: "console.anthropic.com", openai: "platform.openai.com", google: "aistudio.google.com", zai: "z.ai",
-  elevenlabs: "elevenlabs.io", openrouter: "openrouter.ai", gcp: "console.cloud.google.com",
+  elevenlabs: "elevenlabs.io", paxa: "paxalabs.com", openrouter: "openrouter.ai", gcp: "console.cloud.google.com",
 };
 
 /**
  * where each company shows what it really charged (owner chose ก and ข both, 2026-12-08, mockup
  * https://claude.ai/artifact/Heck9s1xVcE8Kgvv4ToaFv): the company's own page, signed in there, to set
- * against what our usage table works out. TypeSafe has no billing page we know of, so it has none.
+ * against what our usage table works out. TypeSafe and Paxa Labs have no billing page we know of, so they have none (Paxa's credits are on its test).
  */
 const BILL: Record<string, { url: string; page: string }> = {
   anthropic: { url: "https://platform.claude.com/cost", page: "platform.claude.com › Cost" },
@@ -95,6 +95,7 @@ function BillItem({ id }: { id: string }) {
 const EXTRA_USES: Record<string, Record<string, string[]>> = {
   google: { เสียง: ["เสียงพากย์ Gemini (API)"] },
   elevenlabs: { เสียง: ["เสียงพากย์คลิป (อ้อม / สมชาย)"] },
+  paxa: { เสียง: ["เสียงพากย์คลิป ไทย อังกฤษ จีน"] },
   gcp: { วิดีโอ: ["ทำวิดีโอทุกแบบ (Remotion · ตัดต่อคลิป)"], เสียง: ["เสียงพากย์ Gemini ทาง Cloud"], การ์ด: ["การ์ดสรุป ตาราง และ PDF ใบเสนอ"] },
 };
 const KIND_LABEL: Record<string, string> = { text: "ข้อความ", image: "รูปภาพ", judge: "ตัดสิน" };
@@ -301,7 +302,7 @@ function ProviderCard({ p, models, pending, busy, note, check, run }: {
         <form className="flex flex-wrap gap-2 rounded-xl border border-[var(--bot-line)] p-3" onSubmit={(e) => { e.preventDefault(); if (draft.trim() && !pending) save(); }}>
           <input
             type="password" autoComplete="off" spellCheck={false} autoFocus value={draft} onChange={(e) => setDraft(e.target.value)}
-            placeholder={`วางกุญแจ API ของ ${nameOf(p.id)}`} aria-label={`กุญแจ ${nameOf(p.id)}`}
+            placeholder={p.id === "paxa" ? "pxa_…" : `วางกุญแจ API ของ ${nameOf(p.id)}`} aria-label={`กุญแจ ${nameOf(p.id)}`}
             className={`min-w-0 flex-1 basis-56 font-mono placeholder:font-sans ${fieldClass}`}
           />
           {p.held && <Button variant="quiet" onClick={() => { setAdding(false); setDraft(""); }}>ยกเลิก</Button>}
