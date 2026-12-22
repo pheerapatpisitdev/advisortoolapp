@@ -292,6 +292,7 @@ export const ADMIN_SECTIONS: MenuGroup[] = [
       { href: "/admin/wallet", label: "กระเป๋าเงิน", icon: "wallet", hue: "#2b5f80", keywords: "ประวัติเติมเงิน topups ยอดคงเหลือ" },
       { href: "/admin/prices", label: "ราคาและโปรโมชัน", icon: "tag", hue: "#2b6a7a", keywords: "ค่าสมาชิก โปรโมชั่น" },
       { href: "/admin/stats", label: "การใช้งานและค่า AI", icon: "chart", hue: "#4f2f82", keywords: "กำไร สถิติ รายงาน ต้นทุน ค่าใช้จ่าย" },
+      { href: "/admin/studio-stats", label: "สถิติสตูดิโอ", icon: "studio", hue: "#2e5a80", keywords: "studio วิดีโอ การใช้งาน รายงาน" },
     ],
   },
   {

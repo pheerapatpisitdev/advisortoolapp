@@ -4,7 +4,7 @@ import { kingclubNames } from "@/lib/auth/kingclub";
 import { boardOf } from "@/lib/quote-video/board";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { calculatorName } from "./calculators";
-import { buildStats, ROUND_TOOL, WHO_FROM, type Stats } from "./usage";
+import { buildStats, ROUND_TOOL, WHO_FROM, type Stats, type StatsInput } from "./usage";
 
 /**
  * Reads every row usage.ts counts, for one period, and counts them. Paged: the AI ledger alone
@@ -33,6 +33,11 @@ export async function all(what: string, page: (from: number, to: number) => Prom
 }
 
 export async function readStats(from: Date, to: Date, now = new Date()): Promise<Stats> {
+  return buildStats(await readStatsInput(from, to, now));
+}
+
+/** The rows themselves, for a count of its own kind (studio.ts). */
+export async function readStatsInput(from: Date, to: Date, now = new Date()): Promise<StatsInput> {
   const db = supabaseAdmin();
   const lo = from.toISOString();
   const hi = to.toISOString();
@@ -63,7 +68,7 @@ export async function readStats(from: Date, to: Date, now = new Date()): Promise
       .gte("created_at", lo).lt("created_at", hi).order("created_at").order("id").range(a, b)),
   ]);
 
-  return buildStats({
+  return {
     from, to, now,
     ledger: ledger.map((r) => ({ task: str(r.task), agentId: str(r.agent_id) || null, askId: str(r.ask_id) || null, thb: Number(r.cost_thb ?? 0), at: str(r.created_at) })),
     rounds: rounds.map((r) => ({ action: str(r.action), agentId: str(r.agent_id), at: str(r.at) })),
@@ -73,7 +78,7 @@ export async function readStats(from: Date, to: Date, now = new Date()): Promise
     sends: sends.map((r) => ({ agentId: str(r.created_by), at: str(r.created_at) })),
     opens: opens.map((r) => ({ agentId: str(r.agent_id), name: calculatorName(str(r.tool)) ?? str(r.tool), at: str(r.at) })),
     wallet: wallet.map((r) => ({ agentId: str(r.agent_id), kind: str(r.kind), satang: Number(r.amount_satang ?? 0), at: str(r.created_at) })),
-  });
+  };
 }
 
 export interface Who { name: string; code: string | null; room: string | null; unit: string | null; member: boolean }

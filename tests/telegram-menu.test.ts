@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const owner = vi.hoisted(() => ({ linkTelegramFrom: vi.fn(), ownerTelegramChat: vi.fn() }));
 vi.mock("@/lib/line/owner-alert", () => owner);
-const tg = vi.hoisted(() => ({ sendTelegram: vi.fn(), answerButton: vi.fn(), setOwnerMenu: vi.fn(), webhookUrl: vi.fn() }));
+const tg = vi.hoisted(() => ({ sendTelegram: vi.fn(), answerButton: vi.fn(), setOwnerMenu: vi.fn(), webhookUrl: vi.fn(), ownerCommands: vi.fn() }));
 vi.mock("@/lib/telegram/client", async (orig) => ({ ...(await orig<typeof import("@/lib/telegram/client")>()), ...tg }));
 const reports = vi.hoisted(() => ({
   todayReport: vi.fn(async () => "TODAY"), aiReport: vi.fn(async () => "AI"), topUpReport: vi.fn(async () => "TOPUP"),
@@ -30,13 +30,15 @@ describe("what the owner asks the bot", () => {
     expect(askedFor(press("m:delete-all"))).toBeNull();
     expect(askedFor({ update_id: 3 })).toBeNull();
   });
-  it("lists all seven menus, as commands and as buttons two to a row", () => {
+  it("lists the Studio page and all seven menus, as commands and as buttons two to a row", () => {
     expect(MENU.map((m) => m.key)).toEqual(["today", "ai", "topup", "who", "members", "status", "week"]);
-    expect(COMMANDS.map((c) => c.command)).toEqual(["menu", "today", "ai", "topup", "who", "members", "status", "week"]);
+    expect(COMMANDS.map((c) => c.command)).toEqual(["menu", "studio", "today", "ai", "topup", "who", "members", "status", "week"]);
     for (const c of COMMANDS) expect(c.command).toMatch(/^[a-z0-9_]{1,32}$/);
     const rows = menuButtons();
-    expect(rows.flat()).toHaveLength(7);
+    expect(rows.flat()).toHaveLength(8);
     expect(rows.every((r) => r.length <= 2)).toBe(true);
+    expect(rows[0]).toEqual([{ text: expect.stringContaining("สตูดิโอ"), web_app: { url: expect.stringMatching(/^https:.*\/telegram\/studio$/) } }]);
+    expect(askedFor(msg("/studio"))).toBe("studio");
   });
   it("takes private chats only", () => {
     expect(chatOf(msg("/ai"))).toBe("111");
@@ -110,11 +112,20 @@ describe("the menu set up by itself", () => {
   it("does nothing when it is set up already, or no chat is linked", async () => {
     const { siteUrl } = await import("@/lib/site-url");
     tg.webhookUrl.mockResolvedValue(siteUrl("/api/telegram"));
+    tg.ownerCommands.mockResolvedValue(COMMANDS);
     expect(await ensureOwnerMenu()).toBe("already");
     owner.ownerTelegramChat.mockResolvedValue(null);
     expect(await ensureOwnerMenu()).toBe("not-linked");
     expect(tg.setOwnerMenu).not.toHaveBeenCalled();
     expect(tg.sendTelegram).not.toHaveBeenCalled();
+  });
+
+  it("sets it up again when the menu has changed since", async () => {
+    const { siteUrl } = await import("@/lib/site-url");
+    tg.webhookUrl.mockResolvedValue(siteUrl("/api/telegram"));
+    tg.ownerCommands.mockResolvedValue(COMMANDS.filter((c) => c.command !== "studio"));
+    expect(await ensureOwnerMenu()).toBe("set-up");
+    expect(tg.setOwnerMenu).toHaveBeenCalledTimes(1);
   });
 
   it("never throws", async () => {

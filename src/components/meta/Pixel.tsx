@@ -23,7 +23,8 @@ const CALCULATORS = new Set([
 ]);
 
 function skipped(path: string): boolean {
-  return path.startsWith("/admin") || path.startsWith("/studio");
+  // the owner's pages in Telegram carry their sign-in in the address, which no pixel may read
+  return path.startsWith("/admin") || path.startsWith("/studio") || path.startsWith("/telegram");
 }
 
 export function MetaPixel() {

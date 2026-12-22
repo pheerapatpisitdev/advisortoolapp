@@ -1,6 +1,6 @@
 import { siteUrl } from "@/lib/site-url";
 import { linkTelegramFrom, ownerTelegramChat } from "@/lib/line/owner-alert";
-import { answerButton, sendTelegram, setOwnerMenu, telegramReady, webhookUrl, type Buttons, type TelegramUpdate } from "./client";
+import { answerButton, ownerCommands, sendTelegram, setOwnerMenu, telegramReady, webhookUrl, type Button, type Buttons, type TelegramUpdate } from "./client";
 import { aiReport, membersReport, statusReport, todayReport, topUpReport, weekReport, whoReport } from "./dashboard";
 
 /**
@@ -21,24 +21,29 @@ export const MENU: { key: MenuKey; label: string; description: string; report: (
   { key: "week", label: "📈 สรุป 7 วัน", description: "สรุปตัวเลข 7 วันล่าสุด", report: weekReport },
 ];
 
+/** สถิติสตูดิโอ as a full page inside Telegram (owner chose ก, 2026-12-22, mockup https://claude.ai/artifact/WbRojLfBfqCFQoaafbZdCC) */
+export const STUDIO_PATH = "/telegram/studio";
+const studioButton = (): Button => ({ text: "🎬 สตูดิโอ (เปิดหน้าสถิติ)", web_app: { url: siteUrl(STUDIO_PATH) } });
+
 /** the commands under the chat's ☰ เมนู button, /menu first */
 export const COMMANDS = [
   { command: "menu", description: "เปิดเมนูแดชบอร์ด" },
+  { command: "studio", description: "สถิติการใช้งานสตูดิโอ" },
   ...MENU.map((m) => ({ command: m.key, description: m.description })),
 ];
 
-/** the buttons under every answer, two to a row, so the next figure is one press away */
+/** the buttons under every answer, the Studio page first, then two to a row, so the next figure is one press away */
 export function menuButtons(): Buttons {
-  const rows: Buttons = [];
+  const rows: Buttons = [[studioButton()]];
   for (let i = 0; i < MENU.length; i += 2) rows.push(MENU.slice(i, i + 2).map((m) => ({ text: m.label, callback_data: `m:${m.key}` })));
   return rows;
 }
 
 /**
- * What a message or a press asks for: a menu key, "menu" for the list itself, or null when it is
+ * What a message or a press asks for: a menu key, "menu" for the list itself, "studio" for the page's button, or null when it is
  * not for the menu. A command may carry the bot's name (/ai@SomeBot) and anything after it.
  */
-export function askedFor(update: TelegramUpdate): MenuKey | "menu" | null {
+export function askedFor(update: TelegramUpdate): MenuKey | "menu" | "studio" | null {
   const data = update.callback_query?.data;
   if (data?.startsWith("m:")) {
     const key = data.slice(2);
@@ -47,6 +52,7 @@ export function askedFor(update: TelegramUpdate): MenuKey | "menu" | null {
   const text = update.message?.text?.trim();
   if (!text) return null;
   const cmd = text.match(/^\/([a-z]+)(?:@\w+)?(?:\s|$)/i)?.[1]?.toLowerCase();
+  if (cmd === "studio") return "studio";
   if (cmd && MENU.some((m) => m.key === cmd)) return cmd as MenuKey;
   // /start, /menu, /help and plain words all open the list
   return "menu";
@@ -82,6 +88,10 @@ export async function handleUpdate(update: TelegramUpdate, now = new Date()): Pr
       await sendTelegram(owner, MENU_TEXT, menuButtons());
       return "answered";
     }
+    if (asked === "studio") {
+      await sendTelegram(owner, "🎬 สถิติสตูดิโอ\nกดปุ่มแรกเพื่อเปิดหน้าสถิติครับ", menuButtons());
+      return "answered";
+    }
     const item = MENU.find((m) => m.key === asked)!;
     const text = await item.report(now).catch((e) => {
       console.error(`[telegram-menu] ${asked} not made:`, e);
@@ -98,14 +108,18 @@ export async function handleUpdate(update: TelegramUpdate, now = new Date()): Pr
 /**
  * The menu set up without anyone pressing anything (owner, 2026-12-15: "คุณติดตั้งให้เลยไม่ได้เหรอ"):
  * run with the AI health check every 30 minutes. When the owner's chat is linked and Telegram is
- * not yet sending the bot's messages here (a new deploy, or a new bot token), it sets the menu up
- * and sends it once; otherwise it does nothing. Never throws.
+ * not yet sending the bot's messages here (a new deploy, or a new bot token), or a command was added
+ * since the menu was set (สตูดิโอ, 2026-12-22), it sets the menu up and sends it once; otherwise it
+ * does nothing. Never throws.
  */
 export async function ensureOwnerMenu(): Promise<"set-up" | "already" | "not-linked" | "no-bot" | "failed"> {
   try {
     if (!telegramReady()) return "no-bot";
-    if (!(await ownerTelegramChat())) return "not-linked";
-    if ((await webhookUrl()) === siteUrl("/api/telegram")) return "already";
+    const owner = await ownerTelegramChat();
+    if (!owner) return "not-linked";
+    // by name alone: a description Telegram stored a little differently would send the menu every 30 minutes
+    const names = (list: { command: string }[]) => list.map((c) => c.command).join(" ");
+    if ((await webhookUrl()) === siteUrl("/api/telegram") && names(await ownerCommands(owner)) === names(COMMANDS)) return "already";
     return (await setUpOwnerMenu()) === "done" ? "set-up" : "not-linked";
   } catch (e) {
     console.error("[telegram-menu] menu not set up by itself:", e);
@@ -114,7 +128,7 @@ export async function ensureOwnerMenu(): Promise<"set-up" | "already" | "not-lin
 }
 
 /**
- * Points the bot's messages at this site and puts the seven commands under the owner's ☰ เมนู
+ * Points the bot's messages at this site and puts the commands under the owner's ☰ เมนู
  * (ติดตั้งเมนูในแชต on /admin/telegram, or ensureOwnerMenu). Needs a linked chat: the commands are
  * shown in that chat only.
  */

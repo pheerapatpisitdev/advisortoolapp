@@ -9,7 +9,7 @@
  * Telegram sends freely: no monthly quota like LINE's 300 pushes.
  */
 
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 const API = "https://api.telegram.org";
 /** Telegram takes at most this many characters in one message */
@@ -44,8 +44,9 @@ export function fitText(text: string): string {
   return chars.length <= MAX_TEXT ? text : `${chars.slice(0, MAX_TEXT - 1).join("")}…`;
 }
 
-/** A row of buttons under a message; each sends `data` back to the bot when pressed. */
-export type Buttons = { text: string; callback_data: string }[][];
+/** Rows of buttons under a message: each sends `callback_data` back to the bot, or opens a page inside Telegram. */
+export type Button = { text: string; callback_data: string } | { text: string; web_app: { url: string } };
+export type Buttons = Button[][];
 
 /** One plain-text message to a chat; links stay tappable, no previews. */
 export async function sendTelegram(chatId: string, text: string, buttons?: Buttons): Promise<void> {
@@ -75,6 +76,39 @@ export function isWebhookSecret(got: string | null): boolean {
   const want = Buffer.from(webhookSecret());
   const have = Buffer.from(got);
   return have.length === want.length && timingSafeEqual(have, want);
+}
+
+/** how long a page opened from the bot may go on reading before it must be opened again */
+export const PAGE_HOURS = 12;
+
+/**
+ * Whose Telegram opened a page inside the app (web_app), read from the initData Telegram gives the
+ * page: signed with the bot's token, so nobody else can make one. Null when the signature is wrong,
+ * it is older than PAGE_HOURS, or no user is in it. A private chat's id is its user's id, so this is
+ * compared with the owner's linked chat.
+ */
+export function openedBy(initData: unknown, now = new Date()): string | null {
+  if (typeof initData !== "string" || !initData || initData.length > 8192 || !telegramReady()) return null;
+  const fields = new URLSearchParams(initData);
+  const got = fields.get("hash") ?? "";
+  if (!/^[a-f0-9]{64}$/.test(got)) return null;
+  const check = [...fields.entries()].filter(([k]) => k !== "hash").map(([k, v]) => `${k}=${v}`).sort().join("\n");
+  const key = createHmac("sha256", "WebAppData").update(token()).digest();
+  const want = createHmac("sha256", key).update(check).digest();
+  if (!timingSafeEqual(want, Buffer.from(got, "hex"))) return null;
+  const age = now.getTime() / 1000 - Number(fields.get("auth_date"));
+  if (!Number.isFinite(age) || age > PAGE_HOURS * 3600 || age < -300) return null;
+  try {
+    const id = (JSON.parse(fields.get("user") ?? "null") as { id?: unknown } | null)?.id;
+    return typeof id === "number" && Number.isSafeInteger(id) && id > 0 ? String(id) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The commands now under the owner's ☰ เมนู, to tell whether a newer list is waiting to be set. */
+export async function ownerCommands(chatId: string): Promise<{ command: string; description: string }[]> {
+  return call("getMyCommands", { scope: { type: "chat", chat_id: chatId } });
 }
 
 /** The commands shown under the chat's ☰ เมนู button, for the owner's chat only. */

@@ -48,7 +48,7 @@ function TelegramLink({ tg }: { tg: OwnerLine["telegram"] }) {
           <p><Pill tone="ok">ผูกแล้ว</Pill>{tg.linkedAt && <span className="ml-2 text-[var(--bot-ink-mute)]">เมื่อ {when(tg.linkedAt)}</span>}</p>
           <p>แจ้งเตือนหลังบ้านทั้งหมดไปที่ Telegram นี้</p>
           <p className="text-[var(--bot-ink-mute)]">
-            เมนูแดชบอร์ดในแชต: ภาพรวมวันนี้ · ค่า AI · เติมเงิน · ใครใช้งานวันนี้ · สมาชิกใหม่ · สถานะ AI · สรุป 7 วัน
+            เมนูแดชบอร์ดในแชต: สตูดิโอ (เปิดเป็นหน้าเต็ม) · ภาพรวมวันนี้ · ค่า AI · เติมเงิน · ใครใช้งานวันนี้ · สมาชิกใหม่ · สถานะ AI · สรุป 7 วัน
             — ระบบติดตั้งให้เองภายใน 30 นาที หรือกดปุ่มเพื่อติดตั้งทันที บอตตอบเฉพาะแชตที่ผูกไว้ และดูได้อย่างเดียว
           </p>
           <div className="flex flex-wrap gap-2">

@@ -36,6 +36,18 @@ export function clipTopic(input: unknown): string {
 const LENGTH_WORD: Record<string, string> = { short: "สั้น", full: "เต็ม", long: "90 วิ", max: "2 นาที" };
 const SIZE_WORD: Record<string, string> = { portrait: "แนวตั้ง 9:16", square: "จัตุรัส 1:1", landscape: "แนวนอน 16:9" };
 
+/** the look alone, in the board's words: ปกติ, แอนิเมชัน, ไวท์บอร์ด, Motion, or a คลิปตามโจทย์'s own; a คลิปเล่าเรื่อง has none to name */
+export function clipLookName(input: unknown): string {
+  const i = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
+  if (i.fhc) return "Motion";
+  const board = boardOf(i);
+  if (board === "story") return "";
+  if (board === "prompt") {
+    return i.design === "motion" ? "โมชันกราฟิก" : i.design === "stage" ? "ละครตัวเส้น" : PICTURE_STYLES.find((s) => s.id === i.style)?.name ?? "";
+  }
+  return i.style === "motion" ? "Motion" : i.style === "chat" ? "แชท" : i.art === "stick" ? "แอนิเมชัน" : i.art === "whiteboard" ? "ไวท์บอร์ด" : "ปกติ";
+}
+
 /**
  * How a finished clip looks, in the words of the board's หน้าตาวิดีโอ, for its own 🎞️ line in the owner's
  * alerts (owner chose ข, 2026-12-22, mockup https://claude.ai/artifact/NNaUhwnfGFTj9FvNptBNZx): ปกติ,
@@ -45,17 +57,11 @@ const SIZE_WORD: Record<string, string> = { portrait: "แนวตั้ง 9:1
 export function clipLook(input: unknown): string {
   const i = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
   const size = SIZE_WORD[str(i.size)] ?? SIZE_WORD.portrait;
-  if (i.fhc) return ["Motion", size].join(" · ");
+  const look = clipLookName(i);
   const board = boardOf(i);
-  if (board === "story") return size;
-  if (board === "prompt") {
-    const look = i.design === "motion" ? "โมชันกราฟิก" : i.design === "stage" ? "ละครตัวเส้น"
-      : PICTURE_STYLES.find((s) => s.id === i.style)?.name ?? "";
-    return [look, size].filter(Boolean).join(" · ");
-  }
+  if (i.fhc || board === "story" || board === "prompt") return [look, size].filter(Boolean).join(" · ");
   // วิดีโอนำเสนอ and วิดีโอโฆษณา: a สูตรคลิป Motion clip is named by its recipe and runs its own length, as the board shows it
   const recipe = i.style === "motion" ? readRecipe(i.recipe) : undefined;
-  const look = i.style === "motion" ? "Motion" : i.style === "chat" ? "แชท" : i.art === "stick" ? "แอนิเมชัน" : i.art === "whiteboard" ? "ไวท์บอร์ด" : "ปกติ";
   const all4 = i.product === "IHEALTHY" && i.allPlans ? "เทียบ 4 แผน" : "";
   const length = recipe ? RECIPE_NAMES[recipe] : LENGTH_WORD[str(i.length)] ?? LENGTH_WORD.full;
   // แอนิเมชัน and ไวท์บอร์ด draw no photo (the board offers it only without art)
