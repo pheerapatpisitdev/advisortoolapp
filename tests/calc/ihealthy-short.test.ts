@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { billPartsOf } from "@/lib/ihealthy-bill";
+import { includedOn } from "@/lib/ihealthy-bill";
 import { brochureSheet, missingCategories } from "@/lib/ihealthy-brochure";
-import { billLines } from "@/lib/ihealthy-brochure-rows";
 import { iHealthyCard } from "@/lib/ihealthy-card";
 import { iHealthyCompareCard } from "@/lib/ihealthy-compare-card";
 import { compareCardPath } from "@/lib/ihealthy-compare-link";
@@ -31,7 +30,7 @@ function short(q: URLSearchParams, pick?: string) {
   const plans = keep.map((i) => facts.plans[i]);
   return shortSheet(card, {
     keep, w, table, heading: "H",
-    split: billLines(table, v, plans.map((p) => p.code), "base", billPartsOf(q, w), card.lang),
+    included: includedOn(q, w, card.lang, WHILE_CURRENT),
     riders: iHealthyCard(q, WHILE_CURRENT).rows.filter((r) => r.rider),
     about: {
       base: v.base, coverage: v.coverage, plans, death: card.death,
@@ -39,7 +38,6 @@ function short(q: URLSearchParams, pick?: string) {
     },
   });
 }
-const number = (text: string) => Number(text.replace(/\D/g, ""));
 
 describe("the short quote", () => {
   it("has the rows the owner approved and no category number", () => {
@@ -76,18 +74,17 @@ describe("the short quote", () => {
     expect(opd.filter((c) => c.note).map((c) => c.note)).toEqual(Array(3).fill("วงเงินรวม/ปี"));
   });
 
-  it("adds up, on every plan and alone", () => {
+  it("prices the arrangement whole, never contract by contract", () => {
+    const card = iHealthyFullCard(query(), WHILE_CURRENT);
     const { lines } = short(query()).premium!;
-    const at = lines.findIndex((l) => l.total);
-    lines[at].cells.forEach((total, i) => {
-      expect(lines.slice(0, at).reduce((sum, l) => sum + number(l.cells[i]), 0)).toBe(number(total));
-    });
+    expect(lines.map((l) => l.label)).toEqual(["รายปี", "ราย 6 เดือน", "รายเดือน"]);
+    expect(lines.map((l) => l.cells)).toEqual(card.premiumRows.map((r) => r.cells.map((c) => c.text)));
     const one = short(query(), "Gold");
     const hero = one.short!.hero!;
-    expect("amount" in hero.premium && hero.premium.amount).toBe(one.premium!.lines.at(-1)!.cells[0]);
+    expect("amount" in hero.premium && hero.premium.amount).toBe(card.premiumRows[0].cells[3].text);
     expect("others" in hero.premium && hero.premium.others).toHaveLength(2);
-    // its other instalments are over the table, not under it as well
-    expect(one.premium!.lines.filter((l) => l.total)).toHaveLength(1);
+    // every instalment is over the table, so none is under it
+    expect(one.premium).toBeUndefined();
     expect(one.rows[0].cells[0].text).toBe("9,000 บาทต่อวัน");
   });
 

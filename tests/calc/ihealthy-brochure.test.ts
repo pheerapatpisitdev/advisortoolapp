@@ -1,14 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { billPartsOf } from "@/lib/ihealthy-bill";
+import { includedOn } from "@/lib/ihealthy-bill";
 import { bandColours, BROCHURE_WORDS, brochureRows, brochureSheet, type SheetRow } from "@/lib/ihealthy-brochure";
 import { sheetNames } from "@/lib/ihealthy-brochure-names";
-import { billLines, compareSheetRows, fullSheetRows, wholeBaht } from "@/lib/ihealthy-brochure-rows";
+import { compareSheetRows, fullSheetRows } from "@/lib/ihealthy-brochure-rows";
 import { compareLines, iHealthyCompareCard } from "@/lib/ihealthy-compare-card";
 import { compareDailyCash } from "@/lib/ihealthy-compare-premiums";
 import { iHealthyFacts, planLabel } from "@/lib/ihealthy-facts";
 import { iHealthyFullCard } from "@/lib/ihealthy-full-card";
 import { LANGS } from "@/lib/ihealthy-lang";
-import { initialFrom } from "@/lib/ihealthy-link";
 import { iHealthyTable } from "@/lib/ihealthy-table";
 import { translateFacts } from "@/lib/ihealthy-translate";
 import { WORDS } from "@/lib/ihealthy-words";
@@ -132,33 +131,22 @@ describe("the printed page", () => {
     }
   });
 
-  it("bills each contract, and the contracts come to the total to the baht", () => {
-    const riders = ["MEB:1000", "MEX:::2200", "DCI::500000", "CI123::1000000", "AP::500000", "PB:::BEYOND:40:F"];
-    const all = riders.map((r) => `&r=${encodeURIComponent(r)}`).join("");
-    for (const [extra, parts] of [["", 1], ["&r=", 0], [`&r=${encodeURIComponent(riders[0])}`, 1], [all, 6]] as const) {
-      for (const age of [22, 35, 45, 58]) {
-        for (const cover of ["", "D"]) {
-          const q = query(extra, age);
-          q.set("cover", cover);
-          // the fixed package's 50,000 baht is under what six riders need of their base plan
-          if (parts === 6) { q.set("base", "WLF99H"); q.set("sa", "1000000"); }
-          const card = iHealthyFullCard(q, WHILE_CURRENT);
-          const v = initialFrom(table, Object.fromEntries(q));
-          const lines = billLines(table, v, CODES, "ฐาน", billPartsOf(q, WORDS.th, WHILE_CURRENT), "th");
-          expect(lines.length, `${extra} ${age}`).toBe(2 + parts);
-          const baht = (t: string) => Number(t.replace(/,/g, ""));
-          CODES.forEach((_, i) => {
-            const sum = lines.reduce((total, l) => total + baht(l.cells[i]), 0);
-            expect(sum, `${extra} ${age} ${cover} ${CODES[i]}`).toBe(baht(card.premiumRows[0].cells[i].text));
-          });
-        }
-      }
-    }
-  });
-
-  it("gives the baht the satang make to the lines with the most of them", () => {
-    expect(wholeBaht([670_198, 433_150, 130_000])).toEqual([6702, 4331, 1300]);
-    expect(wholeBaht([100, 200])).toEqual([1, 2]);
-    expect(wholeBaht([])).toEqual([]);
+  it("names the riders the premium pays for and the table has no row for, in every language", () => {
+    const notes = (extra: string, lang: (typeof LANGS)[number] = "th", age = 35) => {
+      const q = query(extra, age);
+      // the fixed package's 50,000 baht is under what these riders need of their base plan
+      q.set("base", "WLF99H"); q.set("sa", "1000000");
+      return includedOn(q, WORDS[lang], lang, WHILE_CURRENT);
+    };
+    // the daily cash has a row of its own
+    for (const extra of ["", "&r=", "&r=MEB:1000"]) expect(notes(extra)).toEqual([]);
+    const two = "&r=AP::500000&r=MEB:1000&r=DCI::500000";
+    const [said, ...more] = notes(two);
+    expect(more).toEqual([]);
+    expect(said).toMatch(/^เบี้ยนี้รวม .*DCI.* · .*500,000/);
+    expect(said).not.toContain("ค่าชดเชยรายวัน");
+    for (const lang of LANGS) expect(notes(two, lang)[0], lang).toMatch(/500,000.* · .*500,000/);
+    // too old for DCI: not in the premium, so not said to be
+    expect(notes("&r=DCI::500000", "th", 80)).toEqual([]);
   });
 });

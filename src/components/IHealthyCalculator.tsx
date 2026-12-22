@@ -27,7 +27,7 @@ import { PlanPicker } from "@/components/ihealthy/PlanPicker";
 import { BrochureSheet } from "@/components/ihealthy/BrochureSheet";
 import { ScreenTable } from "@/components/ihealthy/ScreenTable";
 import { brochureSheet, missingCategories } from "@/lib/ihealthy-brochure";
-import { billLines, calculatorNotes, fullSheetRows, riderParts, type SheetNames } from "@/lib/ihealthy-brochure-rows";
+import { calculatorNotes, fullSheetRows, includedNotes, type SheetNames } from "@/lib/ihealthy-brochure-rows";
 import { ONLY_WORDS, onlyPart } from "@/lib/ihealthy-only";
 import { PdfButtons, useShortPrint } from "@/components/ihealthy/PdfButtons";
 import { RealRoomSwitch, useRealRoom } from "@/components/ihealthy/RealRoomSwitch";
@@ -467,11 +467,10 @@ export function IHealthyCalculator(
   const dailyCash = standardPick === undefined ? undefined
     : answered === undefined ? standardPick.plan
     : answered.dailyCash;
-  const standardCost = priced?.standard?.premiums.find((m) => m.mode === "annual")?.total ?? 0;
-  const parts = answered ? riderParts(w, answered.riders, answered.costs)
-    : standardPlan !== null && standardCost > 0 ? [{ label: w.dailyCash(standardPlan), annual: standardCost }] : [];
+  /** the riders in the premium that the table has no row for */
+  const included = answered ? includedNotes(w, lang, answered.riders, answered.codes) : [];
   /**
-   * The brochure's table of these plans with the year's bill at its foot
+   * The brochure's table of these plans with its premiums at the foot
    * (src/lib/ihealthy-brochure.ts): the printed page's, and the one on screen.
    */
   const sheetOf = (codes: string[], brief = false) => {
@@ -501,21 +500,15 @@ export function IHealthyCalculator(
     const drawing = {
       keep: codes.map((_, i) => i),
       heading: `${w.premiumHeading} (${w.baht})`,
-      split: premiums
-        ? billLines(
-            table, { base: base.variant, sex, age, sumAssured, territory, coverage }, codes,
-            w.baseWithSum(bases(base).label, sumAssured), parts, lang,
-          )
-        : [],
     };
     if (brief) {
-      return shortSheet(source, { ...drawing, w, table, about, riders: riderRows(w, lang, dailyCash, dciRider?.sumAssured) });
+      return shortSheet(source, { ...drawing, w, table, about, included, riders: riderRows(w, lang, dailyCash, dciRider?.sumAssured) });
     }
     return brochureSheet(source, {
       ...drawing,
       notes: [
         ...calculatorNotes(table, {
-          ...about, w, lang, priced: premiums !== undefined,
+          ...about, w, lang, included, priced: premiums !== undefined,
           monthlyRefused: premiums?.some((m) => m.mode === "monthly" && codes.some((p) => m.byPlan[p] === null)) ?? false,
         }),
         ...(w.translationNote ? [w.translationNote] : []),
@@ -885,7 +878,7 @@ export function IHealthyCalculator(
             {SHORT_WORDS[lang].onlyOn(unseen.categories, unseen.plans)}
           </p>
         )}
-        {[sharedLimit, participationNote].map((said) => (
+        {[...(premiums ? included : []), sharedLimit, participationNote].map((said) => (
           <p key={said} className="mt-2 text-[0.7rem] leading-relaxed text-[var(--lg-mute)]">{said}</p>
         ))}
       </div>

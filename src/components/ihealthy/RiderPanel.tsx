@@ -2,7 +2,6 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { figure, type Lang } from "@/lib/ihealthy-lang";
 import type { PayMode } from "@/calc/types";
-import type { RiderCost } from "@/lib/ihealthy-brochure-rows";
 import { WORDS, type IHealthyWords } from "@/lib/ihealthy-words";
 import { MoneyInput } from "@/components/MoneyInput";
 import { RIDER_GROUPS } from "@/lib/ihealthy-rider-lines";
@@ -64,8 +63,6 @@ export interface Attached {
   at: string;
   premiums: { mode: PayMode; total: number }[];
   codes: string[];
-  /** each rider's own premium for a year, for the printed sheet's bill */
-  costs: RiderCost[];
   /** the plan of the standard rider as priced, or null when it is not attached at all */
   dailyCash: number | null;
   /** the ticks the engine actually priced, for the card link to name them again */
@@ -254,7 +251,6 @@ export function RiderPanel(
               at,
               premiums: result.extras,
               codes: result.extraCodes,
-              costs: result.costs,
               // What was priced, not what was ticked: a rider this age cannot buy is still
               // ticked in the fold and is not part of the arrangement anybody may be shown.
               riders: riders.filter((r) => result.extraCodes.includes(r.code)),

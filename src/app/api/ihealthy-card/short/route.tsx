@@ -1,6 +1,5 @@
 import type { NextRequest } from "next/server";
-import { billPartsOf } from "@/lib/ihealthy-bill";
-import { billLines } from "@/lib/ihealthy-brochure-rows";
+import { includedOn } from "@/lib/ihealthy-bill";
 import { iHealthyCard } from "@/lib/ihealthy-card";
 import { iHealthyFacts, planLabel } from "@/lib/ihealthy-facts";
 import { iHealthyFullCard } from "@/lib/ihealthy-full-card";
@@ -34,9 +33,7 @@ export async function GET(req: NextRequest) {
     return shortSheet(card, {
       keep, w, table,
       heading: `${w.premiumHeading} (${w.baht})`,
-      split: card.premiumRows.length > 0
-        ? billLines(table, v, plans.map((p) => p.code), w.baseWithSum(card.base.name, card.base.sum), billPartsOf(query, w), card.lang)
-        : [],
+      included: includedOn(query, w, card.lang),
       riders: iHealthyCard(query).rows.filter((r) => r.rider),
       about: {
         base: v.base, coverage: v.coverage, plans, death: card.death,

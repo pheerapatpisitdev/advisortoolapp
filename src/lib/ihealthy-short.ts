@@ -1,5 +1,5 @@
 import {
-  BROCHURE_WORDS, brochureSheet, type BrochureSheet, type PremiumLine, type SheetRow, type SheetSource,
+  BROCHURE_WORDS, brochureSheet, type BrochureSheet, type SheetRow, type SheetSource,
 } from "@/lib/ihealthy-brochure";
 import { arrangementNotes, payingNotes, type Arrangement } from "@/lib/ihealthy-brochure-rows";
 import { iHealthyFacts } from "@/lib/ihealthy-facts";
@@ -74,13 +74,13 @@ const numberOf = (label: string) => /^(\d+)\.\s/.exec(label)?.[1];
 
 export function shortSheet(
   card: SheetSource,
-  { keep, heading, split = [], riders, w, table, about, before = [] }: {
+  { keep, heading, included = [], riders, w, table, about, before = [] }: {
     /** the columns drawn, by their place on the card */
     keep: number[];
     /** over the premiums */
     heading: string;
-    /** the year's bill contract by contract, where the page has one */
-    split?: PremiumLine[];
+    /** the riders in the premium that the table has no row for (`includedNotes`) */
+    included?: string[];
     riders: RiderRow[];
     w: IHealthyWords;
     table: IHealthyTable;
@@ -116,7 +116,7 @@ export function shortSheet(
     }];
   });
 
-  const sheet = brochureSheet({ ...card, rows: [limit, ...kept] }, { keep, heading, split, notes: [] });
+  const sheet = brochureSheet({ ...card, rows: [limit, ...kept] }, { keep, heading, notes: [] });
   const benefits = sheet.rows.map((r, i): SheetRow => ({
     ...r, number: undefined, tone: tones[i],
     cells: r.label === words.opd
@@ -130,9 +130,8 @@ export function shortSheet(
   const marked = benefits.some((r) => r.cells.some((c) => c.text.includes("*")));
   const { waitingDays, specialWaitingDays } = iHealthyFacts().terms;
 
-  // one plan's instalments are over the table already: under it, only what the year is made of
-  const premium = !alone ? sheet.premium
-    : sheet.premium && split.length > 0 ? { heading, lines: sheet.premium.lines.slice(0, split.length + 1) } : undefined;
+  // one plan's instalments are over the table already
+  const premium = alone ? undefined : sheet.premium;
 
   return {
     lang, title: sheet.title, subtitle: sheet.subtitle, who: sheet.who, sex: sheet.sex, plans: sheet.plans, limit: sheet.limit,
@@ -155,6 +154,7 @@ export function shortSheet(
     },
     notes: [
       ...before,
+      ...(priced ? included : []),
       words.waiting(waitingDays, specialWaitingDays),
       ...arrangementNotes(about, w, lang),
       ...(marked ? [about.participationNote] : []),
