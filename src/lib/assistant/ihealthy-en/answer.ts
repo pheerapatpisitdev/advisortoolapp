@@ -5,13 +5,13 @@ import { hospitalReply } from "../hospitals";
 import { APPLICATION_FORM, keepGivenFigures, one, recentTurns, spoken, type Reply, type Said } from "../common";
 import type { HealthAnswer } from "../ihealthy/answer";
 import { hasHealthQuote } from "../ihealthy/quote";
-import { asksForPicture, asksShareOfBill, type HealthSlots } from "../ihealthy/route";
+import { asksForPicture, asksShareOfBill, plansNamedIn, type HealthSlots } from "../ihealthy/route";
 import { exclusionsLineEn, faqFor, HEALTH, mentionsCondition, saysNoCondition } from "./faq";
 import { HEALTH_PLAN_INFO_SYSTEM_EN, HEALTH_SMALL_TALK_SYSTEM_EN, healthFactsForEn } from "./prompts";
 import {
   cheaperEn, fullTableEn, healthMenuEn, healthQuoteEn, otherPlansEn, territoryAnswerEn,
 } from "./quote";
-import { personInEn, planNamedInEn, routeHealthEn, territoryNamedInEn } from "./route";
+import { peopleInEn, personInEn, planNamedInEn, routeHealthEn, territoryNamedInEn } from "./route";
 import { COMPANY, premiumByAgeEn, topicAnswer, topicsIn, type Asked } from "./topics";
 import { noteAfterAnswer } from "../unanswered";
 import {
@@ -134,6 +134,10 @@ async function answerOnce(
       ? { ...healthMenuEn(onward.age, onward.sex), slots: onward }
       : { ...one(ASK_DETAILS_EN), slots: onward };
   }
+  // two people or more in one message: each priced on their own menu
+  const people = peopleInEn(asked);
+  if (people.length >= 2) return pricedEach(asked, people, known, history);
+
   /**
    * The reply to the health answer's question: their condition, treatment and medication.
    * Thanked and left for the agent, once — not met with the same answer asking for it again,
@@ -163,6 +167,11 @@ async function answerOnce(
     ...(said.age !== undefined ? { age: said.age } : {}),
     ...(said.sex !== undefined ? { sex: said.sex } : {}),
   };
+  // a few plans named at once: those plans, side by side
+  const several = plansNamedIn(asked);
+  if (several.length >= 2 && told.age !== undefined && told.sex !== undefined) {
+    return { ...healthMenuEn(told.age, told.sex, new Date(), several), slots: told };
+  }
   const faq = faqFor(asked);
   if (faq) {
     const age = told.age;
@@ -241,6 +250,31 @@ async function answerOnce(
   }
   if (slots.intent === "quote") return { ...healthMenuEn(slots.age, slots.sex), slots };
   return withMenu({ ...(await smallTalk(history, slots)), slots }, history, said);
+}
+
+const WHICH_PLAN_FOR_WHOM_EN = "Which plan would you like to look at, and for whom?";
+
+/**
+ * "33 year old male, 23 year old female": the question the message asks, if it asks one the
+ * written answers cover, then a menu for each person the chat has not priced yet, then one
+ * question back. No plan buttons: a button cannot say whose plan it is. The conversation
+ * carries the first of them, as the Thai brain does for a couple.
+ */
+function pricedEach(
+  asked: string, people: { age: number; sex: "M" | "F" }[], known: HealthSlots, history: ChatMessage[],
+): HealthAnswer {
+  const slots: HealthSlots = { ...known, age: people[0].age, sex: people[0].sex };
+  const messages: Said[] = [];
+  const faq = faqFor(asked);
+  if (faq && faq.key !== "rises" && faq.key !== "documents") {
+    messages.push({ text: faq.answer() });
+    if (faq.key === "health") slots.healthAsked = true;
+  }
+  for (const p of people.filter((who) => !pricedBefore(history, who.age, who.sex))) {
+    messages.push(...healthMenuEn(p.age, p.sex).messages);
+  }
+  messages.push({ text: WHICH_PLAN_FOR_WHOM_EN });
+  return { messages, slots };
 }
 
 async function planInfo(history: ChatMessage[], slots: HealthSlots): Promise<Reply> {

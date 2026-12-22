@@ -87,6 +87,17 @@ export function planNamedIn(text: string): string | undefined {
 }
 
 /**
+ * Every plan a message names, in the sheet's order — "ขอเสนอ 3 แผน Silver Gold Platinum",
+ * "เหลือเฉพาะแผน Silver Gold Diamond". The bot used to read one of them (the first in its own
+ * list, so Platinum) and quote it alone, twice, to an agent who had asked for three (chat
+ * review 2026-11-30). Two or more is a comparison; one is `planNamedIn`'s.
+ */
+export function plansNamedIn(text: string): string[] {
+  const named = new Set(PLAN_WORDS.filter(([, re]) => re.test(text)).map(([code]) => code));
+  return iHealthyFacts().plans.map((p) => p.code).filter((code) => named.has(code));
+}
+
+/**
  * The territory a message asks for, as the rate table spells it.
  *
  * "ต่างประเทศ" reads as ทั่วโลก rather than as เอเชีย: it is the wider of the two, and a

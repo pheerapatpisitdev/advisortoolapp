@@ -21,7 +21,7 @@ import {
 } from "./quote";
 import {
   asksForPicture, asksFullTable, asksOtherPlans, asksShareOfBill, planNamedIn, routeHealth, territoryNamedIn,
-  type HealthSlots,
+  plansNamedIn, type HealthSlots,
 } from "./route";
 
 /** One answer from the health brain, and what it should remember next turn. */
@@ -116,6 +116,17 @@ export async function answerHealth(
     const sex = sexIn(asked) ?? pair?.sex ?? known.sex;
     if (age !== undefined && sex !== undefined) {
       return { ...fullTable({ ...known, age, sex }), slots: { ...known, age, sex } };
+    }
+  }
+
+  // a few plans named at once — "ขอเสนอ 3 แผน Silver Gold Platinum": those plans, side by side
+  const several = plansNamedIn(asked);
+  if (several.length >= 2) {
+    const pair = peopleIn(asked)[0];
+    const age = ageIn(asked) ?? pair?.age ?? known.age;
+    const sex = sexIn(asked) ?? pair?.sex ?? known.sex;
+    if (age !== undefined && sex !== undefined) {
+      return { ...healthMenu(age, sex, new Date(), several), slots: { ...known, age, sex } };
     }
   }
 

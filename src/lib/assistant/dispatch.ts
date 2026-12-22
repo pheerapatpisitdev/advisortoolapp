@@ -280,6 +280,27 @@ function withoutPdf(stored: WithPdf<AnySlots>): AnySlots {
  * Every reader below matches on neighbours — "ญ42", "เพศหญิงอายุ53" — and one of these between
  * them made the message read as nothing, or as the wrong sex (LINE, 2026-10-07 and 10-09).
  */
+/** What was said to this plan so far, with this message: the plan's own name said again keeps it. */
+function heldFor(stored: AnySlots | null, kind: NonNullable<Undecided["asking"]>["kind"], asked: string): string {
+  const asking = stored?.product === "undecided" ? stored.asking : undefined;
+  return asking?.kind === kind ? `${asking.text}\n${asked}`.slice(-600) : asked;
+}
+
+/**
+ * The slots after a plan with no brain answered: a conversation that was settled stays as it
+ * was; otherwise the plan's question, if it asked one, is held for the next message.
+ */
+function stillAsking(
+  stored: AnySlots | null, priced: boolean, kind: NonNullable<Undecided["asking"]>["kind"], text: string,
+  plan?: { code?: string; label?: string },
+): AnySlots {
+  if (stored && stored.product !== "undecided") return stored;
+  const kept: Undecided = { ...(stored ?? {}), product: "undecided", ...personIn(stored) };
+  delete kept.asking;
+  if (!priced) kept.asking = { kind, ...(plan?.code ? { code: plan.code, label: plan.label } : {}), text };
+  return kept;
+}
+
 export function withoutInvisible(text: string): string {
   return text.replace(/[\u200b-\u200d\u2060\ufeff]/g, "");
 }
@@ -337,13 +358,14 @@ async function routeAny(
    * distinctive enough to act on, and the conversation's slots ride through untouched.
    */
   if (pensionNamedIn(asked) && asksPensionPrice(asked)) {
-    const priced = pricePension(asked);
+    const said = heldFor(stored, "pension", asked);
+    const priced = pricePension(said);
     return {
       // the price, and under it the yearly table as a picture
       messages: [{ text: writtenFor(channel, priced.text), ...(priced.cards?.[0] ? { card: priced.cards[0] } : {}) }],
       priced: priced.priced,
       ...(priced.guide?.length ? { guide: priced.guide } : {}),
-      slots: stored ?? { product: "undecided", ...personIn(stored) },
+      slots: stillAsking(stored, priced.priced, "pension", said),
     };
   }
 
@@ -353,7 +375,8 @@ async function routeAny(
    * as its own sum, and nothing about the conversation it interrupts has to change.
    */
   if (ci123NamedIn(asked) && asksCi123Price(asked)) {
-    const priced = priceCi123(asked);
+    const said = heldFor(stored, "ci123", asked);
+    const priced = priceCi123(said);
     // "CI123 ชาย 35 ทุน 1 ล้าน บริษัทอะไร" is two questions, and the second is not left unanswered
     const company = asksAboutCompany(asked) ? [{ text: writtenFor(channel, aboutCompany(asked)) }] : [];
     return {
@@ -363,7 +386,7 @@ async function routeAny(
       ],
       priced: priced.priced,
       ...(priced.guide?.length ? { guide: priced.guide } : {}),
-      slots: stored ?? { product: "undecided", ...personIn(stored) },
+      slots: stillAsking(stored, priced.priced, "ci123", said),
     };
   }
 
@@ -373,7 +396,8 @@ async function routeAny(
    * "ประกันมะเร็ง ทุน 1 ล้าน" as its own sum. The /cancer page's own chat message lands here.
    */
   if (cancerNamedIn(asked) && asksCancerPrice(asked)) {
-    const priced = priceCancer(asked);
+    const said = heldFor(stored, "cancer", asked);
+    const priced = priceCancer(said);
     const company = asksAboutCompany(asked) ? [{ text: writtenFor(channel, aboutCompany(asked)) }] : [];
     return {
       messages: [
@@ -382,7 +406,33 @@ async function routeAny(
       ],
       priced: priced.priced,
       ...(priced.guide?.length ? { guide: priced.guide } : {}),
-      slots: stored ?? { product: "undecided", ...personIn(stored) },
+      slots: stillAsking(stored, priced.priced, "cancer", said),
+    };
+  }
+
+  /**
+   * The answer to a plan's own question. "ขอเบี้ยประกันบำนาญชายอายุ 41 ปี" was asked for the
+   * monthly pension, the age it starts and how it is paid; "เดือนละ 10,000 บาทจ่ายจนถึงอายุ 60
+   * ปี" named no plan, and was met with the menu of three other plans (chat review
+   * 2026-11-30). Read together with what came before it, it prices the plan or asks for what
+   * is still missing. A plan or a subject named instead is a change of mind and goes its own
+   * way; PA keeps its own memory (`lastWasPa`).
+   */
+  const asking = stored?.product === "undecided" ? stored.asking : undefined;
+  // a subject word is no way out: "จ่าย 6 ปี" sounds like Life Protect and answers the pension's question
+  if (asking && !productNamedIn(asked) && !planNamedIn(asked) && !pickedFromMenu(asked)
+      && !pensionNamedIn(asked) && !ci123NamedIn(asked) && !cancerNamedIn(asked) && !paNamedIn(asked)) {
+    const text = `${asking.text}\n${asked}`.slice(-600);
+    if (asking.kind === "plan" && asking.code && asking.label) {
+      const priced = priceNamedPlan(text, asking.code, asking.label);
+      return { ...pricedAnswer(priced, channel), slots: stillAsking(stored, priced.priced, "plan", text, asking) };
+    }
+    const priced = asking.kind === "pension" ? pricePension(text) : asking.kind === "ci123" ? priceCi123(text) : priceCancer(text);
+    return {
+      messages: [{ text: writtenFor(channel, priced.text), ...(priced.cards?.[0] ? { card: priced.cards[0] } : {}) }],
+      priced: priced.priced,
+      ...(priced.guide?.length ? { guide: priced.guide } : {}),
+      slots: stillAsking(stored, priced.priced, asking.kind, text),
     };
   }
 
@@ -447,8 +497,8 @@ async function routeAny(
     const priced = priceNamedPlan(asked, other.code, other.label);
     return {
       ...pricedAnswer(priced, channel),
-      // a plan without a brain carries no conversation, so nothing is held between turns
-      slots: { product: "undecided", ...personIn(stored) },
+      // a plan without a brain carries no conversation: only its unanswered question is held
+      slots: { product: "undecided", ...personIn(stored), ...(priced.priced ? {} : { asking: { kind: "plan" as const, ...other, text: asked } }) },
     };
   }
 

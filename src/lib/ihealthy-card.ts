@@ -153,7 +153,10 @@ export function iHealthyCard(query: URLSearchParams, today: Date = new Date()): 
    * never the one left out.
    */
   const order = facts.plans.map((p) => p.code);
-  const shown = query.get("fit") === "phone" ? phoneColumns(order, sellable, v.plan) : order;
+  // the plans the customer named, when they named a few: the bot's menu of just those
+  const namedPlans = (query.get("plans") ?? "").split(",").filter((code) => sellable.includes(code));
+  const shown = namedPlans.length >= 2 ? order.filter((code) => namedPlans.includes(code))
+    : query.get("fit") === "phone" ? phoneColumns(order, sellable, v.plan) : order;
   const drawn = facts.plans.filter((p) => shown.includes(p.code));
   const arrangement = {
     base: v.base, age: v.age, sex: v.sex, sumAssured: v.sumAssured,
