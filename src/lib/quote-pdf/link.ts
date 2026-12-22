@@ -79,8 +79,8 @@ export function planInitialFrom(page: PlanPage, query: Query, today: Date = new 
   return { age, sex, sumAssured, variant };
 }
 
-/** The iHealthy pages' own print layout; 1: the brochure's look (owner, 2026-12-16). 2: the short quote beside it (2026-12-17). */
-const IHEALTHY_PDF_REVISION = 2;
+/** The iHealthy pages' own print layout; 1: the brochure's look (owner, 2026-12-16). 2: the short quote beside it (2026-12-17). 3: no split bill, and the dots before the conditions drawn (2026-12-22). */
+const IHEALTHY_PDF_REVISION = 3;
 
 /**
  * The `v` a PDF is cached under. The iHealthy pages carry a revision of their own beside the

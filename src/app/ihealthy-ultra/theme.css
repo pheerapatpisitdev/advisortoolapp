@@ -144,7 +144,12 @@
     display: block; padding: 0; font-size: 9.5px; font-weight: 600; line-height: 1.5;
     color: var(--bot-navy); break-after: avoid;
   }
-  .ihu-terms summary::before { content: "● "; color: var(--bot-sand-line); }
+  /* drawn, not typed: the Thai faces have no ● and the server's Chrome printed an empty box. */
+  .ihu-terms summary::before {
+    content: ""; display: inline-block; width: 5px; height: 5px; margin-right: 5px;
+    border-radius: 50%; vertical-align: middle;
+    background: var(--bot-sand-line); print-color-adjust: exact; -webkit-print-color-adjust: exact;
+  }
   .ihu-terms details > div { padding: 1px 0 0 12px; font-size: 8.5px; line-height: 1.6; }
   .ihu-terms details > div :is(p, li) { font-size: inherit; line-height: inherit; }
   .ihu-terms details > div ul { margin-top: 2px; display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 14px; }
