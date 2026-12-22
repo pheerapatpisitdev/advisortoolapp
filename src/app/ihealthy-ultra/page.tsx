@@ -16,7 +16,6 @@ import type { Attached } from "@/components/ihealthy/RiderPanel";
 import { LangSwitch } from "@/components/ihealthy/LangSwitch";
 import { HTML_LANG, LANG_COOKIE, parseLang, type Lang } from "@/lib/ihealthy-lang";
 import { WORDS } from "@/lib/ihealthy-words";
-import { riderCosts } from "@/lib/ihealthy-bill";
 import { sheetNames } from "@/lib/ihealthy-brochure-names";
 import { compareLines } from "@/lib/ihealthy-compare-card";
 import { shareRows } from "@/lib/ihealthy-share-lines";
@@ -64,7 +63,6 @@ function foldQuote(standardCode: string, initial: IHealthyInitial): Attached | u
     at: arrangementKey(request),
     premiums: priced.extras,
     codes: priced.extraCodes,
-    costs: riderCosts({ ...request, riders: initial.riders }),
     riders: initial.riders.filter((r) => priced.extraCodes.includes(r.code)),
     dailyCash: attached,
     deathBenefit: priced.deathBenefit,

@@ -1,11 +1,10 @@
 import { benefitCell } from "@/components/ihealthy/BenefitTable";
-import type { PremiumLine } from "@/lib/ihealthy-brochure";
+import { BROCHURE_WORDS } from "@/lib/ihealthy-brochure";
 import { compareCells, visibleLines, type CompareLine } from "@/lib/ihealthy-compare";
 import { planLabel, isHeading, type IHealthyFacts } from "@/lib/ihealthy-facts";
 import type { FullTableRow } from "@/lib/ihealthy-full-card";
 import { figure, type Lang } from "@/lib/ihealthy-lang";
-import { iHealthyPricing, type IHealthyChoice } from "@/lib/ihealthy-quote";
-import { riderShortName } from "@/lib/ihealthy-rider-lines";
+import { RIDER_GROUPS, riderShortName } from "@/lib/ihealthy-rider-lines";
 import type { AttachedRider } from "@/lib/ihealthy-rider-quote";
 import { REAL_ROOM_WORDS, realRoomText } from "@/lib/ihealthy-real-room";
 import type { IHealthyTable } from "@/lib/ihealthy-table";
@@ -103,44 +102,21 @@ export function compareSheetRows(
   return [ceilingRow(facts, plans, extras.w), ...body, ...cashRow(extras)];
 }
 
-/** A rider on the bill: what the customer reads, and its premium for a year in satang. */
-export interface BillPart { label: string; annual: number }
-
-/** A rider the engine priced and what it costs a year in satang, whichever way the quote is paid. */
-export interface RiderCost { code: string; annual: number }
-
-/** The bill's lines for these priced riders, each named with what was picked for it. */
-export const riderParts = (w: IHealthyWords, riders: AttachedRider[], costs: RiderCost[]): BillPart[] =>
-  costs.map(({ code, annual }) => {
-    const rider = riders.find((r) => r.code === code);
-    return { label: rider ? riderShortName(w, rider) : code, annual };
-  });
-
 /**
- * Satang as whole baht that add up to the total's whole baht. Each line rounded down on its own
- * left the bill a baht or two short of the sum under it; the lines with the most satang take them.
+ * What else the premium pays for, "เบี้ยนี้รวม …", said only where riders beyond the daily cash are
+ * attached: the table has a row for that one and none for the others. The bill contract by
+ * contract that used to name them is gone (owner, 2026-12-22, mockup
+ * https://claude.ai/artifact/1Xjhz9V4vEAdHyy9qsnsGB).
+ *
+ * `codes` are what the engine charged for: a tick this age may not buy is not in the premium.
  */
-export function wholeBaht(satang: number[]): number[] {
-  const baht = satang.map((s) => Math.floor(s / 100));
-  const short = Math.floor(satang.reduce((sum, s) => sum + s, 0) / 100) - baht.reduce((sum, b) => sum + b, 0);
-  const most = satang.map((s, i) => ({ i, left: s % 100 })).sort((a, b) => b.left - a.left || a.i - b.i);
-  for (const { i } of most.slice(0, short)) baht[i] += 1;
-  return baht;
-}
-
-/** A year's bill under each plan, contract by contract: the base, the health cover, each rider. */
-export function billLines(
-  table: IHealthyTable, choice: Omit<IHealthyChoice, "plan">, plans: string[], baseLabel: string, parts: BillPart[], lang: Lang,
-): PremiumLine[] {
-  const columns = plans.map((plan) => {
-    const priced = iHealthyPricing(table, { ...choice, plan });
-    const annual = (of: "base" | "rider") => priced?.[of].find((m) => m.mode === "annual")?.total;
-    const satang = [annual("base"), annual("rider"), ...parts.map((p) => p.annual)];
-    const baht = wholeBaht(satang.map((s) => s ?? 0));
-    return satang.map((s, i) => (s === undefined ? "-" : figure(baht[i], lang)));
-  });
-  return [baseLabel, "iHealthy Ultra", ...parts.map((p) => p.label)]
-    .map((label, i) => ({ label, cells: columns.map((c) => c[i]) }));
+export function includedNotes(w: IHealthyWords, lang: Lang, riders: AttachedRider[], codes: string[]): string[] {
+  const order: string[] = RIDER_GROUPS.flatMap((g) => [...g.codes]);
+  const rank = (code: string) => (order.includes(code) ? order.indexOf(code) : order.length);
+  const names = riders.filter((r) => r.code !== "MEB" && codes.includes(r.code))
+    .sort((a, b) => rank(a.code) - rank(b.code))
+    .map((r) => riderShortName(w, r));
+  return names.length > 0 ? [`${BROCHURE_WORDS[lang].included} ${names.join(" · ")}`] : [];
 }
 
 /** The arrangement a sheet is about, as its notes describe it. */
@@ -182,15 +158,18 @@ export function payingNotes(table: IHealthyTable, base: string, w: IHealthyWords
  */
 export function calculatorNotes(
   table: IHealthyTable,
-  { w, lang, priced, monthlyRefused, ...arrangement }: Arrangement & {
+  { w, lang, priced, monthlyRefused, included, ...arrangement }: Arrangement & {
     w: IHealthyWords;
     lang: Lang;
     priced: boolean;
     /** a plan whose monthly premium is under the company's floor, which the table shows as a dash */
     monthlyRefused: boolean;
+    /** the riders in the premium that the table has no row for (`includedNotes`) */
+    included: string[];
   },
 ): string[] {
   return [
+    ...(priced ? included : []),
     ...arrangementNotes(arrangement, w, lang),
     arrangement.participationNote,
     ...(priced

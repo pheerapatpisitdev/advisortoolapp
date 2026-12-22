@@ -65,18 +65,18 @@ interface BrochureWords {
   cover: string;
   /** a plan that does not pay; the sheet's own word for it */
   notCovered: string;
-  /** the year's bill added up, under its contracts */
-  yearTotal: string;
+  /** before the riders the premium pays for and the table has no row for */
+  included: string;
 }
 
 export const BROCHURE_WORDS: Record<Lang, BrochureWords> = {
-  th: { number: "หมวด", cover: "ความคุ้มครอง", notCovered: "ไม่คุ้มครอง", yearTotal: "รวมรายปี" },
-  en: { number: "No.", cover: "Benefits", notCovered: "Not covered", yearTotal: "Total per year" },
-  zh: { number: "项目", cover: "保障内容", notCovered: "不保障", yearTotal: "每年合计" },
-  ru: { number: "№", cover: "Покрытие", notCovered: "Не покрывается", yearTotal: "Итого за год" },
-  my: { number: "စဉ်", cover: "အကာအကွယ်", notCovered: "အကာအကွယ်မပေးပါ", yearTotal: "တစ်နှစ် စုစုပေါင်း" },
-  fr: { number: "N°", cover: "Garanties", notCovered: "Non couvert", yearTotal: "Total par an" },
-  de: { number: "Nr.", cover: "Leistungen", notCovered: "Nicht gedeckt", yearTotal: "Gesamt pro Jahr" },
+  th: { number: "หมวด", cover: "ความคุ้มครอง", notCovered: "ไม่คุ้มครอง", included: "เบี้ยนี้รวม" },
+  en: { number: "No.", cover: "Benefits", notCovered: "Not covered", included: "This premium includes:" },
+  zh: { number: "项目", cover: "保障内容", notCovered: "不保障", included: "此保费包含：" },
+  ru: { number: "№", cover: "Покрытие", notCovered: "Не покрывается", included: "В этот взнос входит:" },
+  my: { number: "စဉ်", cover: "အကာအကွယ်", notCovered: "အကာအကွယ်မပေးပါ", included: "ဤပရီမီယံတွင် ပါဝင်သည် -" },
+  fr: { number: "N°", cover: "Garanties", notCovered: "Non couvert", included: "Cette prime comprend :" },
+  de: { number: "Nr.", cover: "Leistungen", notCovered: "Nicht gedeckt", included: "In diesem Beitrag enthalten:" },
 };
 
 /** What a table prints where a plan does not pay. */
@@ -222,7 +222,7 @@ export function brochureRows(rows: FullTableRow[], plans: number, notCovered: st
 export interface PremiumLine {
   label: string;
   cells: string[];
-  /** the year's total, set larger on each plan's own colour */
+  /** the year's premium, set larger on each plan's own colour */
   total?: boolean;
 }
 
@@ -304,17 +304,15 @@ export interface SheetSource {
 }
 
 /**
- * The sheet of a card's table, for these of its columns. `split` is the year's bill contract by
- * contract, over a total that then says it is one.
+ * The sheet of a card's table, for these of its columns.
  */
 export function brochureSheet(
   card: SheetSource,
-  { keep, heading, split = [], notes }: {
+  { keep, heading, notes }: {
     /** the columns drawn, by their place on the card */
     keep: number[];
     /** over the premiums */
     heading: string;
-    split?: PremiumLine[];
     notes: string[];
   },
 ): BrochureSheet {
@@ -322,7 +320,7 @@ export function brochureSheet(
   const [limit, ...rows] = card.rows;
   const plans = cut(card.columns).map((c) => c.name);
   const lines = card.premiumRows.map((r, i): PremiumLine => ({
-    label: i === 0 && split.length > 0 ? BROCHURE_WORDS[card.lang].yearTotal : r.label,
+    label: r.label,
     cells: cut(r.cells).map((c) => c.text),
     ...(i === 0 ? { total: true } : {}),
   }));
@@ -338,7 +336,7 @@ export function brochureSheet(
       rows.map((r) => (r.cells.length > 0 ? { ...r, cells: cut(r.cells) } : r)),
       plans.length, BROCHURE_WORDS[card.lang].notCovered,
     ),
-    ...(lines.length > 0 ? { premium: { heading, lines: [...split, ...lines] } } : {}),
+    ...(lines.length > 0 ? { premium: { heading, lines: lines } } : {}),
     notes,
   };
 }

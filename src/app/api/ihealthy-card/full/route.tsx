@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
-import { billPartsOf } from "@/lib/ihealthy-bill";
+import { includedOn } from "@/lib/ihealthy-bill";
 import { brochureSheet } from "@/lib/ihealthy-brochure";
-import { billLines, calculatorNotes } from "@/lib/ihealthy-brochure-rows";
+import { calculatorNotes } from "@/lib/ihealthy-brochure-rows";
 import { iHealthyFacts, planLabel } from "@/lib/ihealthy-facts";
 import { iHealthyFullCard } from "@/lib/ihealthy-full-card";
 import { initialFrom } from "@/lib/ihealthy-link";
@@ -38,12 +38,9 @@ export async function GET(req: NextRequest) {
     return brochureSheet(card, {
       keep,
       heading: `${w.premiumHeading} (${w.baht})`,
-      ...(priced ? {
-        split: billLines(table, v, plans.map((p) => p.code), w.baseWithSum(card.base.name, card.base.sum), billPartsOf(query, w), card.lang),
-      } : {}),
       notes: calculatorNotes(table, {
         w, lang: card.lang, base: v.base, coverage: v.coverage, plans, death: card.death,
-        participationNote: facts.terms.participationNote, copayPercent: facts.copayPercent, priced,
+        participationNote: facts.terms.participationNote, copayPercent: facts.copayPercent, priced, included: includedOn(query, w, card.lang),
         monthlyRefused: card.premiumRows.some((r) => r.label === w.mode.monthly && keep.some((i) => r.cells[i].text === "-")),
       }),
     });
