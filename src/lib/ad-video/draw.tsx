@@ -12,6 +12,7 @@ import type { Contact } from "@/lib/quote-video/draw";
 import { fitSize } from "@/lib/quote-video/recipe-blocks";
 import type { QuoteVideoFacts } from "@/lib/quote-video/script";
 import type { AdBodyKey } from "./keys";
+import { creditOf } from "@/lib/quote-video/credit";
 
 /** the push of StoryClip.tsx (PUSH): 1.00 at the scene's start to 1.12 at its end */
 const PUSH = 0.12;
@@ -175,6 +176,8 @@ export interface AdPhotoProps {
   contact?: Contact;
   /** close: the quote's foot note (QuoteVideoFacts.footNote), under the agent */
   footNote?: string;
+  /** the agent's own credit line at the foot of every scene (บัญชีของฉัน); none when empty */
+  credit?: string;
 }
 
 /**
@@ -182,7 +185,7 @@ export interface AdPhotoProps {
  * its lower half, with the hook's headline, a body's figure on a band, or the closing words, the agent's card and the
  * quote's foot note; the credit line every clip keeps at its foot (motion.tsx).
  */
-export function AdPhotoScene({ src, t, dur, w, h, kind, headline, line: figure, cta, contact, footNote }: AdPhotoProps): ReactNode {
+export function AdPhotoScene({ src, t, dur, w, h, kind, headline, line: figure, cta, contact, footNote, credit }: AdPhotoProps): ReactNode {
   const u = w / 1080;
   const room = (1080 - SIDE * 2) * u;
   const push = 1 + PUSH * Math.min(1, Math.max(0, t / dur));
@@ -215,7 +218,7 @@ export function AdPhotoScene({ src, t, dur, w, h, kind, headline, line: figure, 
           {footLines(footNote, room)}
         </div>
       ) : null}
-      <div style={flex({ position: "absolute", left: 0, width: w, bottom: 34 * u, justifyContent: "center", fontSize: 26 * u, color: A.ink, opacity: 0.6 })}>Application by www.advisortool.app</div>
+      {creditOf({ credit }) ? <div style={flex({ position: "absolute", left: 0, width: w, bottom: 34 * u, justifyContent: "center", fontSize: 26 * u, color: A.ink, opacity: 0.6 })}>{creditOf({ credit })}</div> : null}
     </div>
   );
 }

@@ -214,7 +214,8 @@ describe("the subtitle, the pill and the agent's card", () => {
       expect(html).toContain(VIDEO_WORDS.th.contactMore);
       for (const l of VIDEO_WORDS.th.contactLines("F")) expect(html).toContain(l);
       for (const l of SMALL_PRINT) expect(html).toContain(`>${l}<`);
-      expect(html).toContain("Application by www.advisortool.app");
+      // no credit set: the foot is bare, and the site's line is gone for good (owner, 2026-12-21)
+      expect(html).not.toContain("advisortool");
       expect(html).not.toContain(" · LINE");
       expect(html).toContain(C.stGround);
       pure(html);

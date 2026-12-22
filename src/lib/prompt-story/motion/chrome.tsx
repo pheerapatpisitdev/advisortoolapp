@@ -8,6 +8,7 @@ import { abs, alpha, box, place, PROMPT } from "./css";
 import { clamp, ease, fly, r2, rise } from "./ease";
 import { fitSize } from "./fit";
 import { BARS, GEO, WIPE_W } from "./geo";
+import { creditOf } from "@/lib/quote-video/credit";
 
 /**
  * What runs over โมชันกราฟิก's scenes (owner, 2026-11-26, mockup ข round 2): the voice's subtitle, the progress bar,
@@ -124,7 +125,7 @@ export function motionContact({ contact, customer, narrator, size, t }: { contac
           {SMALL_PRINT.join(" ")}
         </div>
       </div>
-      <div style={abs({ left: 0, width: w, bottom: 27, justifyContent: "center", fontSize: 24, opacity: 0.55, color: C.mgInk })}>Application by www.advisortool.app</div>
+      {creditOf(contact) ? <div style={abs({ left: 0, width: w, bottom: 27, justifyContent: "center", fontSize: 24, opacity: 0.55, color: C.mgInk })}>{creditOf(contact)}</div> : null}
     </div>
   );
 }

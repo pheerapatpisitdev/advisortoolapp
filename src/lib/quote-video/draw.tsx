@@ -24,6 +24,7 @@ import { GS_VIDEO_COLUMNS } from "./gsaving-table";
 import { captionShown } from "./caption";
 import { countAt, H, W, type OverlayState } from "./timeline";
 import { preparedLine, wordsOf } from "./video-words";
+import { creditOf } from "@/lib/quote-video/credit";
 
 /**
  * The pictures of the วิดีโอนำเสนอ clip (owner, 2026-10-11), 1080×1920, in the card's palette.
@@ -39,7 +40,7 @@ export { PHOTO, ROW_H, TABLE };
 const SIDE = 70;
 
 /** more: รายละเอียดเพิ่มเติม (owner, 2026-10-14, option ข), up to 2 lines shown under the card */
-export interface Contact { name: string; phone: string; line?: string; more?: string; photo?: string }
+export interface Contact { name: string; phone: string; line?: string; more?: string; photo?: string; credit?: string }
 export interface DrawContext {
   facts: QuoteVideoFacts;
   /** who reads the clip: the closing card ends as the voice does */
@@ -117,10 +118,12 @@ function Subtitle({ words, word }: { words: string[]; word: number }) {
   );
 }
 
-function Footer({ layer }: { layer: Layer }) {
+/** the agent's own credit line (บัญชีของฉัน, owner 2026-12-21: in place of the site's); nothing when they set none */
+function Footer({ layer, credit }: { layer: Layer; credit: string | null }) {
+  if (!credit) return null;
   return (
     <On layer={layer} own="base" style={{ position: "absolute", left: 0, right: 0, bottom: 44, justifyContent: "center", fontSize: 28, color: P.mute }}>
-      Application by www.advisortool.app
+      {credit}
     </On>
   );
 }
@@ -1079,7 +1082,7 @@ export function sceneLayer(key: SceneKey, c: DrawContext, layer: Layer, state: O
         </On>
       ) : null}
       {layer === "over" && <Subtitle words={c.words} word={state.word} />}
-      <Footer layer={layer} />
+      <Footer layer={layer} credit={creditOf(c.contact)} />
     </div>
   );
 }

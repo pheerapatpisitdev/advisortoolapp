@@ -12,6 +12,7 @@ import type { KnowSceneKey } from "./story-knowledge";
 import { captionShown, wordAt } from "./caption";
 import { LEAD, SIZES, wordTimes, type VideoSize } from "./timeline";
 import { VIDEO_WORDS } from "./video-words";
+import { creditOf } from "@/lib/quote-video/credit";
 
 export { INFO_GROUND };
 
@@ -117,7 +118,7 @@ export interface StoryContext {
   /** the hero's name as told, "" for a clip without one */
   customer: string;
   narrator: "F" | "M";
-  contact: { name: string; phone: string; line?: string; more?: string; photo?: string };
+  contact: { name: string; phone: string; line?: string; more?: string; photo?: string; credit?: string };
   /** the 48, the hero at CROWD_HERO (lib/story/faces.ts crowdOf) */
   crowd: string[];
   /** face id → data URI; `${id}-g` the grey one (remotion StoryClip.tsx loads them) */
@@ -619,7 +620,7 @@ export function storyFrame(key: PoolSceneKey, c: StoryContext, t: number) {
     <div style={{ display: "flex", position: "relative", width: w, height: h, background: "transparent", fontFamily: "Plex", color: paperInk(c.input) }}>
       {body}
       <Subtitle c={c} t={t} />
-      <div style={abs({ left: 0, width: w, bottom: c.size === "portrait" ? 34 : 18, justifyContent: "center", fontSize: 26, ...footStyle(c.input, { color: paperInk(c.input), opacity: 0.55 }) })}>Application by www.advisortool.app</div>
+      {creditOf(c.contact) ? <div style={abs({ left: 0, width: w, bottom: c.size === "portrait" ? 34 : 18, justifyContent: "center", fontSize: 26, ...footStyle(c.input, { color: paperInk(c.input), opacity: 0.55 }) })}>{creditOf(c.contact)}</div> : null}
     </div>
   );
 }

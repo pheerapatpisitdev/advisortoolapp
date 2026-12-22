@@ -19,6 +19,7 @@ import { captionShown, wordAt } from "./caption";
 import { countAt, LEAD, SIZES, wordTimes, type VideoSize } from "./timeline";
 import type { Extra } from "./told";
 import { preparedLine, VIDEO_WORDS, wordsOf, type VideoWords } from "./video-words";
+import { creditOf } from "@/lib/quote-video/credit";
 
 /**
  * The square (1080×1080) and landscape (1920×1080) clips (owner, 2026-10-11, mockup
@@ -120,7 +121,7 @@ function Subtitle({ g, words, t, voiceSec }: { g: Geo; words: string[]; t: numbe
   );
 }
 
-function Frame({ g, words, t, voiceSec, note, children }: { g: Geo; words: string[]; t: number; voiceSec: number; note?: string[]; children: ReactNode }) {
+function Frame({ g, words, t, voiceSec, note, credit, children }: { g: Geo; words: string[]; t: number; voiceSec: number; note?: string[]; credit?: string | null; children: ReactNode }) {
   return (
     <div style={{ display: "flex", position: "relative", width: g.w, height: g.h, background: "transparent", fontFamily: "Plex", color: WHITE }}>
       {children}
@@ -130,12 +131,12 @@ function Frame({ g, words, t, voiceSec, note, children }: { g: Geo; words: strin
         </div>
       ) : null}
       <Subtitle g={g} words={words} t={t} voiceSec={voiceSec} />
-      <div style={abs({ left: 0, width: g.w, bottom: 14, justifyContent: "center", fontSize: 22, color: WHITE, opacity: 0.6 })}>Application by www.advisortool.app</div>
+      {credit ? <div style={abs({ left: 0, width: g.w, bottom: 14, justifyContent: "center", fontSize: 22, color: WHITE, opacity: 0.6 })}>{credit}</div> : null}
     </div>
   );
 }
 
-interface Contact { name: string; phone: string; line?: string; more?: string; photo?: string }
+interface Contact { name: string; phone: string; line?: string; more?: string; photo?: string; credit?: string }
 
 /** the agent's card, shared by both kinds of clip */
 function ContactScene({ g, s, t, title, header, customer, narrator, contact, note, vw = VIDEO_WORDS.th, line }: {
@@ -1134,7 +1135,7 @@ function RiderWide({ g, c, t, key_ }: { g: Geo; c: WideQuoteContext; t: number; 
 export function wideQuoteFrame(key: SceneKey, c: WideQuoteContext, t: number, size: Exclude<VideoSize, "portrait">) {
   const g = geo(size);
   if (key === "riders" || key === "payout" || riderIndex(key) !== undefined) {
-    return <Frame g={g} words={c.words} t={t} voiceSec={c.voiceSec} note={screenNoteLines(c.facts)}><RiderWide g={g} c={c} t={t} key_={key} /></Frame>;
+    return <Frame g={g} words={c.words} t={t} voiceSec={c.voiceSec} credit={creditOf(c.contact)} note={screenNoteLines(c.facts)}><RiderWide g={g} c={c} t={t} key_={key} /></Frame>;
   }
   const body = {
     lead: <Lead g={g} c={c} t={t} />,
@@ -1159,7 +1160,7 @@ export function wideQuoteFrame(key: SceneKey, c: WideQuoteContext, t: number, si
     versus: <VersusScene g={g} c={c} t={t} />,
     steps: <StepsScene g={g} c={c} t={t} />,
   }[key as Exclude<SceneKey, "riders" | "payout" | `rider${number}`>];
-  return <Frame g={g} words={c.words} t={t} voiceSec={c.voiceSec} {...(key !== "contact" ? { note: screenNoteLines(c.facts) } : {})}>{body}</Frame>;
+  return <Frame g={g} words={c.words} t={t} voiceSec={c.voiceSec} credit={creditOf(c.contact)} {...(key !== "contact" ? { note: screenNoteLines(c.facts) } : {})}>{body}</Frame>;
 }
 
 // ——— the FHC summary ———
@@ -1378,5 +1379,5 @@ export function wideFhcFrame(key: FhcSceneKey, c: WideFhcContext, t: number, siz
         customer={c.customer} narrator={c.narrator} contact={c.contact} note="ตัวเลขเป็นของวันที่ตรวจ เบี้ยจริงขึ้นกับการพิจารณารับประกันของบริษัท" />
     ),
   }[key];
-  return <Frame g={g} words={c.words} t={t} voiceSec={c.voiceSec}>{body}</Frame>;
+  return <Frame g={g} words={c.words} t={t} voiceSec={c.voiceSec} credit={creditOf(c.contact)}>{body}</Frame>;
 }
