@@ -15,7 +15,7 @@ const PLAN_TINT: Record<string, string> = {
 };
 const NEUTRAL_TINT = "bg-[var(--bot-panel)] text-[var(--bot-ink-foot)]";
 
-function planTag(product: string | null): { label: string; className: string } {
+export function planTag(product: string | null): { label: string; className: string } {
   const key = product ?? UNDECIDED;
   return { label: planName(key), className: PLAN_TINT[key] ?? NEUTRAL_TINT };
 }
@@ -27,14 +27,14 @@ function planTag(product: string | null): { label: string; className: string } {
  * it — so the chips deepen along it, ending on the accent itself for the one stage that is an
  * outcome. Read down a column of leads and the dark chips are the ones to act on.
  */
-const STAGE_TAG: Record<string, { label: string; className: string }> = {
+export const STAGE_TAG: Record<string, { label: string; className: string }> = {
   interested: { label: "สนใจสมัคร", className: "bg-[var(--bot-sand-soft)] text-[var(--bot-sand-ink)]" },
   form_sent: { label: "ส่งฟอร์มแล้ว", className: "bg-[var(--bot-navy-soft)] text-[var(--bot-navy)]" },
   form_done: { label: "กรอกฟอร์มแล้ว", className: "bg-[var(--bot-navy)] text-[var(--bot-surface)]" },
 };
 
 /** "3 ชม.ที่แล้ว" — near enough, and never a timestamp nobody reads. */
-function ago(iso: string): string {
+export function ago(iso: string): string {
   const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
   if (mins < 1) return "เมื่อครู่";
   if (mins < 60) return `${mins} นาทีที่แล้ว`;
@@ -51,7 +51,7 @@ function ago(iso: string): string {
  * life plan the family receives twice the sum assured before the booster age, so a column
  * that mixed them would state a cover nobody was ever offered.
  */
-function quoteOf(q: Record<string, unknown> | null): { who: string; money: string } {
+export function quoteOf(q: Record<string, unknown> | null): { who: string; money: string } {
   if (!q || Object.keys(q).length === 0) return { who: "—", money: "—" };
   const num = (k: string) => (typeof q[k] === "number" ? (q[k] as number) : undefined);
   const str = (k: string) => (typeof q[k] === "string" ? (q[k] as string) : undefined);

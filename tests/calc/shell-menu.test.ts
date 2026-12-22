@@ -190,8 +190,8 @@ describe("what the menu shows to somebody who has not signed in", () => {
       // เปิด-ปิดฟังก์ชัน (/admin/switches) the same day, ประวัติเติมเงิน (/admin/topups) 2026-10-19,
       // การเชื่อมต่อ (/admin/connections) 2026-11-03, มีอะไรใหม่ (/admin/updates) 2026-11-14,
       // โรงพยาบาลในเครือ (/admin/hospitals) 2026-11-25, Telegram (/admin/telegram) 2026-12-15,
-      // คลังรูปไวท์บอร์ด (/admin/whiteboard) 2026-12-21
-      ["/home", "/admin", "/admin/facebook", "/admin/crm", "/admin/pages", "/admin/line", "/admin/teach", "/admin/team", "/admin/members", "/admin/history", "/admin/switches",
+      // คลังรูปไวท์บอร์ด (/admin/whiteboard) 2026-12-21, แชตบอต Facebook (/admin/bot) 2026-12-23
+      ["/home", "/admin", "/admin/bot", "/admin/facebook", "/admin/crm", "/admin/pages", "/admin/line", "/admin/teach", "/admin/team", "/admin/members", "/admin/history", "/admin/switches",
         "/admin/connections", "/admin/wallet", "/admin/prices", "/admin/stats", "/admin/studio-stats", "/admin/ai", "/admin/updates", "/admin/hospitals", "/admin/telegram", "/admin/whiteboard"].sort(),
     );
   });
@@ -202,7 +202,7 @@ describe("what the menu shows to somebody who has not signed in", () => {
     expect(groups.map((g) => g.title ?? null)).toEqual([null, "Facebook", "ช่องทาง", "ผู้ใช้และสิทธิ์", "การเงินและการใช้งาน", "ข้อมูลและประกาศ", "ตั้งค่าระบบ"]);
     expect(groups.map((g) => g.links.map((l) => l.label))).toEqual([
       ["ภาพรวม"],
-      ["ภาพรวม Facebook", "เพจที่เชื่อมไว้", "ลูกค้าจากแชท", "สอนบอท"],
+      ["แชตบอต Facebook", "ภาพรวม Facebook", "เพจที่เชื่อมไว้", "ลูกค้าจากแชท", "สอนบอท"],
       ["LINE OA"],
       ["สมาชิกทั่วไป", "ทีมงานและสิทธิ์", "ประวัติผู้ใช้"],
       ["กระเป๋าเงิน", "ราคาและโปรโมชัน", "การใช้งานและค่า AI", "สถิติสตูดิโอ"],
@@ -210,7 +210,7 @@ describe("what the menu shows to somebody who has not signed in", () => {
       ["เปิด-ปิดฟังก์ชัน", "การเชื่อมต่อ", "คีย์และโมเดล", "Telegram"],
     ]);
     const links = groups.flatMap((g) => g.links);
-    expect(links).toHaveLength(20);
+    expect(links).toHaveLength(21);
     expect(new Set(links.map((l) => l.icon)).size).toBe(links.length);
     expect(new Set(links.map((l) => l.hue)).size).toBe(links.length);
   });
@@ -219,7 +219,7 @@ describe("what the menu shows to somebody who has not signed in", () => {
     const nobody = { name: "a", room: "r", publish: false, connect: false, admin: false, owner: false };
     const pages = (w: typeof nobody) => menuGroups(true, w).flatMap((g) => g.links.map((l) => l.href)).filter((h) => h.startsWith("/admin"));
     expect(pages(nobody)).toEqual(pages({ ...nobody, owner: true, admin: true, connect: true, publish: true }));
-    expect(pages(nobody)).toHaveLength(20);
+    expect(pages(nobody)).toHaveLength(21);
   });
 
   it("gives no agent a way to the back office, the owner's own account included (owner, 2026-10-15)", () => {

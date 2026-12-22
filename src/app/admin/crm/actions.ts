@@ -65,7 +65,11 @@ export interface CrmPage {
 
 type Tab = "recent" | "follow";
 
-export async function loadCrm(range: Range = "7d", tab: Tab = "recent"): Promise<CrmPage> {
+/**
+ * `both` dresses both lists with names: แชตบอต Facebook (/admin/bot, owner 2026-12-23) shows
+ * ลูกค้าล่าสุด and ต้องตามต่อ on one page, so neither list may arrive nameless.
+ */
+export async function loadCrm(range: Range = "7d", tab: Tab = "recent", both = false): Promise<CrmPage> {
   await requireStaff("backoffice");
   const start = rangeStart(range);
   const failed: string[] = [];
@@ -110,8 +114,8 @@ export async function loadCrm(range: Range = "7d", tab: Tab = "recent"): Promise
   return {
     range,
     summary,
-    leads: await dress(recent, tab === "recent"),
-    following: await dress(follow, tab === "follow"),
+    leads: await dress(recent, both || tab === "recent"),
+    following: await dress(follow, both || tab === "follow"),
     unanswered,
     aiCost,
     failed,

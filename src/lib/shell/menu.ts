@@ -268,6 +268,8 @@ export const ADMIN_SECTIONS: MenuGroup[] = [
     // ลูกค้าและบอท + เพจและช่องทาง under ช่องทาง, and the owner could not tell what was connected
     title: "Facebook", icon: "chat",
     links: [
+      // แชตบอต Facebook (owner, 2026-12-23, แบบ ก): the bot on one page; ลูกค้าจากแชท and สอนบอท stay below it
+      { href: "/admin/bot", label: "แชตบอต Facebook", icon: "quote", hue: "#2a5a9a", keywords: "บอท chatbot messenger ลูกค้า สอนบอท ตอบไม่ได้ ตามต่อ" },
       { href: "/admin/facebook", label: "ภาพรวม Facebook", icon: "plug", hue: "#2f4fa0", keywords: "เฟซบุ๊ก เชื่อมต่อ สถานะ พิกเซล pixel webhook meta" },
       { href: "/admin/pages", label: "เพจที่เชื่อมไว้", icon: "flag", hue: "#3a3784", keywords: "เพจและช่องทาง เชื่อมต่อ facebook เฟซบุ๊ก messenger meta" },
       { href: "/admin/crm", label: "ลูกค้าจากแชท", icon: "chat", hue: "#2e4a86", keywords: "crm ติดตาม messenger" },
