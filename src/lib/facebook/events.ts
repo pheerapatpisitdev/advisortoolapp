@@ -7,14 +7,16 @@
 /**
  * What Meta says about the advertisement a customer arrived through.
  *
- * `ads_context_data` and the rest of the object are deliberately left untyped: nothing here
- * needs the ad's title or its video, and a shape Meta extends should not break a build.
+ * Of `ads_context_data` only the title is typed: the ad's headline, which names the plan now
+ * that no ad account is connected (owner, 2026-12-22). The rest is left out on purpose, so a
+ * shape Meta extends does not break a build.
  */
 export interface FacebookReferral {
   source?: string;
   type?: string;
   ref?: string;
   ad_id?: string;
+  ads_context_data?: { ad_title?: string };
 }
 
 export interface Messaging {
@@ -26,14 +28,17 @@ export interface Messaging {
   referral?: FacebookReferral;
 }
 
-/** What a referral is worth keeping: which advertisement, and whatever the link called itself. */
+/** What a referral is worth keeping: which advertisement, its headline, and whatever the link called itself. */
 export interface Referral {
   source?: string;
   ad_id?: string;
   ref?: string;
+  ad_title?: string;
 }
 
 const MAX_CHARS = 1000;
+/** Meta's own headlines are far shorter; this only stops an odd event filling a row */
+const MAX_AD_TITLE = 200;
 
 /** The customer's words, or empty when the event carries none (an image, an echo, a read receipt). */
 export function textOf(event: Messaging): string {
@@ -89,5 +94,7 @@ export function agentTyped(event: Messaging): boolean {
 export function referralOf(event: Messaging): Referral | undefined {
   const r = event.referral ?? event.postback?.referral ?? event.message?.referral;
   if (!r) return undefined;
-  return { source: r.source, ad_id: r.ad_id, ref: r.ref };
+  const title = r.ads_context_data?.ad_title;
+  const adTitle = typeof title === "string" ? title.trim().slice(0, MAX_AD_TITLE) : "";
+  return { source: r.source, ad_id: r.ad_id, ref: r.ref, ...(adTitle ? { ad_title: adTitle } : {}) };
 }

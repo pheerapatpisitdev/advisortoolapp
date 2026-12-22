@@ -3,7 +3,16 @@ import { AppShell } from "@/components/shell/AppShell";
 import { gatePage } from "@/lib/auth/viewer";
 import { shellWho } from "@/lib/shell/who";
 import type { Metadata } from "next";
-import { SectionTabs } from "./SectionTabs";
+import localFont from "next/font/local";
+import "./admin.css";
+
+const plex = localFont({
+  src: [
+    { path: "../api/card/IBMPlexSansThai-Regular.ttf", weight: "400" },
+    { path: "../api/card/IBMPlexSansThai-SemiBold.ttf", weight: "600" },
+  ],
+  display: "swap",
+});
 
 /**
  * The tab's name for every back-office page that does not name itself.
@@ -33,8 +42,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   return (
     // named for where it is, as Studio's menu is (owner chose ข, 2026-10-14); no way out to the
     // front of the app: the Super Admin has none (2026-10-15)
-    <AppShell signedIn who={who} brand={{ href: "/admin", label: "หลังบ้าน" }}>
-      <div className="mx-auto max-w-5xl p-4 pt-16 sm:p-6 sm:pt-16 lg:pt-6"><SectionTabs />{children}</div>
-    </AppShell>
+    <div className={`admin-workspace ${plex.className}`}>
+      <AppShell signedIn who={who} brand={{ href: "/admin", label: "หลังบ้าน" }}>
+        <main className="mx-auto max-w-[1140px] px-4 pt-5 pb-12 sm:px-7 lg:pt-8 xl:px-10">{children}</main>
+      </AppShell>
+    </div>
   );
 }

@@ -4,6 +4,10 @@
 #
 # Turned on per clone with:  git config core.hooksPath .githooks
 # An emergency push past it:  git push --no-verify
+#
+# The usual way to the live site is scripts/ship.sh (owner, 2026-12-20): GitHub does these same checks and moves main
+# (.github/workflows/ship.yml). This hook is the way from the Mac, for when GitHub is down or a commit changes
+# .github/workflows. A check added here goes there too.
 
 to_main=no
 while read -r _local_ref _local_sha remote_ref _remote_sha; do
@@ -13,7 +17,8 @@ done
 
 cd "$(git rev-parse --show-toplevel)" || exit 1
 echo "pre-push: checking types and tests before main goes to production…"
-if ! npx tsc --noEmit; then
+# A cold typecheck of this workspace exceeds Node's default heap.
+if ! node --max-old-space-size=6144 node_modules/typescript/bin/tsc --noEmit; then
   echo "pre-push: types do not check — nothing pushed." >&2
   exit 1
 fi

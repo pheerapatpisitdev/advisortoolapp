@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { admit, studioLocked, type AgentRow } from "@/lib/auth/access";
 import { bluewealthNames, rememberBluewealthAgent } from "@/lib/auth/bluewealth";
 import { kingclubNames, rememberKingclubAgent } from "@/lib/auth/kingclub";
-import { listSpecialAccess, removeSpecialAccess, setSpecialAccess } from "@/lib/auth/special";
+import { listSpecialAccess, removeSpecialAccess, setFreeUse, setSpecialAccess } from "@/lib/auth/special";
 import { agentsByCode, audit, requireStaff } from "@/lib/auth/viewer";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
@@ -24,6 +24,8 @@ export interface SpecialMember {
   /** UnitClub's tier would keep them out without the list */
   locked: boolean;
   monthlySatang: number;
+  /** ใช้ฟรี ไม่หักเครดิต (owner, 2026-12-20) */
+  freeUse: boolean;
   since: string;
   /** this month's budget; null until their first use of the month */
   month: { amountSatang: number; leftSatang: number } | null;
@@ -54,6 +56,7 @@ export async function listSpecial(): Promise<SpecialMember[]> {
       room: a?.tenant?.name?.trim() || a?.tenant?.slug || b?.tenant_name || "",
       locked: a ? studioLocked(a) : false,
       monthlySatang: r.monthlySatang,
+      freeUse: r.freeUse,
       since: r.createdAt,
       month: r.month,
     };
@@ -105,6 +108,15 @@ export async function setSpecialBudget(agentId: string, baht: string): Promise<{
   if (!(await listSpecialAccess()).some((r) => r.agentId === agentId)) return { ok: false, error: "ไม่พบคนนี้ในรายชื่อสิทธิ์เข้าพิเศษ" };
   await setSpecialAccess(agentId, amount.satang, me.code);
   await audit("special-update", agentId, { satang: amount.satang });
+  revalidatePath("/admin/team");
+  return { ok: true };
+}
+
+/** ใช้ฟรี ไม่หักเครดิต (owner chose ก, 2026-12-20, mockup https://claude.ai/artifact/Xk2SojrZdPKeyLwAnz7q4W): from their next click */
+export async function setSpecialFree(agentId: string, on: boolean): Promise<{ ok: boolean; error?: string }> {
+  await requireStaff("backoffice");
+  if (!(await setFreeUse(agentId, on === true))) return { ok: false, error: "ไม่พบคนนี้ในรายชื่อสิทธิ์เข้าพิเศษ" };
+  await audit("special-free", agentId, { on: on === true });
   revalidatePath("/admin/team");
   return { ok: true };
 }

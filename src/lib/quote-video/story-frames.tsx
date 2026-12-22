@@ -6,6 +6,7 @@ import { knowBody, knowFaces, knowTail, knowWindows } from "./story-knowledge-mo
 import { infoBody } from "./story-info-motion";
 import { footStyle, info, paper, paperInk, paperTime, storyFrame, storyHandText, storyWindows, Subtitle, type PoolSceneKey, type StoryContext } from "./story-motion";
 import { SIZES, type VideoSize } from "./timeline";
+import { creditOf } from "@/lib/quote-video/credit";
 
 /**
  * A story clip's frames, whichever topic it tells: กองกลาง 48 คน (story-motion.tsx) or an episode
@@ -50,7 +51,7 @@ export function clipFrame(key: StorySceneKey, c: StoryContext, at: number) {
     <div style={{ display: "flex", position: "relative", width: w, height: h, background: "transparent", fontFamily: "Plex" }}>
       {(info(c.input) ? infoBody : knowBody)(key as KnowSceneKey | "storyContact", c, t, episode)}
       <Subtitle c={c} t={t} />
-      <div style={abs({ left: 0, width: w, bottom: c.size === "portrait" ? 34 : 18, justifyContent: "center", fontSize: 26, ...footStyle(c.input, { opacity: 0.55, ...(info(c.input) ? { color: paperInk(c.input) } : {}) }) })}>Application by www.advisortool.app</div>
+      {creditOf(c.contact) ? <div style={abs({ left: 0, width: w, bottom: c.size === "portrait" ? 34 : 18, justifyContent: "center", fontSize: 26, ...footStyle(c.input, { opacity: 0.55, ...(info(c.input) ? { color: paperInk(c.input) } : {}) }) })}>{creditOf(c.contact)}</div> : null}
     </div>
   );
 }

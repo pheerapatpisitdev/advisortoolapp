@@ -2,6 +2,12 @@ import { fallbackLines, writes, type VideoBrief, type WrittenLines } from "./bri
 import { paidUpOf } from "./easyprotect";
 import { pickQas, type SpokenQa } from "./qa";
 import type { QuoteVideoFacts, SceneKey, VideoLength } from "./script";
+import { factsFor, isChild } from "./life-stage";
+
+/** the answers a child's clip leaves out: tax relief, and the lump sum the family gets */
+const CHILD_SKIPS = ["tax", "causes"];
+/** the answer a "ลูกทำให้พ่อแม่" clip leaves out: the relief told is the insured's own, and the listener is their child */
+const FOR_PARENT_SKIPS = ["tax"];
 
 /**
  * How a clip is told beyond its figures (owner, 2026-10-13; spec
@@ -14,6 +20,28 @@ import type { QuoteVideoFacts, SceneKey, VideoLength } from "./script";
 export interface Told {
   brief?: VideoBrief;
   lines?: WrittenLines;
+  /** แบบปกติ told as its plan's own story (owner, 2026-12-17: "สลับลำดับฉากตามแผน"; storyOrder); absent = the standing order */
+  arc?: boolean;
+}
+
+/** a clip asked for since its plan's own order came in (VideoInput.tell): told in it; a Motion clip never is */
+export const arcOf = (v: { tell?: unknown; style?: unknown }): Pick<Told, "arc"> => (v.tell === 2 && v.style !== "motion" ? { arc: true } : {});
+
+/** the plans told as a timeline (owner, 2026-12-17): what the money becomes first, what it costs last */
+const TIMELINE = new Set(["PENSION", "GSAVING", "TWELVEPL"]);
+
+/**
+ * A แบบปกติ clip's middle scenes in its plan's own story (owner, 2026-12-17: "ไม่ให้ทุกคลิปหน้าตาเหมือนกัน"), in place
+ * of price first for every plan: what the plan gives comes first — the family's money, the lump sum, the cover —
+ * and the price follows as the answer to "how much". A saving or pension plan is told as a timeline, the price
+ * last. Every other scene keeps its place among the rest.
+ */
+export function storyOrder(product: string, middle: SceneKey[]): SceneKey[] {
+  if (!middle.includes("price") || middle.length < 2) return middle;
+  const rest = middle.filter((k) => k !== "price");
+  if (TIMELINE.has(product)) return [...rest, "price"];
+  const at = rest.findIndex((k) => k === "value" || k === "compare");
+  return at < 0 ? [...rest, "price"] : [...rest.slice(0, at), "price", ...rest.slice(at)];
 }
 
 /** which scenes a clip of each length has, after its opening; `body` is the plan's own middle */
@@ -98,8 +126,9 @@ export function extraOf(f: QuoteVideoFacts, told: Told): Extra {
         : { left: { label: "แผนนี้ จ่ายแค่", amount: String(paidUp.payYears), unit: "ปี" }, right: { label: "คุ้มครองถึงอายุ", amount: String(paidUp.coverToAge), unit: "ปี" }, note: "ไม่ต้องจ่ายอีกหลังจ่ายครบ" }
       : {
         left: { label: f.payToEnd ? `เก็บเงินเองถึงอายุ ${f.lastPayAge}` : `เก็บเงินเอง ${f.payYears} ปี`, amount: f.totalPaid ?? "", unit: "บาท" },
-        right: { label: f.product === "ISHIELD" ? "รับเงินก้อนสูงสุด" : "ครอบครัวได้เงินก้อน", amount: bahtSaid(f.lead.baht), unit: "บาท" },
-        note: f.breakEven ? `อายุ ${f.breakEven.age} ขอคืนได้ ${f.breakEven.cash} บาท` : "เงินที่ออมไม่หายไปไหน",
+        // a child's clip speaks to the parents: the cover is the child's own, never "ครอบครัวได้" (life-stage.ts)
+        right: { label: f.product === "ISHIELD" ? "รับเงินก้อนสูงสุด" : isChild(f) ? "คุ้มครองชีวิตลูก" : "ครอบครัวได้เงินก้อน", amount: bahtSaid(f.lead.baht), unit: "บาท" },
+        note: f.breakEven ? `${isChild(f) ? "ลูกอายุ" : "อายุ"} ${f.breakEven.age} ขอคืนได้ ${f.breakEven.cash} บาท` : "เงินที่ออมไม่หายไปไหน",
       };
   const third = f.product === "PENSION"
     ? `อนุมัติแล้วเริ่มออม รับบำนาญตั้งแต่อายุ ${f.pension?.start ?? ""}`
@@ -113,7 +142,9 @@ export function extraOf(f: QuoteVideoFacts, told: Told): Extra {
   return {
     story: { points: w.points ?? [] },
     // ประกันกลุ่ม's questions are its kind's (qa.ts)
-    qas: pickQas(f.product, told.brief?.story, f.plb?.variant ?? f.lifetreasure?.variant ?? f.group?.kind, f.hide, f.gsaving, f.twelvepl),
+    // a staged plan's questions follow the reason its story was planned around; a child's clip is its parents':
+    // it answers nothing about tax relief or what the family gets (life-stage.ts)
+    qas: pickQas(f.product, told.lines?.reason ?? told.brief?.story, f.plb?.variant ?? f.lifetreasure?.variant ?? f.group?.kind, f.hide, f.gsaving, f.twelvepl, isChild(f) ? CHILD_SKIPS : factsFor(f, told.brief?.audience).buyer ? FOR_PARENT_SKIPS : undefined),
     versus,
     steps,
   };
@@ -172,10 +203,11 @@ export function extraVoice(key: Extract<SceneKey, "story" | "qa" | "versus" | "s
         return `ถ้าเก็บเงินเองปีละ ${x.versus.left.amount} บาท ก็มีเงินรักษาแค่นั้น แต่แผนนี้ เหมาจ่ายค่ารักษาได้ถึง ${x.versus.right.amount}บาทต่อปีค่ะ`;
       }
       const saved = f.payToEnd ? `เท่ากันทุกปีจนถึงอายุ ${f.lastPayAge}` : `${f.payYears} ปี`;
+      const child = isChild(f);
       const plan = f.product === "ISHIELD"
         ? `ตรวจพบโรคร้ายแรงเมื่อไหร่ ก็รับเงินก้อนสูงสุด ${x.versus.right.amount}`
-        : `ครอบครัวได้เงินก้อน ${x.versus.right.amount} ตั้งแต่ปีแรก`;
-      const back = f.breakEven ? ` แล้วพออายุ ${f.breakEven.age} ยังขอคืนได้ ${f.breakEven.cash} บาทค่ะ` : "ค่ะ";
+        : child ? `คุ้มครองชีวิตลูก ${x.versus.right.amount} ตั้งแต่ปีแรก` : `ครอบครัวได้เงินก้อน ${x.versus.right.amount} ตั้งแต่ปีแรก`;
+      const back = f.breakEven ? ` แล้วพอ${child ? "ลูกอายุ" : "อายุ"} ${f.breakEven.age} ยังขอคืนได้ ${f.breakEven.cash} บาทค่ะ` : "ค่ะ";
       return `ถ้าเก็บเงินเอง ${saved} จะมีเงิน ${f.totalPaid ?? ""} บาท แต่แผนนี้ ${plan}${back}`;
     }
     case "steps":
@@ -188,6 +220,7 @@ export function sceneOrder(middle: SceneKey[], length: VideoLength): SceneKey[] 
   // middle: the plan's scenes between the opening and the closing — price, cover, value, compare, critical or terms
   if (length === "short") return ["lead", "price", "contact"];
   if (length === "full") return ["lead", ...middle, "contact"];
-  if (length === "long") return ["lead", "story", ...middle, "qa", "contact"];
-  return ["lead", "story", ...middle, "versus", "qa", "steps", "contact"];
+  // no customer-question scene (owner, 2026-12-18: "การอธิบายในคลิปวิดีโอ ไม่ต้องมี ตัวอย่างคำถามจากลูกค้า")
+  if (length === "long") return ["lead", "story", ...middle, "contact"];
+  return ["lead", "story", ...middle, "versus", "steps", "contact"];
 }

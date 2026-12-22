@@ -24,7 +24,7 @@ import type { Product } from "./script";
 export interface SpokenQa { key: string; q: string; a: string }
 
 /** Global Savings' own figures for its answers (gsaving.ts GsVideoFacts); absent = 15/8's */
-export type GsQaFacts = { payYears: number; term: number; maturityPct: number; bonusYears: number[] };
+export type GsQaFacts = { payYears: number; term: number; maturityPct: number; bonusYears: number[]; tax?: boolean };
 
 /** 12 พีแอล's own figures for its answers (twelvepl.ts TwelvePlVideoFacts); `tax` absent = no tax relief said */
 export type TpQaFacts = { payYears: number; coverToAge: number; maturityPct: number; tax?: number; dividend?: unknown };
@@ -36,7 +36,8 @@ export function productQas(product: Product, variant?: string, gs?: GsQaFacts, t
       return [
         { key: "checkup", q: "ต้องตรวจสุขภาพไหม", a: "ขึ้นกับอายุ ทุน และประวัติสุขภาพค่ะ บริษัทพิจารณาแบบปกติ" },
         { key: "waiting", q: "ต้องรอนานไหมกว่าจะคุ้มครอง", a: "คุ้มครองหลังกรมธรรม์อนุมัติ ไม่มีระยะรอคอยค่ะ" },
-        { key: "causes", q: "คุ้มครองกรณีไหนบ้าง", a: "ทั้งเจ็บป่วยและอุบัติเหตุ ตลอด 24 ชั่วโมง ทั่วโลกค่ะ" },
+        // a life plan: it pays when the insured is gone, whatever the cause; it pays no medical bills (owner, 2026-12-18)
+        { key: "causes", q: "คุ้มครองกรณีไหนบ้าง", a: "ถ้าเป็นอะไรไป ไม่ว่าจากสาเหตุใด ครอบครัวได้เงินก้อน แผนนี้ไม่จ่ายค่ารักษานะคะ" },
         { key: "tax", q: "ลดหย่อนภาษีได้ไหม", a: "ได้ค่ะ ตามยอดที่ออมจริง สูงสุด 100,000 บาทต่อปี ตามเกณฑ์สรรพากร" },
         { key: "monthly", q: "ออมรายเดือนได้ไหม", a: "ได้ค่ะ เลือกรายเดือน ราย 6 เดือน หรือรายปีก็ได้" },
       ];
@@ -88,7 +89,7 @@ export function productQas(product: Product, variant?: string, gs?: GsQaFacts, t
       return [
         { key: "sure", q: "ส่วนไหนได้แน่นอน", a: `เงินคืน 1% ของทุนทุกปี กับเงินครบสัญญา ${gs?.maturityPct ?? 801}% ของทุน ได้แน่นอนค่ะ ส่วนโบนัสตามดัชนีไม่แน่นอน` },
         { key: "bonus", q: "โบนัสดัชนีจ่ายตอนไหน", a: `จ่าย ${gs?.bonusYears.length ?? 2} ครั้งค่ะ สิ้นปีที่ ${(gs?.bonusYears ?? [10, 15]).slice(0, -1).join(" ")} กับตอนครบสัญญาปีที่ ${gs?.term ?? 15} ถ้าดัชนีติดลบ โบนัสเป็นศูนย์ แต่เงินที่การันตียังได้ครบ` },
-        { key: "tax", q: "ลดหย่อนภาษีได้ไหม", a: "ได้ค่ะ ตามที่ออมจริง สูงสุด 100,000 บาทต่อปี นับรวมกับประกันชีวิตฉบับอื่น ตามเกณฑ์สรรพากร" },
+        ...(gs?.tax === false ? [] : [{ key: "tax", q: "ลดหย่อนภาษีได้ไหม", a: "ได้ค่ะ ตามที่ออมจริง สูงสุด 100,000 บาทต่อปี นับรวมกับประกันชีวิตฉบับอื่น ตามเกณฑ์สรรพากร" }]),
         { key: "years", q: "ต้องออมกี่ปี", a: `ออม ${gs?.payYears ?? 8} ปีค่ะ ครบสัญญาปีที่ ${gs?.term ?? 15} ระหว่างนั้นยังคุ้มครองชีวิตด้วย` },
         { key: "min", q: "ออมขั้นต่ำเท่าไหร่", a: "ขั้นต่ำปีละ 20,000 บาทค่ะ" },
       ];
@@ -175,6 +176,7 @@ export function productQas(product: Product, variant?: string, gs?: GsQaFacts, t
 const FIRST: Record<string, string[]> = {
   legacy: ["causes", "waiting"], saving: ["tax", "monthly"], shortpay: ["monthly", "tax"], burden: ["causes", "checkup"],
   early: ["again", "waiting"], income: ["lump", "level"], many: ["level", "again"], maturity: ["maturity", "level"],
+  // "lump" and "room" were iHealthy's stories before its life stages; a clip kept from then still answers them
   lump: ["waiting", "rises"], room: ["waiting", "health"], compare: ["rises", "tax"],
   salary: ["known", "after"], tax: ["tax", "pay"], guarantee: ["known", "pay"], steps: ["known", "after"],
   family: ["until", "after"], illness: ["after", "count"], light: ["rises", "monthly"],
@@ -187,12 +189,33 @@ const FIRST: Record<string, string[]> = {
   grteam: ["groups", "size"], grcost: ["size", "groups"], grhosp: ["rider", "groups"], graccident: ["start", "rider"],
   paday: ["where", "bike"], painjury: ["class", "where"], pagrow: ["renew", "age"], pafamily: ["age", "renew"],
   tpback: ["back", "sure"], tpshort: ["years", "life"], tpfamily: ["life", "years"], tptax: ["tax", "years"],
+  // Life Protect's life-stage reasons (life-stage.ts); "light", "saving", "shortpay", "burden" and "legacy" are above
+  gift: ["waiting", "checkup"], paidup: ["monthly", "checkup"], capital: ["monthly", "waiting"],
+  parentscare: ["causes", "checkup"], paidyoung: ["monthly", "tax"], depend: ["causes", "checkup"], beforeretire: ["monthly", "tax"],
+  gap: ["causes", "checkup"], beforeincome: ["monthly", "tax"], known: ["causes", "waiting"], value: ["tax", "monthly"], noburden: ["causes", "waiting"],
+  // iShield's life-stage reasons; "early", "income", "maturity" and "beforeretire" are above (iShield has no "monthly" or "tax")
+  kidlock: ["level", "waiting"], kidpaid: ["level", "maturity"], kidbeside: ["lump", "waiting"], kidown: ["maturity", "level"],
+  younglock: ["level", "waiting"], ownway: ["lump", "waiting"], bills: ["lump", "waiting"], nestegg: ["lump", "again"],
+  retirefund: ["lump", "waiting"], locked: ["level", "again"], selfcare: ["lump", "again"],
+  // iHealthy Ultra's
+  hkidbill: ["waiting", "rises"], hkidplay: ["waiting", "health"], hkidsave: ["rises", "waiting"], hkidwell: ["health", "waiting"],
+  hfirst: ["waiting", "tax"], hown: ["waiting", "rises"], hwell: ["health", "waiting"], hwork: ["waiting", "tax"],
+  hmonth: ["rises", "waiting"], hactual: ["waiting", "rises"], hdaily: ["waiting", "monthly"],
+  hlife: ["waiting", "health"], hbig: ["waiting", "rises"], hretire: ["rises", "health"], hretfund: ["rises", "health"],
+  hkin: ["health", "rises"], hmine: ["rises", "health"], hopd: ["waiting", "health"],
+  // Global Savings' (its gs… stories above were those before its life stages)
+  gstudy: ["sure", "years"], gstart: ["sure", "years"], gkiddone: ["years", "sure"], gkidown: ["sure", "bonus"],
+  gfirst: ["min", "sure"], gyoung: ["years", "sure"], glittle: ["min", "years"], gtax: ["tax", "years"],
+  ggoal: ["sure", "bonus"], gpart: ["sure", "bonus"], gkidstudy: ["sure", "years"],
+  gretire: ["sure", "years"], gdone: ["years", "sure"], gshort: ["years", "sure"], gsure: ["sure", "bonus"], gafter: ["sure", "years"],
+  gkin: ["sure", "bonus"], gknown: ["sure", "bonus"],
 };
 
 /** the two questions a clip answers, for its product and story */
-export function pickQas(product: Product, story?: string, variant?: string, hide?: readonly string[], gs?: GsQaFacts, tp?: TpQaFacts): SpokenQa[] {
-  // ตั้งค่าส่วนตัว: "จ่ายรายเดือนได้ไหม" names the instalments; never asked where the agent hid one
-  const all = productQas(product, variant, gs, tp).filter((q) => !(q.key === "monthly" && hide?.length));
+export function pickQas(product: Product, story?: string, variant?: string, hide?: readonly string[], gs?: GsQaFacts, tp?: TpQaFacts, skip?: readonly string[]): SpokenQa[] {
+  // ตั้งค่าส่วนตัว: "จ่ายรายเดือนได้ไหม" names the instalments; never asked where the agent hid one.
+  // `skip`: the questions this customer's clip does not ask (a child's: no tax relief, no "ถ้าเป็นอะไรไป")
+  const all = productQas(product, variant, gs, tp).filter((q) => !(q.key === "monthly" && hide?.length) && !skip?.includes(q.key));
   const first = FIRST[story ?? ""] ?? [];
   const ordered = [...first.map((k) => all.find((q) => q.key === k)).filter((q): q is SpokenQa => Boolean(q)), ...all];
   return ordered.filter((q, i) => ordered.findIndex((x) => x.key === q.key) === i).slice(0, 2);

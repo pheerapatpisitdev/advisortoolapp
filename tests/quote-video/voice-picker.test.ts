@@ -8,7 +8,7 @@ import { GEMINI_VOICES } from "@/lib/voice/gemini";
 // เสียงพากย์ as one dropdown (owner, 2026-10-17, mockup ก) with all 30 Gemini voices
 const draw = (pick: Partial<VoicePick> = {}, props: Partial<Parameters<typeof VoicePicker>[0]> = {}) =>
   renderToStaticMarkup(createElement(VoicePicker, {
-    id: "v", pick: { narrator: "F", voice: "", gemini: "", ...pick }, eleven: ELEVEN_VOICES, extraBaht: "2", onPick: () => undefined, ...props,
+    id: "v", pick: { narrator: "F", voice: "", paxa: "", gemini: "", ...pick }, eleven: ELEVEN_VOICES, extraBaht: "2", onPick: () => undefined, ...props,
   }));
 
 describe("the voice dropdown", () => {
@@ -48,6 +48,40 @@ describe("the voice dropdown", () => {
     const html = draw({}, { eleven: [] });
     expect(html).toContain('label="Google ผู้หญิง"');
     expect(html.match(/<option /g)).toHaveLength(30);
+  });
+});
+
+describe("Paxa's voices in the dropdown (owner, 2026-12-20, ข)", () => {
+  const first = { paxa: { on: true, first: true } };
+  it("stand after Google's and before ElevenLabs', at no extra price", () => {
+    const html = draw({}, first);
+    const at = (s: string) => html.indexOf(`label="${s}`);
+    expect(at("Paxa ผู้หญิง · ราคาเดิม")).toBeGreaterThan(at("Google ผู้ชาย"));
+    expect(at("Paxa ผู้ชาย · ราคาเดิม")).toBeLessThan(at("ElevenLabs ผู้ชาย"));
+    expect(html.match(/<option /g)).toHaveLength(30 + 12 + ELEVEN_VOICES.length);
+  });
+
+  it("no voice picked: the dropdown stands on who will read it, ฝอยทอง or กะเพรา", () => {
+    const html = draw({}, first);
+    expect(html).toMatch(/<option value="paxa:foithong" selected="">/);
+    expect(html).toContain("เสียงไทยจาก Paxa Labs ราคาเดิม");
+    expect(draw({ narrator: "M" }, first)).toMatch(/<option value="paxa:kaprao" selected="">/);
+    // Paxa held but not first in the order: Google reads, and the form says so
+    expect(draw({}, { paxa: { on: true, first: false } })).toMatch(/<option value="gemini:Kore" selected="">/);
+  });
+
+  it("a voice picked stands, whoever is first", () => {
+    expect(draw({ gemini: "Kore" }, first)).toMatch(/<option value="gemini:Kore" selected="">/);
+    expect(draw({ narrator: "M", paxa: "massaman" }, { paxa: { on: true, first: false } })).toMatch(/<option value="paxa:massaman" selected="">/);
+    expect(draw({ voice: "nealpwJT5tCyJFKDzEq8" }, first)).toMatch(/<option value="nealpwJT5tCyJFKDzEq8" selected="">/);
+  });
+
+  it("are offered in English and Chinese, not in Russian, and never without a key", () => {
+    expect(draw({ paxa: "nomyen" }, { ...first, foreign: true, lang: "en" })).toMatch(/<option value="paxa:nomyen" selected="">/);
+    const ru = draw({ paxa: "nomyen" }, { ...first, foreign: true, lang: "ru" });
+    expect(ru).not.toContain("Paxa");
+    expect(ru).toMatch(/<option value="gemini:Kore" selected="">/);
+    expect(draw({ paxa: "nomyen" })).not.toContain("Paxa");
   });
 });
 

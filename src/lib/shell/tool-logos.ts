@@ -11,7 +11,6 @@ export const TOOL_LOGOS = {
   og: "Og", // Organic Studio
   th: "Th", // ภาพปกคลิป · Thumbnail
   dp: "Dp", // ถอดรูปเป็น prompt · Describe picture
-  ad: "Ad", // Ads Studio
   ca: "Ca", // ปฏิทินโพสต์ · Calendar
   hk: "Hk", // คลังสูตรประโยคเปิด · Hooks
   pe: "Pe", // คลังบุคคล · People

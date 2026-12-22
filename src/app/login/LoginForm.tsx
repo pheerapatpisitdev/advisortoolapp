@@ -1,5 +1,5 @@
 "use client";
-import { useState, useTransition, type FormEvent } from "react";
+import { useRef, useState, useTransition, type FormEvent } from "react";
 import Link from "next/link";
 import { AuthCard } from "@/components/auth/AuthCard";
 import { Field, FormError } from "@/components/auth/fields";
@@ -69,6 +69,7 @@ export function LoginForm({ next, signupOpen, error: googleError, notice = null,
   // the code typed was a basic agent's: the Premium box takes the error's place
   const [locked, setLocked] = useState(false);
   // the agent's code shown as typed, after a tap on the eye
+  const attempt = useRef(0);
   const [shown, setShown] = useState(false);
   const [pending, start] = useTransition();
   const clear = () => {
@@ -79,29 +80,34 @@ export function LoginForm({ next, signupOpen, error: googleError, notice = null,
   // action=: React 19 resets a form after its action, which would wipe what was typed
   const submit = (action: (fd: FormData) => Promise<{ error: string; premium?: true } | undefined>) => (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    const id = ++attempt.current;
     const fd = new FormData(e.currentTarget);
     start(async () => {
       const res = await action(fd);
+      if (id !== attempt.current) return;
       if (res?.premium) setLocked(true);
       else if (res?.error) setError(res.error);
     });
   };
   const pick = (t: Tab) => {
+    if (t === tab) return;
+    attempt.current++;
+    setShown(false);
     setTab(t);
     clear();
   };
   const tabClass = (t: Tab) =>
-    `flex-1 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+    `min-h-[46px] flex-1 rounded-xl px-1 py-2 text-sm font-medium transition-colors ${
       tab === t
         ? "bg-[var(--bot-surface)] text-[var(--bot-navy)] shadow-[0_1px_2px_rgba(21,24,29,0.15)]"
         : "text-[var(--bot-ink-mute)] hover:text-[var(--bot-ink)]"
     }`;
 
   return (
-    <AuthCard title="ยินดีต้อนรับสู่ advisortool" subtitle="ถาม AI ได้ไม่จำกัด · ใช้ Studio ช่วยเขียนคอนเทนต์">
+    <AuthCard welcome title="ยินดีต้อนรับสู่ advisortool" subtitle="ถาม AI ได้ไม่จำกัด · ใช้ Studio ช่วยเขียนคอนเทนต์">
       {premium && <div className="mt-4"><PremiumOnly /></div>}
       {notice && <p role="status" className="mt-4 rounded-lg bg-[var(--bot-band)] px-3 py-2 text-center text-sm text-[var(--bot-ink)]">{notice}</p>}
-      <div role="tablist" className="mt-6 flex gap-1 rounded-lg bg-[var(--bot-band)] p-1">
+      <div role="tablist" className="mt-4 flex gap-1 rounded-2xl bg-[var(--bot-band)] p-1">
         <button type="button" role="tab" aria-selected={tab === "unitos"} className={tabClass("unitos")} onClick={() => pick("unitos")}>ตัวแทน UnitOS</button>
         <button type="button" role="tab" aria-selected={tab === "member"} className={tabClass("member")} onClick={() => pick("member")}>สมาชิกทั่วไป</button>
       </div>
@@ -134,7 +140,7 @@ export function LoginForm({ next, signupOpen, error: googleError, notice = null,
               <button
                 type="button" onClick={() => setShown((s) => !s)}
                 aria-label={shown ? "ซ่อนรหัส" : "แสดงรหัส"} aria-pressed={shown} aria-controls="login-code"
-                className="absolute right-1.5 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-md text-[var(--bot-ink-mute)] hover:bg-[var(--bot-band)] hover:text-[var(--bot-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--bot-navy)]"
+                className="absolute right-1.5 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-md text-[var(--bot-ink-mute)] hover:bg-[var(--bot-band)] hover:text-[var(--bot-ink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--bot-navy)]"
               >
                 <EyeIcon off={shown} />
               </button>
@@ -147,7 +153,7 @@ export function LoginForm({ next, signupOpen, error: googleError, notice = null,
       )}
       {/* ค่าบริการ and its "ดูค่าบริการ ↓" link came off the front page (owner, 2026-11-22, mockup Lj429DuBaTJXhS5ghT1wJt) */}
       {/* the how-to clips, for somebody who has not got in yet (owner chose 1ก, 2026-11-11) */}
-      <Link href="/help" className="mt-5 block text-center text-sm font-semibold text-[var(--bot-navy)] underline-offset-2 hover:underline">ดูคลิปวิธีใช้งาน</Link>
+      <Link href="/help" className="mt-3 flex min-h-11 items-center justify-center text-center text-sm font-semibold text-[var(--bot-navy)] underline-offset-2 hover:underline">ดูคลิปวิธีใช้งาน</Link>
     </AuthCard>
   );
 }

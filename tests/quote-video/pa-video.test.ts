@@ -150,9 +150,9 @@ describe("PA in วิดีโอนำเสนอ", () => {
     expect(short.map((l) => l.key)).toEqual(["lead", "price", "contact"]);
     expect(short[0].voice).toBe("อุบัติเหตุไม่เลือกวัน คุ้มครองอุบัติเหตุ ทุน 2 ล้านบาท ต่ออายุทุกปีค่ะ");
     expect(short[1].voice).toBe("ตกวันละ 22 บาท ราคาเท่ากันทุกอายุค่ะ");
-    expect(quoteVideoScript(f, "", "F", "max").map((l) => l.key)).toEqual(["lead", "story", "price", "cover", "family", "critical", "versus", "qa", "steps", "contact"]);
+    expect(quoteVideoScript(f, "", "F", "max").map((l) => l.key)).toEqual(["lead", "story", "price", "cover", "family", "critical", "versus", "steps", "contact"]);
     const max = quoteVideoFacts({ product: "PA", plan: "PAM10", cls: 1 })!;
-    expect(quoteVideoScript(max, "", "F", "max").map((l) => l.key)).toEqual(["lead", "story", "price", "cover", "critical", "versus", "qa", "steps", "contact"]);
+    expect(quoteVideoScript(max, "", "F", "max").map((l) => l.key)).toEqual(["lead", "story", "price", "cover", "critical", "versus", "steps", "contact"]);
     expect(extraVoice("versus", f, {})).toBe("ถ้าเก็บเงินเองปีละ 8,000 บาท ก็มีเงินแค่นั้น แต่แผนนี้ ถ้าเกิดอุบัติเหตุร้ายแรง รับสูงสุดถึง 2,000,000 บาทค่ะ");
     // a named customer is greeted; still no age
     expect(quoteVideoScript(f, "สมชาย")[0].voice).toMatch(/^สวัสดีค่ะ คุณสมชาย อุบัติเหตุไม่เลือกวัน/);

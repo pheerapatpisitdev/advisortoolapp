@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { AbsoluteFill, Audio, continueRender, delayRender, Sequence, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { motionBackground, motionBgHeight, motionFrame, type MotionContext } from "@/lib/quote-video/motion";
+import { cinematicHero } from "@/lib/quote-video/cinematic";
 import { wideQuoteFrame } from "@/lib/quote-video/wide";
 import { lookFill, lookOf, mineFront, themeBack, themeBackground, themed } from "@/lib/quote-video/themes";
 import { TRANSITIONS } from "@/lib/quote-video/job";
@@ -214,8 +215,8 @@ export function Clip(p: ClipProps) {
           );
         })}
         <Audio src={/^https?:\/\//.test(p.audio) ? p.audio : staticFile(p.audio)} />
-        {/* the whooshes alone, as ตัวหนังสือเด้ง has them: the recipe's own entrances carry the rest */}
-        {p.fx ? <FxSound music={p.fx.music} cues={quoteCues(p.scenes, p.facts, false).filter((c) => c.sound === "whoosh")} scenes={p.scenes} total={p.total} fps={fps} /> : null}
+        {/* the joins' clicks alone, as ตัวหนังสือเด้ง has them: the recipe's own entrances carry the rest */}
+        {p.fx ? <FxSound music={p.fx.music} cues={quoteCues(p.scenes, p.facts, false).filter((c) => c.sound === "click")} scenes={p.scenes} total={p.total} fps={fps} /> : null}
       </AbsoluteFill>
     );
   }
@@ -229,6 +230,7 @@ export function Clip(p: ClipProps) {
     const c: MotionContext = {
       facts: p.facts, narrator: p.narrator, customer: p.customer, contact,
       words: sc.voice.split(" ").filter(Boolean), voiceSec: sc.voiceSec, ...p.shown,
+      ...(p.theme === "cinematic" ? { hero: cinematicHero } : {}),
       ...(p.ad && sc.key === "contact" ? { ctaTitle: ctaTitle(p.ad.cta, w) } : {}),
     };
     // the ground drifts up the scene (down on every other one), as buildJob's crop does
@@ -241,7 +243,7 @@ export function Clip(p: ClipProps) {
     if (p.theme === "kinetic") {
       return (
         <AbsoluteFill key={sc.key} style={{ overflow: "hidden", ...style }}>
-          {kineticFrame({ voice: sc.voice, voiceSec: sc.voiceSec, index: s, header: p.facts.planLine, ...(sc.key === "contact" ? { contact: p.contact } : {}) }, t, w, h)}
+          {kineticFrame({ voice: sc.voice, voiceSec: sc.voiceSec, index: s, header: p.facts.planLine, ...(sc.key === "contact" ? { contact: p.contact } : {}), credit: p.contact.credit }, t, w, h)}
         </AbsoluteFill>
       );
     }
@@ -255,7 +257,7 @@ export function Clip(p: ClipProps) {
       return (
         <AbsoluteFill key={sc.key} style={{ overflow: "hidden", ...style }}>
           <KeepWords>{AdPhotoScene({
-            src: photo, t, dur: sc.dur, w, h, kind,
+            src: photo, t, dur: sc.dur, w, h, kind, credit: p.contact.credit,
             ...(kind === "hook" ? { headline: p.shown.headline } : kind === "body" ? { line: bodyFigure(p.facts, sc.key as AdBodyKey) } : { cta: ad.cta, contact, footNote: p.facts.footNote }),
           })}</KeepWords>
           {note}
@@ -289,7 +291,7 @@ export function Clip(p: ClipProps) {
       {fest ? festivalFront(fest.key, fest.greeting, w, h) : null}
       {p.theme === "mine" && p.myColor ? mineFront(p.myColor, p.contact, w, h) : null}
       <Audio src={/^https?:\/\//.test(p.audio) ? p.audio : staticFile(p.audio)} />
-      {p.fx ? <FxSound music={p.fx.music} cues={p.theme === "kinetic" ? quoteCues(p.scenes, p.facts, false).filter((c) => c.sound === "whoosh") : quoteCues(p.scenes, p.facts, !p.size || p.size === "portrait")} scenes={p.scenes} total={p.total} fps={fps} /> : null}
+      {p.fx ? <FxSound music={p.fx.music} cues={p.theme === "kinetic" ? quoteCues(p.scenes, p.facts, false).filter((c) => c.sound === "click") : quoteCues(p.scenes, p.facts, !p.size || p.size === "portrait")} scenes={p.scenes} total={p.total} fps={fps} /> : null}
     </AbsoluteFill>
   );
 }

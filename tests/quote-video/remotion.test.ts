@@ -197,6 +197,16 @@ describe("createVideo: every clip is Remotion's (owner, 2026-10-20: \"ให้�
   });
 });
 
+describe("createVideo for an agent given ใช้ฟรี (owner, 2026-12-20)", () => {
+  it("keeps the clip as nobody's to pay, with no hold, while the same agent without it pays", async () => {
+    const made = await createVideo({ ...agent, freeUse: true }, lp(), "");
+    expect(rowOf((made as { id: string }).id)).toMatchObject({ paid_by: "staff" });
+    expect(rowOf((made as { id: string }).id).held_satang ?? null).toBeNull();
+    const usual = await createVideo(agent, lp(), "");
+    expect(rowOf((usual as { id: string }).id).paid_by).not.toBe("staff");
+  });
+});
+
 describe("produce, a story clip drawn by Remotion", () => {
   it("draws no frame, puts the voice up, and hands StoryClip the input and each scene's place", async () => {
     const made = await createVideo(owner, pool({ size: "square" }), "สมชาย");

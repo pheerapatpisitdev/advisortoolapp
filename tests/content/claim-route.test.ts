@@ -6,8 +6,6 @@ const quota = vi.hoisted(() => ({ takeRound: vi.fn() }));
 const run = vi.hoisted(() => ({ readClaim: vi.fn(), writeClaim: vi.fn() }));
 vi.mock("@/lib/auth/quota", () => quota);
 vi.mock("@/lib/content/claim-run", () => run);
-const ads = vi.hoisted(() => ({ writeClaimAds: vi.fn() }));
-vi.mock("@/lib/ads/claim-ad-run", () => ads);
 const staff = vi.hoisted(() => ({ owner: true }));
 const seenAsOwner = vi.hoisted(() => ({ on: false }));
 vi.mock("@/lib/auth/viewer", () => ({
@@ -27,6 +25,7 @@ vi.mock("@/lib/content/ceiling", () => ceiling);
 const switches = vi.hoisted(() => ({ closedFor: vi.fn(async (): Promise<string | null> => null) }));
 vi.mock("@/lib/switches/store", () => switches);
 
+const { ADS_MOVED } = await import("@/lib/content/prompt");
 const { POST, PUT } = await import("@/app/api/content-claim/route");
 
 function readRequest(): Request {
@@ -45,23 +44,9 @@ function writeRequest(format?: string): Request {
   return new Request("http://localhost/api/content-claim", { method: "PUT", body: form, headers: { "x-forwarded-for": `10.0.0.${Math.random()}` } });
 }
 
-/** a รีวิวเคลม ad round into a campaign, as the Ads Studio drawer sends it */
-function campaignRequest(fields: Record<string, string>): Request {
-  const form = new FormData();
-  form.set("campaign", "c1");
-  form.set("format", "ad");
-  form.set("facts", JSON.stringify({ kind: "ipd", illness: "ไข้เลือดออก" }));
-  form.set("count", "2");
-  for (const [k, v] of Object.entries(fields)) form.set(k, v);
-  form.append("paper", new File([new Uint8Array([1, 2, 3])], "paper.png", { type: "image/png" }));
-  form.append("ratio", "0.75");
-  return new Request("http://localhost/api/content-claim", { method: "PUT", body: form, headers: { "x-forwarded-for": `10.0.2.${Math.random()}` } });
-}
-
 beforeEach(() => {
   vi.clearAllMocks();
   staff.owner = true;
-  ads.writeClaimAds.mockResolvedValue({ ok: true, items: [], costThb: 0, missing: 0 });
   run.writeClaim.mockResolvedValue({ ok: true, items: [] });
   pages.projectPage.mockResolvedValue({ ok: true, pageId: "p1" });
   ceiling.ceilingBeforeRound.mockResolvedValue(null);
@@ -101,10 +86,10 @@ describe("writing a รีวิวเคลม", () => {
     expect(run.writeClaim.mock.calls[1][0]).toMatchObject({ avoid: true });
   });
 
-  it("refuses an ad before anything is counted or written — ads moved to Ads Studio", async () => {
+  it("refuses an ad before anything is counted or written — the app no longer writes ads (2026-12-22)", async () => {
     const res = await PUT(writeRequest("ad") as never);
     expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ ok: false, error: "โฆษณาย้ายไปทำใน Ads Studio แล้ว" });
+    expect(await res.json()).toEqual({ ok: false, error: ADS_MOVED });
     expect(quota.takeRound).not.toHaveBeenCalled();
     expect(run.writeClaim).not.toHaveBeenCalled();
   });
@@ -113,7 +98,7 @@ describe("writing a รีวิวเคลม", () => {
     const form = new FormData();
     form.set("format", "ad");
     const res = await PUT(new Request("http://localhost/api/content-claim", { method: "PUT", body: form }) as never);
-    expect(await res.json()).toEqual({ ok: false, error: "โฆษณาย้ายไปทำใน Ads Studio แล้ว" });
+    expect(await res.json()).toEqual({ ok: false, error: ADS_MOVED });
   });
 
   it("writes nothing, and counts no round, for a Page the caller does not look after", async () => {
@@ -146,65 +131,14 @@ describe("writing a รีวิวเคลม", () => {
   });
 });
 
-describe("writing รีวิวเคลม ads into a campaign", () => {
-  it("takes one round and writes the ads with the table's age, sex and row", async () => {
-    quota.takeRound.mockResolvedValue({ ok: true, paidBy: "staff" });
-    const res = await PUT(campaignRequest({ consent: "on", table: "on", age: "35", sex: "M", rung: "2", angle: "amount", reader: "พ่อแม่" }) as never);
-    expect(res.status).toBe(200);
-    expect(quota.takeRound).toHaveBeenCalledWith({ agentId: "owner" }, "ai-claim");
+describe("a page left open from before Ads Studio was removed", () => {
+  it("is refused when it sends a campaign, and nothing is counted or written", async () => {
+    const form = new FormData();
+    form.set("campaign", "c1");
+    form.set("consent", "on");
+    const res = await PUT(new Request("http://localhost/api/content-claim", { method: "PUT", body: form }) as never);
+    expect(await res.json()).toEqual({ ok: false, error: ADS_MOVED });
+    expect(quota.takeRound).not.toHaveBeenCalled();
     expect(run.writeClaim).not.toHaveBeenCalled();
-    expect(pages.projectPage).not.toHaveBeenCalled();
-    expect(ads.writeClaimAds).toHaveBeenCalledWith({
-      campaignId: "c1", facts: { kind: "ipd", illness: "ไข้เลือดออก" }, count: 2, angle: "amount", custom: "", reader: "พ่อแม่",
-      withTable: true, age: 35, sex: "M", rung: 2,
-      papers: [{ bytes: expect.any(Buffer), mimeType: "image/png", ratio: 0.75 }],
-    });
-  });
-
-  it("reads no age, sex or row with the table off", async () => {
-    quota.takeRound.mockResolvedValue({ ok: true, paidBy: "staff" });
-    await PUT(campaignRequest({ consent: "on", age: "35", sex: "M", rung: "2" }) as never);
-    const [given] = ads.writeClaimAds.mock.calls[0];
-    expect(given.withTable).toBe(false);
-    expect(given).not.toHaveProperty("age");
-    expect(given).not.toHaveProperty("sex");
-    expect(given).not.toHaveProperty("rung");
-  });
-
-  it("takes an age or row left blank as absent, not 0", async () => {
-    quota.takeRound.mockResolvedValue({ ok: true, paidBy: "staff" });
-    await PUT(campaignRequest({ consent: "on", table: "on", age: "", rung: "" }) as never);
-    const [given] = ads.writeClaimAds.mock.calls[0];
-    expect(given.age).toBeUndefined();
-    expect(given.rung).toBeUndefined();
-  });
-
-  it("is refused without the consent tick", async () => {
-    const res = await PUT(campaignRequest({}) as never);
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ ok: false, error: "ต้องติ๊กยืนยันว่าลูกค้ายินยอมให้ใช้เอกสารนี้ก่อนนะครับ" });
-    expect(quota.takeRound).not.toHaveBeenCalled();
-    expect(ads.writeClaimAds).not.toHaveBeenCalled();
-  });
-
-  it("is the owner's alone: anyone else counts no round", async () => {
-    staff.owner = false;
-    const res = await PUT(campaignRequest({ consent: "on" }) as never);
-    expect(res.status).toBe(403);
-    expect(await res.json()).toEqual({ ok: false, error: "ไม่มีสิทธิ์ใช้ส่วนนี้" });
-    expect(ceiling.ceilingBeforeRound).not.toHaveBeenCalled();
-    expect(quota.takeRound).not.toHaveBeenCalled();
-    expect(ads.writeClaimAds).not.toHaveBeenCalled();
-  });
-
-  it("is refused before a round is counted once the ceiling is reached", async () => {
-    ceiling.ceilingBeforeRound.mockResolvedValue(30);
-    seenAsOwner.on = true;
-    const res = await PUT(campaignRequest({ consent: "on" }) as never);
-    seenAsOwner.on = false;
-    // the owner is pointed at /admin/ai, where the ceiling is raised
-    expect(await res.json()).toEqual({ ok: false, error: expect.stringContaining("ครบ 30 บาท") });
-    expect(quota.takeRound).not.toHaveBeenCalled();
-    expect(ads.writeClaimAds).not.toHaveBeenCalled();
   });
 });

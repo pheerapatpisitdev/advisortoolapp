@@ -62,5 +62,5 @@ export const ELEVEN_TO_GOOGLE = {
   blocked: false,
 } as const;
 
-/** the clip card's line when Google read a clip in place of its ElevenLabs voice */
-export const googleInPlace = (eleven: string, google: string) => `เสียง ${eleven} ใช้ไม่ได้ตอนนี้ ใช้เสียง Google (${google}) แทน · ไม่คิดค่าเสียง ElevenLabs`;
+/** the clip card's line when another voice read a clip in place of the one asked for; `charged`: the one asked for costs extra */
+export const readInPlace = (asked: string, by: string, charged: boolean) => `เสียง ${asked} ใช้ไม่ได้ตอนนี้ ใช้เสียง ${by} แทน${charged ? " · ไม่คิดค่าเสียง ElevenLabs" : ""}`;

@@ -1,3 +1,4 @@
+import { FREE_USE } from "@/lib/wallet/note";
 import { priceBaht, type Prices } from "@/lib/wallet/prices";
 import { paints, promptFreePrice, promptPicturePrice, promptStoryPrice, type PromptScene, type PromptStoryInput } from "./types";
 
@@ -18,6 +19,10 @@ export function totalLine(v: {
   walletOff?: boolean;
   /** the บัญชีสาธิต (CostView's demo, 2026-11-11) */
   demo?: boolean;
+  /** an agent given ใช้ฟรี (CostView's freeUse, 2026-12-20) */
+  freeUse?: boolean;
+  /** ละครตัวเส้น: the system draws it, so the picture part reads "ค่ารูป ฿0 (ระบบวาด)" (owner's mockup) */
+  design?: string;
 }): { text: string; baht: string; blocked?: true } {
   // only the scenes (what `paints`: a part is never painted or charged), painter and voice are read by the price functions
   const plain: PromptScene = { voice: "", screen: "", picture: "" };
@@ -27,8 +32,8 @@ export function totalLine(v: {
   const drawn = scenes.filter((s) => paints(s)).length;
   const shell = { scenes, painter: v.painter, ...(v.voice ? { voice: v.voice } : {}) } as unknown as PromptStoryInput;
   const each = priceBaht(promptPicturePrice(shell, v.prices));
-  const pictures = `รูป ${drawn} × ฿${each}`;
-  if (v.kind === "staff") return { text: v.demo ? "บัญชีทดลอง ใช้ฟรี" : "เจ้าของใช้ฟรี", baht: "0" };
+  const pictures = v.design === "stage" ? "ค่ารูป ฿0 (ระบบวาด)" : `รูป ${drawn} × ฿${each}`;
+  if (v.kind === "staff") return { text: v.demo ? "บัญชีทดลอง ใช้ฟรี" : v.freeUse ? FREE_USE : "เจ้าของใช้ฟรี", baht: "0" };
   // owner, 2026-10-16: the button is shut and says why, rather than refusing after the press
   if (v.kind === "free" && v.walletOff) return { text: "ค่าภาพประกอบจ่ายจากกระเป๋าเงิน แต่กระเป๋าเงินยังไม่เปิดใช้ จึงยังสร้างคลิปตามโจทย์ไม่ได้", baht: "0", blocked: true };
   if (v.kind === "free") {

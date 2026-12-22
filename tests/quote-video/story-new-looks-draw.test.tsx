@@ -33,7 +33,7 @@ const inputOf = (art: string, topic = "mythclaim", size: VideoSize = "portrait")
   return { ...s, art } as StoryVideoInput;
 };
 const ctx = (input: StoryVideoInput): StoryContext => ({
-  input, size: input.size ?? "portrait", customer: "", narrator: "F", contact: { name: "ตัวอย่าง", phone: "081-234-5678" }, crowd: [], faces: {}, words: ["ทดสอบ"], voiceSec: 6,
+  input, size: input.size ?? "portrait", customer: "", narrator: "F", contact: { name: "ตัวอย่าง", phone: "081-234-5678", credit: "ตัวอย่าง · 081-234-5678" }, crowd: [], faces: {}, words: ["ทดสอบ"], voiceSec: 6,
 });
 
 /** the eight ชุดประกันสุขภาพ devices, with a figure and without */
@@ -329,8 +329,11 @@ describe("Task 3: the words around the scenes", () => {
   it("writes straight on the ground in the look's ink, and the footer in its own colour at full strength", () => {
     for (const art of NEW) {
       expect(paperInk(inputOf(art)), art).toBe(kitFor(inputOf(art)).white);
-      const html = renderToStaticMarkup(clipFrame("knowOne", ctx(inputOf(art, "roomcost")), END));
-      const foot = /<div style="([^"]*)">Application by/.exec(html)?.[1] ?? "";
+      const base = ctx(inputOf(art, "roomcost"));
+      const html = renderToStaticMarkup(clipFrame("knowOne", { ...base, contact: { ...base.contact, credit: "ศิริพร 081" } }, END));
+      const foot = /<div style="([^"]*)">ศิริพร 081</.exec(html)?.[1] ?? "";
+      expect(foot, art).not.toBe("");
+      expect(html, art).not.toContain("advisortool");
       expect(foot, art).toContain(`color:${AROUND[art].foot}`);
       expect(foot, art).not.toContain("opacity");
     }

@@ -14,7 +14,7 @@ export default async function FhcPage() {
   await gatePage("/fhc");
   return (
     <main className="mx-auto max-w-lg px-4 pb-28 sm:max-w-3xl sm:pb-10">
-      <header className="pb-6 pt-8 print:hidden">
+      <header className="pb-6 pt-16 lg:pt-8 print:hidden">
         <p className="text-sm text-[var(--lg-mute)]">Financial Health Check</p>
         <h1 className="lg-figure mt-2 text-3xl leading-tight text-[var(--lg-white)]">ตรวจสุขภาพการเงิน</h1>
         <p className="mt-3 text-sm leading-relaxed text-[var(--lg-mute)]">

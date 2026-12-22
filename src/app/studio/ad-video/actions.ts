@@ -206,7 +206,7 @@ export async function makeAdVideo(v: VideoInput, plan: AdPlan, press?: string, d
     return { ok: false, needContact: true, error: "ใส่ชื่อและเบอร์ในบัญชีของฉันก่อน ลูกค้าจะเห็นตอนท้ายวิดีโอนะครับ" };
   }
   // an ad is always Thai
-  const full = await voiceRefusal(q.c.voice, true);
+  const full = await voiceRefusal(q.c);
   if (full) return { ok: false, error: full };
   const { plan: ad, fixed, reasons } = cleanAdPlan(plan, q.f, q.next);
   // a paid clip never speaks a line the agent did not see (R14, 2026-11-22): any part replaced — photos too — is

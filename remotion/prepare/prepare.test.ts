@@ -4,6 +4,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { it } from "vitest";
 import type { PromptStoryInput } from "@/lib/prompt-story/types";
+import type { VideoInput } from "@/lib/quote-video/script";
 
 /**
  * The Remotion trial's prepare step (owner, 2026-10-17: "ย้ายทั้งหมดเลย"). Everything the clip shows
@@ -15,7 +16,7 @@ import type { PromptStoryInput } from "@/lib/prompt-story/types";
  * The voice is the Mac's Narisa; no paid call is made and no database is read. (The OLD=1
  * comparison with the satori engine went with it, 2026-10-20.)
  *
- *   npx vitest run --config remotion/prepare/vitest.config.ts       (THEMES=navy,paper)
+ *   npx vitest run --config remotion/prepare/vitest.config.ts       (THEMES=navy,paper,cinematic)
  *
  * IHEALTHY=th:paper,zh:navy,ru:paper,my:navy writes iHealthy clips instead (props/ih-<lang>.json),
  * each language in the theme named, with the Chinese, Russian or Burmese face cut down by the app's
@@ -30,7 +31,7 @@ const APP = join(ROOT, "..");
 
 const TODAY = new Date("2026-10-17T12:00:00+07:00");
 const CONTACT = { name: "ภีรพัฒน์ ตัวอย่าง", phone: "081-234-5678", line: "@unitclub" };
-const THEMES = (process.env.THEMES ?? "navy,paper").split(",") as ("navy" | "paper")[];
+const THEMES = (process.env.THEMES ?? "navy,paper,cinematic").split(",") as NonNullable<VideoInput["theme"]>[];
 
 /** a Google font's whole face (OFL), saved once: Google gives a plain TrueType file to a client that names no browser */
 async function googleFont(family: string, weight: number, file: string) {
@@ -67,12 +68,17 @@ it.skipIf(Boolean(process.env.IHEALTHY))("prepares the Remotion props and assets
   copyFileSync(join(APP, "public/video/ding.wav"), join(PUB, "video/ding.wav"));
   // ลูกเล่นคลิปใหม่'s music and sound effects (src/lib/quote-video/fx.ts), kept in remotion/sounds
   for (const f of readdirSync(join(ROOT, "sounds"))) copyFileSync(join(ROOT, "sounds", f), join(PUB, "fx", f));
+  // ไวท์บอร์ด's drawing hand, one per ink (remotion/whiteboard/hand.mjs)
+  mkdirSync(join(PUB, "whiteboard"), { recursive: true });
+  for (const ink of ["black", "blue", "red"]) copyFileSync(join(ROOT, "whiteboard", `hand-${ink}.png`), join(PUB, "whiteboard", `hand-${ink}.png`));
+  // and its marker's sound on the board (remotion/whiteboard/pen.mp3, made with ffmpeg from filtered noise)
+  copyFileSync(join(ROOT, "whiteboard", "pen.mp3"), join(PUB, "whiteboard", "pen.mp3"));
 
   // every cartoon face: วาดมือบนกระดาษ's opening picks the insured's, their partner's and a child's by sex
   for (const f of readdirSync(join(APP, "public/story/faces"))) copyFileSync(join(APP, "public/story/faces", f), join(PUB, "story/faces", f));
   const sex = "M" as const;
 
-  const inputOf = (theme: string) => ({ product: "LIFEPROTECT" as const, variant: "WLF19H", age: 35, sex, sumAssured: 1_000_000, style: "motion" as const, theme: theme as "navy", size: "portrait" as const });
+  const inputOf = (theme: NonNullable<VideoInput["theme"]>): VideoInput => ({ product: "LIFEPROTECT", variant: "WLF19H", age: 35, sex, sumAssured: 1_000_000, style: "motion", theme, size: "portrait" });
   const facts = quoteVideoFacts(inputOf("navy"), TODAY)!;
   const script = quoteVideoScript(facts, "", "F", "full", {});
 
@@ -592,11 +598,39 @@ it.skipIf(Boolean(process.env.IHEALTHY))("prepares the story clip samples", asyn
   for (const [name, size] of [["st-free-motion", "portrait"], ["st-free-motion-wide", "landscape"]] as const) {
     writeFileSync(join(PUB, `props/${name}.json`), JSON.stringify(storyClipProps({ ...motion, size }, size, "", "F", CONTACT, mgPlans, mgScript, mgSecs, clipLength(mgPlans), "audio/st-free-motion.wav", shown.map((x) => x ?? undefined))));
   }
+
+  // ละครตัวเส้น (design "stage", owner 2026-11-29): round 1's two clips, props/st-free-stage.json portrait and
+  // st-free-stage-2.json landscape, every kind, trouble and help among them; round 2's (2026-11-30) story-shot clips,
+  // props/st-free-stage-white.json portrait in the white look and st-free-stage-mix.json landscape in the dark, every
+  // action, place, prop and camera among them (stage-samples.ts). Every layout and shot is held to its brief by the
+  // app's own check, no scene painting a picture; their ambience comes from public/fx (remotion/sounds' st-*.mp3)
+  const { checkShots, checkStage } = await import("@/lib/prompt-story/check");
+  const { STAGE_SAMPLES, STAGE_SHOT_SAMPLES, STAGE_LOOK_SAMPLES } = await import("./stage-samples");
+  for (const { name, size, input } of [...STAGE_SAMPLES, ...STAGE_SHOT_SAMPLES, ...STAGE_LOOK_SAMPLES]) {
+    const bad = checkScript(input.scenes, input.brief);
+    if (bad.length) throw new Error(`${name}: ${JSON.stringify(bad)}`);
+    for (const sc of input.scenes) {
+      if (sc.shots) {
+        const m = checkShots(sc.shots, allowedFor(input.brief), deviceAllowed(input.brief));
+        if (typeof m[0] === "string" || JSON.stringify(m) !== JSON.stringify(sc.shots)) throw new Error(`${name} shots: ${typeof m[0] === "string" ? m.join(", ") : `changed to ${JSON.stringify(m)}`}`);
+        if (sc.stage) throw new Error(`${name}: a scene with both a layout and shots`);
+        continue;
+      }
+      const m = checkStage(sc.stage, allowedFor(input.brief), deviceAllowed(input.brief));
+      if (Array.isArray(m) || JSON.stringify(m) !== JSON.stringify(sc.stage)) throw new Error(`${name} ${sc.stage?.kind}: ${Array.isArray(m) ? m.join(", ") : `changed to ${JSON.stringify(m)}`}`);
+    }
+    if (pictureScenes(input) !== 0 || input.scenes.some((sc) => paints(sc, input.design))) throw new Error(`${name}: a stage scene paints a picture`);
+    const sScript = [...input.scenes.map((sc) => ({ key: "freeScene" as const, voice: sc.voice })), { key: "storyContact" as const, voice: `สนใจรายละเอียดเพิ่มเติม ทักมาได้เลยนะ${input.narrator === "M" ? "ครับ" : "คะ"}` }];
+    const sSecs = sScript.map((sc) => secsOf(sc.voice));
+    const sPlans = planScenes(sScript.map((sc, i) => ({ key: sc.key, voice: sc.voice, voiceSec: sSecs[i], windows: sc.key === "storyContact" ? card : freeWindows(), fps: MOTION_FPS, ...(sc.key === "storyContact" ? {} : freeTail(input.scenes[i], sSecs[i])) })));
+    writeFileSync(join(PUB, `audio/${name}.wav`), silentWav(clipLength(sPlans)));
+    writeFileSync(join(PUB, `props/${name}.json`), JSON.stringify(storyClipProps(input, size, "", input.narrator ?? "F", CONTACT, sPlans, sScript, sSecs, clipLength(sPlans), `audio/${name}.wav`, sScript.map(() => undefined))));
+  }
 });
 
 /**
  * A แบบปกติ sample for the ClassicClip composition (owner, 2026-10-20: "ย้ายที่เหลือเลย"): Life Protect, portrait, its
- * lead's family photo (card/family.jpg, which every แบบปกติ clip's render reads from the bundle) and its value table
+ * lead's portrait and its value table
  * with the pen notes, as props/c-lp.json. The voice is silence, a line about 9 letters a second.
  */
 it.skipIf(Boolean(process.env.IHEALTHY))("prepares the แบบปกติ sample", async () => {
@@ -604,8 +638,11 @@ it.skipIf(Boolean(process.env.IHEALTHY))("prepares the แบบปกติ sam
   const { quotePartsFor } = await import("@/lib/quote-video/make");
   const { clipLength } = await import("@/lib/quote-video/timeline");
   const { REMOTION_DRAWING } = await import("@/lib/quote-video/remotion");
-  for (const d of ["audio", "props", "card"]) mkdirSync(join(PUB, d), { recursive: true });
+  for (const d of ["audio", "props", "card", "portraits"]) mkdirSync(join(PUB, d), { recursive: true });
   copyFileSync(join(APP, "public/card/family.jpg"), join(PUB, "card/family.jpg"));
+  for (const file of readdirSync(join(ROOT, "portraits")).filter((f) => f.endsWith(".jpg"))) {
+    copyFileSync(join(ROOT, "portraits", file), join(PUB, "portraits", file));
+  }
   const input = { product: "LIFEPROTECT" as const, variant: "WLF19H", age: 35, sex: "M" as const, sumAssured: 1_000_000, style: "classic" as const, size: "portrait" as const };
   const script = quoteVideoScript(quoteVideoFacts(input, TODAY)!, "", "F", "full", {});
   const secs = script.map((s) => Math.max(2.5, [...s.voice].length / 9));

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { signOut } from "@/app/login/actions";
+import { AdminMenu } from "./AdminMenu";
 import { ToolLogo } from "./ToolLogo";
 import { freshMenu } from "@/lib/updates/rules";
 import { useOpened, useWho, wasOpened } from "./who-client";
@@ -250,6 +251,7 @@ export function Sidebar({ signedIn, menu, brand, footer, who: given }: {
     };
   }, [open]);
 
+  const admin = signedIn && !menu;
   const panel = (
     <nav
       aria-label="เมนูหลัก"
@@ -257,9 +259,14 @@ export function Sidebar({ signedIn, menu, brand, footer, who: given }: {
       style={{ background: "var(--shell-bg)", borderColor: "var(--shell-line)", color: "var(--shell-ink)" }}
     >
       <div className="mb-4 flex items-center gap-1 rail:flex-col rail:gap-3">
-        <Link href={home.href} title={home.label} className="flex min-w-0 flex-1 items-center gap-2 px-2 no-underline rail:flex-none rail:px-0" style={{ color: "var(--shell-ink)" }}>
+        <Link href={home.href} onClick={() => setOpen(false)} title={home.label} className="flex min-w-0 flex-1 items-center gap-2 px-2 no-underline rail:flex-none rail:px-0" style={{ color: "var(--shell-ink)" }}>
           <Mark />
-          <span className="text-sm font-semibold rail:sr-only">{home.label}</span>
+          {admin ? (
+            <span className="flex flex-col leading-tight rail:sr-only">
+              <strong className="text-base font-semibold text-[var(--shell-active)]">AdvisorTool</strong>
+              <span className="text-xs text-[var(--shell-mute)]">{home.label}</span>
+            </span>
+          ) : <span className="text-sm font-semibold rail:sr-only">{home.label}</span>}
         </Link>
         {/* the desk only: on a phone the menu is a drawer that closes by itself */}
         <button
@@ -268,16 +275,23 @@ export function Sidebar({ signedIn, menu, brand, footer, who: given }: {
           aria-label={folded ? "ขยายเมนู" : "หุบเมนู"}
           title={folded ? "ขยายเมนู" : "หุบเมนู"}
           aria-expanded={!folded}
-          className="shell-btn hidden shrink-0 p-1.5 lg:inline-flex"
+          className={`hidden shrink-0 p-1.5 lg:inline-flex ${admin ? "rounded-lg hover:bg-[var(--admin-ground)]" : "shell-btn"}`}
           style={{ color: "var(--shell-mute)" }}
         >
           <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 rail:rotate-180">
             <path d="M14.5 6.5 9 12l5.5 5.5M19 5v14" />
           </svg>
         </button>
+        {admin && (
+          <button type="button" aria-label="ปิดเมนู" onClick={() => setOpen(false)} className="grid size-10 place-items-center rounded-lg text-[var(--shell-mute)] hover:bg-[var(--admin-ground)] lg:hidden">
+            <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="m5 5 14 14M19 5 5 19"/></svg>
+          </button>
+        )}
       </div>
 
-      {groups.map((group, i) => (
+      {admin ? (
+        <AdminMenu key={path + folded} path={path} groups={groups} Icon={Icon} close={() => setOpen(false)} fresh={fresh} />
+      ) : groups.map((group, i) => (
         <div key={group.title ?? i} className="mb-3">
           {group.title && (
             <p className="mb-1 px-2 text-[0.7rem] font-medium uppercase tracking-wider rail:sr-only" style={{ color: "var(--shell-mute)" }}>
@@ -333,6 +347,11 @@ export function Sidebar({ signedIn, menu, brand, footer, who: given }: {
       {/* the desk: simply there, and out of the way of anything fixed on the page */}
       <div className="shell-desk fixed inset-y-0 left-0 z-30 hidden lg:block print:hidden">{panel}</div>
 
+      {admin && (
+        <div className="fixed inset-x-0 top-0 z-30 flex h-16 items-center gap-2 border-b border-[var(--shell-line)] bg-white pl-17 lg:hidden print:hidden">
+          <Link href="/admin" className="flex items-center gap-2 text-sm font-semibold text-[var(--shell-active)]"><Mark />AdvisorTool · หลังบ้าน</Link>
+        </div>
+      )}
       {/* the phone: a button, and the menu over the page when it is pressed — never on paper,
           where it printed over the first line of every sheet */}
       <button
@@ -340,7 +359,7 @@ export function Sidebar({ signedIn, menu, brand, footer, who: given }: {
         onClick={() => setOpen(true)}
         aria-label="เปิดเมนู"
         aria-expanded={open}
-        className="shell-hamburger fixed left-3 top-3 z-30 flex size-11 items-center justify-center rounded-full border backdrop-blur lg:hidden print:hidden"
+        className={`fixed left-3 z-30 flex size-11 items-center justify-center lg:hidden print:hidden ${admin ? "top-2.5 rounded-lg border" : "shell-hamburger top-3 rounded-full border backdrop-blur"}`}
         style={{ background: "var(--shell-bg)", borderColor: "var(--shell-line)", color: "var(--shell-ink)" }}
       >
         <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5">
@@ -404,7 +423,7 @@ function Account({ who, pushDown }: { who: Who | null; pushDown: boolean }) {
         <>
           <div className="mb-1 min-w-0 px-2 rail:sr-only">
             <p className="truncate text-sm font-medium" style={{ color: "var(--shell-ink)" }}>{who.name}</p>
-            <p className="truncate text-[0.7rem]" style={{ color: "var(--shell-mute)" }}>{who.member ? who.room : `ห้อง ${who.room}`}</p>
+            <p className="truncate text-[0.7rem]" style={{ color: "var(--shell-mute)" }}>{who.member || who.super ? who.room : `ห้อง ${who.room}`}</p>
           </div>
           <ul className="space-y-0.5">
             {accountLinks(who).map((link) => {

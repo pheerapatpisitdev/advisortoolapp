@@ -50,7 +50,7 @@ export function IndexFactsheet() {
       <div className="grid gap-5 lg:grid-cols-[5fr_7fr]">
         <div className="rounded-lg border border-[var(--lg-panel-line)] bg-[var(--lg-raise)] p-4">
           <h3 className="text-base font-semibold">สัดส่วนการลงทุนเฉลี่ย</h3>
-          <div className="mt-3 flex flex-wrap items-center gap-5">
+          <div className="mt-3 flex flex-col items-center gap-5 sm:flex-row">
             <div className="relative h-40 w-40 flex-none rounded-full print:[print-color-adjust:exact]"
                  style={{ background: `conic-gradient(${stops.join(",")})` }} role="img"
                  aria-label={groups.map((g) => `${g.name} ${pct2(g.total)}%`).join(" · ")}>
@@ -58,12 +58,12 @@ export function IndexFactsheet() {
                 <b className="text-xl text-[var(--lg-white)]">100%</b>{count} สินทรัพย์
               </div>
             </div>
-            <div className="min-w-0 flex-1 space-y-0.5 text-sm">
+            <div className="w-full min-w-0 space-y-0.5 sm:flex-1 text-sm">
               {groups.map((g) => (
                 <div key={g.name}>
                   <div className="mt-1.5 text-xs text-[var(--lg-mute)]">{g.name} · {pct2(g.total)}%</div>
                   {g.items.map((it) => (
-                    <div key={it.en} className="grid grid-cols-[0.7rem_1fr_auto] items-center gap-2">
+                    <div key={it.en} className="grid grid-cols-[0.7rem_minmax(0,1fr)_auto] [overflow-wrap:anywhere] items-center gap-2">
                       <i className="h-2.5 w-2.5 print:[print-color-adjust:exact]" style={{ background: it.colour }} />
                       <span>{it.th}</span>
                       <span className="tabular-nums">{pct2(it.pct)}%</span>

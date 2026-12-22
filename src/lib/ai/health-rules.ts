@@ -26,7 +26,7 @@ export const WRITERS = ["anthropic", "openai", "google", "zai", "openrouter"] as
 /** What the owner sees each provider called, in LINE and on /admin/line. */
 export const HEALTH_LABEL: Record<string, string> = {
   anthropic: "Anthropic", openai: "OpenAI", google: "Google (Gemini)", zai: "Z.ai",
-  typesafe: "TypeSafe", elevenlabs: "ElevenLabs", openrouter: "OpenRouter", [GEMINI_VOICE]: "เสียงพากย์ Gemini",
+  typesafe: "TypeSafe", elevenlabs: "ElevenLabs", paxa: "เสียงพากย์ Paxa Labs", openrouter: "OpenRouter", [GEMINI_VOICE]: "เสียงพากย์ Gemini",
 };
 export const healthLabel = (p: string) => HEALTH_LABEL[p] ?? p;
 
@@ -132,9 +132,11 @@ export function alertText(events: Event[], standing: Health[], link: string): st
       lines.push("", `บอทยังตอบลูกค้าได้ ใช้ ${writersOk.join(", ")} แทน`);
     }
     if (e.provider === GEMINI_VOICE) {
-      const eleven = standing.find((h) => h.provider === "elevenlabs");
-      lines.push("", eleven?.ok ? "เสียงพากย์คลิปจะเปลี่ยนไปใช้ ElevenLabs" : "คลิปที่ต้องใช้เสียงพากย์จะทำไม่ได้");
+      const up = (p: string) => standing.some((h) => h.provider === p && h.ok);
+      lines.push("", up("paxa") ? "เสียงพากย์คลิปยังทำได้ด้วยเสียง Paxa Labs"
+        : up("elevenlabs") ? "เสียงพากย์คลิปจะเปลี่ยนไปใช้ ElevenLabs" : "คลิปที่ต้องใช้เสียงพากย์จะทำไม่ได้");
     }
+    if (e.provider === "paxa") lines.push("", "เสียงพากย์คลิปจะเปลี่ยนไปใช้เสียงถัดไปในลำดับที่ตั้งไว้");
     blocks.push(lines.join("\n"));
   }
   for (const e of up) {

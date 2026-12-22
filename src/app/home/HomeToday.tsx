@@ -14,7 +14,7 @@ const PILL: Record<TodoKind, { word: string; style: React.CSSProperties }> = {
   post: { word: "โพสต์", style: { color: "var(--bot-navy)", background: "var(--bot-navy-soft)", borderColor: "var(--bot-blue)" } },
 };
 
-const card = "rounded-xl border border-[var(--hm-hair)] bg-[var(--hm-panel)]";
+const card = "advisor-card";
 
 /**
  * `notice` is the member's pass bar, drawn under the greeting as the mockup has it. `history` is
@@ -44,18 +44,18 @@ export function HomeToday({ today, notice, news, history }: {
               key={t.key}
               href={t.href}
               // on a phone an odd last tile takes the whole row rather than sitting alone in half of it
-              className={`${card} block px-3.5 py-3 no-underline ${n === today.tiles.length - 1 && n % 2 === 0 ? "max-sm:col-span-2" : ""}`}
-              style={t.tone === "warn" ? { background: "var(--bot-sand-soft)", borderColor: "var(--bot-sand-line)", color: "var(--bot-sand-ink)" } : { color: "var(--hm-ink)" }}
+              className={`${t.tone !== "warn" && n === 0 ? "advisor-hero" : card} block min-w-0 px-3.5 py-3 no-underline ${n === today.tiles.length - 1 && n % 2 === 0 ? "max-sm:col-span-2" : ""}`}
+              style={t.tone === "warn" ? { background: "var(--bot-sand-soft)", borderColor: "var(--bot-sand-line)", color: "var(--bot-sand-ink)" } : { color: n === 0 ? "var(--bot-surface)" : "var(--hm-ink)" }}
             >
-              <span className="block text-[13px]" style={{ color: t.tone === "warn" ? "inherit" : "var(--hm-mute)" }}>{t.label}</span>
+              <span className="block text-[13px]" style={{ color: t.tone === "warn" || n === 0 ? "inherit" : "var(--hm-mute)" }}>{t.label}</span>
               <strong className="text-2xl tabular-nums">{t.value}</strong>{" "}
-              <span className="text-[13px]" style={{ color: t.tone === "warn" ? "inherit" : "var(--hm-mute)" }}>{t.note}</span>
+              <span className="text-[13px]" style={{ color: t.tone === "warn" || n === 0 ? "inherit" : "var(--hm-mute)" }}>{t.note}</span>
             </Link>
           ))}
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+      <div className="grid gap-4 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-4">
           <section className={`${card} min-w-0 px-4 py-3.5`}>
             <h2 className="mb-2 text-base font-semibold">งานค้าง</h2>
@@ -70,7 +70,7 @@ export function HomeToday({ today, notice, news, history }: {
                       {t.title}
                       <small className="block text-[13px] text-[var(--hm-mute)]">{t.note}</small>
                     </div>
-                    <Link href={t.href} className="mt-0.5 shrink-0 text-sm font-semibold text-[var(--hm-accent)]">{t.action}</Link>
+                    <Link href={t.href} className="inline-flex min-h-11 shrink-0 items-center text-sm font-semibold text-[var(--hm-accent)]">{t.action}</Link>
                   </li>
                 ))}
               </ul>
@@ -96,7 +96,7 @@ export function HomeToday({ today, notice, news, history }: {
           <h2 className="mb-2 text-base font-semibold">ทางลัด</h2>
           <div className="flex flex-col gap-1.5">
             {SHORTCUTS.map((s) => (
-              <Link key={s.href} href={s.href} className="flex justify-between gap-2 rounded-lg bg-[var(--hm-ground)] px-3 py-2 text-[15px] text-[var(--hm-ink)] no-underline">
+              <Link key={s.href} href={s.href} className="flex min-h-[46px] items-center justify-between gap-2 rounded-xl bg-[var(--hm-ground)] hover:bg-[var(--bot-navy-soft)] px-3 py-2 text-[15px] text-[var(--hm-ink)] no-underline">
                 {s.label} <span className="text-[13px] text-[var(--hm-mute)]">{s.note}</span>
               </Link>
             ))}

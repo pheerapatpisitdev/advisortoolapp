@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { Fragment, useRef } from "react";
 import { formatBaht } from "@/calc/money";
 import { Highlighted } from "@/components/Highlighted";
 import { Circled } from "@/components/Circled";
@@ -10,7 +10,7 @@ import { PrintButton } from "@/components/sales/PrintButton";
 import { PdfPrepare } from "@/components/sales/PdfPrepare";
 import { Watermark } from "@/components/sales/Watermark";
 import { CashValueChart } from "@/components/lifeprotect/CashValueChart";
-import { INSURER } from "@/lib/assistant/common";
+import { INSURER } from "@/lib/insurer";
 import { needsBraceRoom, penNotes } from "@/app/api/card/table/pen-notes";
 import { PenLayer } from "@/components/PenLayer";
 import type { ValueTableCard } from "@/lib/quote-card";
@@ -57,6 +57,8 @@ export interface CashValueTableProps {
    * no print button, no printed heading or footer, and the page's PDF is not taken over by it.
    */
   sheet?: boolean;
+  /** the study-only notice across the table; iHealthy Ultra wears none (owner, 2026-12-17) */
+  watermark?: boolean;
 }
 
 const HEAD = ["ปีที่", "อายุ", "เบี้ย/ปี", "เบี้ยสะสม", "เวนคืนได้", "คุ้มครอง"];
@@ -83,11 +85,13 @@ const CELL = "whitespace-nowrap border-b border-white/5 px-[5px] py-1.5";
  * underneath, rather than by making the numbers harder to read.
  */
 export function CashValueTable({
-  projection, caption, cardPath, planName, notes = true, pen = true, riderHead = RIDER_HEAD, sheet = true,
+  projection, caption, cardPath, planName, notes = true, pen = true, riderHead = RIDER_HEAD, sheet = true, watermark = true,
 }: CashValueTableProps) {
   const { rows, breakEven, zeroYears, maturityAge } = projection;
   const tableRef = useRef<HTMLTableElement>(null);
   if (!rows.length) return null;
+
+  const Marked = watermark ? Watermark : Fragment;
 
   /**
    * The last year a premium is due, and what has been paid by then.
@@ -198,7 +202,7 @@ export function CashValueTable({
           header sticks to the page instead. Below that the box comes back, because six
           columns of `whitespace-nowrap` do not fit 375px and never will — there the headings
           still scroll away, which is the part of this not yet solved. */}
-      <Watermark>
+      <Marked>
       <div className="-mx-2.5 mt-2.5 w-[calc(100%+1.25rem)] max-lg:overflow-x-auto">
         <div className="relative" style={{ paddingTop: PEN_CAPTION }}>
         <table ref={tableRef} className="w-full border-collapse text-xs tabular-nums">
@@ -326,7 +330,7 @@ export function CashValueTable({
         />}
         </div>
       </div>
-      </Watermark>
+      </Marked>
 
       {notes && zeroYears > 0 && (
         <p className="mt-2.5 border-l-2 border-[var(--lg-gold-deep)] py-2 pl-3 text-xs leading-[1.8] text-[var(--lg-mute)]">

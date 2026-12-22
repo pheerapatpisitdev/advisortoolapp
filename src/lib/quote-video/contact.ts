@@ -10,8 +10,9 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 
 export const CONTACT_BUCKET = "agent-contact";
 /** `name` is the ชื่อที่แสดง typed for the card; "" means the account's display name */
-export interface AgentContact { name: string; phone: string; line: string; more: string; photoPath: string | null }
-const EMPTY: AgentContact = { name: "", phone: "", line: "", more: "", photoPath: null };
+/** `credit` is the line at the foot of every Studio clip in place of the site's (owner, 2026-12-21); "" draws none */
+export interface AgentContact { name: string; phone: string; line: string; more: string; photoPath: string | null; credit: string }
+const EMPTY: AgentContact = { name: "", phone: "", line: "", more: "", photoPath: null, credit: "" };
 export const NAME_MAX = 40;
 export const MORE_MAX = 80;
 export const MORE_LINES = 2;
@@ -49,14 +50,21 @@ export function cleanMore(raw: string): string | null {
 }
 
 export async function getContact(agentId: string): Promise<AgentContact> {
-  const { data, error } = await table().select("display_name, phone, line_id, more, photo_path").eq("agent_id", agentId).maybeSingle();
+  // "*" so a clip is still made where the credit column (20261228_agent_credit) is not there yet: it then has none
+  const { data, error } = await table().select("*").eq("agent_id", agentId).maybeSingle();
   if (error) throw new Error(`contact not read: ${error.message}`);
-  return data ? { name: data.display_name ?? "", phone: data.phone ?? "", line: data.line_id ?? "", more: data.more ?? "", photoPath: data.photo_path ?? null } : EMPTY;
+  return data ? { name: data.display_name ?? "", phone: data.phone ?? "", line: data.line_id ?? "", more: data.more ?? "", photoPath: data.photo_path ?? null, credit: typeof data.credit === "string" ? data.credit : "" } : EMPTY;
 }
 
 export async function saveContact(agentId: string, name: string, phone: string, line: string, more: string): Promise<void> {
   const { error } = await table().upsert({ agent_id: agentId, display_name: name, phone, line_id: line, more, updated_at: new Date().toISOString() }, { onConflict: "agent_id" });
   if (error) throw new Error(`contact not saved: ${error.message}`);
+}
+
+/** the agent's credit line (credit.ts cleanCredit already applied); "" takes it off */
+export async function saveCredit(agentId: string, credit: string): Promise<void> {
+  const { error } = await table().upsert({ agent_id: agentId, credit, updated_at: new Date().toISOString() }, { onConflict: "agent_id" });
+  if (error) throw new Error(`credit not saved: ${error.message}`);
 }
 
 /** A new photo (already a small JPEG, made in the browser); the old one is let go. */

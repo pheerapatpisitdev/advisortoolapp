@@ -1,6 +1,6 @@
 "use client";
 import { useState, useTransition } from "react";
-import { addSpecial, lookUpSpecial, removeSpecial, setSpecialBudget, type SpecialMember } from "./special-actions";
+import { addSpecial, lookUpSpecial, removeSpecial, setSpecialBudget, setSpecialFree, type SpecialMember } from "./special-actions";
 import { Empty } from "../ui";
 
 const baht = (satang: number) => `฿${(satang / 100).toLocaleString("th-TH", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
@@ -91,13 +91,17 @@ export function SpecialAccess({ rows }: { rows: SpecialMember[] }) {
                     {m.locked ? "" : " · ตอนนี้ไม่ติดล็อก Premium"}
                   </p>
                 </div>
-                <div className="min-w-36">
-                  <p className="text-xs tabular-nums text-[var(--bot-ink-mute)]">งบเดือนนี้ใช้ {baht(used)} / {baht(of)}</p>
-                  <div className="mt-1 h-1.5 w-36 overflow-hidden rounded-full bg-[var(--bot-line)]">
-                    <div className="h-full bg-[var(--bot-navy)]" style={{ width: `${pct}%` }} />
+                {m.freeUse ? (
+                  <span className="rounded-full bg-[var(--bot-navy-soft)] px-3 py-1 text-xs font-medium text-[var(--bot-navy)]">งบเดือนนี้ ไม่จำกัด</span>
+                ) : (
+                  <div className="min-w-36">
+                    <p className="text-xs tabular-nums text-[var(--bot-ink-mute)]">งบเดือนนี้ใช้ {baht(used)} / {baht(of)}</p>
+                    <div className="mt-1 h-1.5 w-36 overflow-hidden rounded-full bg-[var(--bot-line)]">
+                      <div className="h-full bg-[var(--bot-navy)]" style={{ width: `${pct}%` }} />
+                    </div>
                   </div>
-                </div>
-                {editing?.agentId === m.agentId ? (
+                )}
+                {m.freeUse ? null : editing?.agentId === m.agentId ? (
                   <span className="inline-flex flex-wrap items-center gap-2">
                     <input
                       id={`special-edit-${m.agentId}`} aria-label={`งบต่อเดือนของ ${m.name}`} value={editing.value} inputMode="numeric"
@@ -122,6 +126,16 @@ export function SpecialAccess({ rows }: { rows: SpecialMember[] }) {
                     แก้งบ
                   </button>
                 )}
+                <button
+                  type="button" role="switch" aria-checked={m.freeUse} disabled={pending}
+                  onClick={() => run(() => setSpecialFree(m.agentId, !m.freeUse), () => setEditing(null))}
+                  className="inline-flex min-h-9 items-center gap-2 text-xs text-[var(--bot-ink)] disabled:opacity-50"
+                >
+                  ใช้ฟรี ไม่หักเครดิต
+                  <span aria-hidden className={`relative h-6 w-11 rounded-full ${m.freeUse ? "bg-[var(--bot-navy)]" : "bg-[var(--bot-line-strong)]"}`}>
+                    <span className={`absolute top-1 h-4 w-4 rounded-full bg-white ${m.freeUse ? "right-1" : "left-1"}`} />
+                  </span>
+                </button>
                 <button
                   type="button" disabled={pending}
                   onClick={() => run(() => removeSpecial(m.agentId))}

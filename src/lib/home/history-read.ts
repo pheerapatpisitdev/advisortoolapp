@@ -98,7 +98,7 @@ export async function readHistoryOf(
     pieces: pieces.map((r) => ({
       id: str(r.id), createdAt: str(r.created_at), format: str(r.format),
       planName: contentProduct(str(r.plan_href))?.name ?? modeName(str(r.plan_href)) ?? "Studio",
-      hook: firstHook(r.hooks), campaignId: str(r.campaign_id) || null,
+      hook: firstHook(r.hooks),
     })),
     posts: posts.map((r) => {
       const detail = (r.detail ?? {}) as Row;
@@ -124,7 +124,7 @@ export async function readHistoryOf(
     thumbnails: thumbnails.map((r) => ({ id: str(r.id), createdAt: str(r.created_at) })),
     readings: readings.map((r) => ({ id: str(r.id), createdAt: str(r.created_at), summary: str(r.summary_th) })),
     sends: sends.map((r) => ({
-      id: str(r.id), createdAt: str(r.created_at), campaignId: str(r.campaign_id) || null,
+      id: str(r.id), createdAt: str(r.created_at),
       campaignName: campaignName.get(str(r.campaign_id)) || null, pageName: pageName.get(str(r.page_id)) ?? null,
       objective: str(r.objective), budgetMinor: Number(r.daily_budget_minor ?? 0), currency: str(r.currency) || "THB",
       error: str(r.error) || null,

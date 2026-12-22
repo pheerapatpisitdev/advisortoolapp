@@ -35,52 +35,11 @@ export function pageIdInKey(key: string): string | undefined {
 }
 
 /**
- * Where an ad account's token is kept.
- *
- * Same table as the Pages, because it is the same kind of secret handled the same way, but
- * under a prefix of its own: the Page listing filters on "has a page_id", and an ad account
- * row also has one (the account id, in that column, for want of a better one). Without the
- * prefix the Messenger screen would list the ad account as a Page and offer to subscribe it.
+ * The ad accounts' rows, under the same table as the Pages. The ad connections were removed
+ * 2026-12-22 (owner), so nothing writes or reads them now; the prefix is still known so that a row
+ * left behind is never listed as a Page. Covers both logins there were, `facebook_ads:` and
+ * `facebook_ads_manage:`, and their pending rows.
  */
-const ADS_PREFIX = "facebook_ads:";
-
-/** An ads login in progress: the user token, held until an account is chosen. */
-export const ADS_PENDING_KEY = "facebook_ads_pending";
-
-export function adsKeyFor(actId: string): string {
-  return `${ADS_PREFIX}${actId}`;
-}
-
 export function isAdsKey(key: string): boolean {
-  return key === ADS_PENDING_KEY || key.startsWith(ADS_PREFIX) || isAdsManageKey(key);
-}
-
-export function adAccountIdInKey(key: string): string | undefined {
-  return key.startsWith(ADS_PREFIX) ? key.slice(ADS_PREFIX.length) || undefined : undefined;
-}
-
-/**
- * Where the token that may create ads is kept.
- *
- * Its own prefix, not `facebook_ads:`, because it is a different grant: `ads_read` can only
- * look, this one can spend. Sharing a key would let a reconnect of one overwrite the other,
- * and the figures sync (which reads with the first) would start carrying a token it never
- * asked for. `facebook_ads_manage:` does not start with `facebook_ads:`, so the readers of
- * the first prefix never see these rows by accident.
- */
-const ADS_MANAGE_PREFIX = "facebook_ads_manage:";
-
-/** An ads_management login in progress: the user token, held until an account is chosen. */
-export const ADS_MANAGE_PENDING_KEY = "facebook_ads_manage_pending";
-
-export function adsManageKeyFor(actId: string): string {
-  return `${ADS_MANAGE_PREFIX}${actId}`;
-}
-
-export function isAdsManageKey(key: string): boolean {
-  return key === ADS_MANAGE_PENDING_KEY || key.startsWith(ADS_MANAGE_PREFIX);
-}
-
-export function adsManageAccountIdInKey(key: string): string | undefined {
-  return key.startsWith(ADS_MANAGE_PREFIX) ? key.slice(ADS_MANAGE_PREFIX.length) || undefined : undefined;
+  return key.startsWith("facebook_ads");
 }

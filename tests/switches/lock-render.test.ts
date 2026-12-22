@@ -21,7 +21,7 @@ describe("the menu while วิดีโอนำเสนอ is off", () => {
     expect(html).not.toContain("วิดีโอนำเสนอ");
     expect(html).not.toContain("ปิดชั่วคราว");
     // the tools that are on are links as before
-    expect(html).toContain('href="/studio/story-clip"');
+    expect(html).toContain('href="/studio/prompt-story"');
   });
 
   it("drops a heading whose every tool is off", () => {

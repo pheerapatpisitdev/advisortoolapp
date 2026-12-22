@@ -19,13 +19,13 @@ const html = renderToStaticMarkup(createElement(PromptStoryBoard, base));
 const chip = (words: string) => new RegExp(`<button[^>]*role="radio"[^>]*aria-checked="(true|false)"[^>]*>${words.replace(/[()]/g, "\\$&")}</button>`).exec(html)?.[1];
 
 describe("the form's look choice", () => {
-  it("titles the step and offers both looks in a radiogroup, motion chosen", () => {
-    expect(html).toContain("หน้าตาคลิป และสไตล์รูป");
+  it("offers the looks in a radiogroup, ละครตัวเส้น chosen when nothing is stored (stage-form.test.tsx covers the step)", () => {
     expect(html).toContain('role="radiogroup" aria-label="หน้าตาคลิป"');
-    expect(chip("โมชันกราฟิก (ใหม่)")).toBe("true");
+    expect(chip("โมชันกราฟิก (ใหม่)")).toBe("false");
     expect(chip("หน้าตาเดิม")).toBe("false");
   });
   it("in motion: the fourteen styles in one group, in the form's order, headed สไตล์ภาพ AI, with no sub-labels and no paper band", () => {
+    const html = renderToStaticMarkup(createElement(StyleChips, { design: "motion", style: "paper", onPick: () => {} }));
     // the heading, then at once the one radiogroup of every style
     const at = html.indexOf('<p class="text-sm font-semibold">สไตล์ภาพ AI</p><div class="flex flex-wrap gap-2" role="radiogroup" aria-label="สไตล์รูป">');
     expect(at).toBeGreaterThan(-1);
@@ -64,21 +64,22 @@ describe("the notice when the form changed after the script", () => {
 });
 
 describe("the remembered design", () => {
-  it("is motion with nothing stored or anything else stored; classic only when classic", () => {
-    expect(readDesign(undefined)).toBe("motion");
-    expect(readDesign("x")).toBe("motion");
+  it("is stage with nothing stored or anything else stored; classic and motion when stored", () => {
+    expect(readDesign(undefined)).toBe("stage");
+    expect(readDesign("x")).toBe("stage");
     expect(readDesign("classic")).toBe("classic");
     expect(readDesign("motion")).toBe("motion");
   });
-  it("sends design to the server only for motion", () => {
+  it("sends design to the server for motion and stage, never for หน้าตาเดิม", () => {
     expect(designArg("motion")).toBe("motion");
+    expect(designArg("stage")).toBe("stage");
     expect(designArg("classic")).toBeUndefined();
   });
 });
 
 describe("the write and make payloads", () => {
   const asked = { brief: "b", scenes: 5 as const, format: "free" as const, figure: null };
-  it("write carries design: motion by default and no design for หน้าตาเดิม", () => {
+  it("write carries the design it is given and no design for หน้าตาเดิม", () => {
     expect(writeArgs({ ...asked, design: "motion" })).toEqual({ brief: "b", scenes: 5, format: "free", design: "motion" });
     expect("design" in writeArgs({ ...asked, design: "classic" })).toBe(false);
   });

@@ -72,6 +72,7 @@ export interface AdState {
   theme: AdTheme;
   narrator: "F" | "M";
   voice: string;
+  paxa: string;
   gemini: string;
   /** bumped whenever the quote changes: a draft or price asked for before it is not shown */
   stamp: number;
@@ -86,7 +87,7 @@ export interface AdState {
   notice: string | null;
 }
 
-type Patch = Partial<Pick<AdState, "mode" | "sex" | "age" | "variant" | "sum" | "plan" | "brief" | "hook" | "ownHook" | "cta" | "art" | "theme" | "narrator" | "voice" | "gemini">>;
+type Patch = Partial<Pick<AdState, "mode" | "sex" | "age" | "variant" | "sum" | "plan" | "brief" | "hook" | "ownHook" | "cta" | "art" | "theme" | "narrator" | "voice" | "paxa" | "gemini">>;
 export type AdAction =
   | { type: "set"; patch: Patch }
   | { type: "product"; product: AdProduct; ages: Ages }
@@ -109,7 +110,7 @@ export function startState({ ihuPlans }: { ihuPlans: { code: string }[] }): AdSt
     mode: "ai", product: "LIFEPROTECT", sex: "M", age: 35, variant: DEFAULT_TERM.LIFEPROTECT, sum: "1,000,000",
     plan: ihuPlans.some((p) => p.code === "GOLD") ? "GOLD" : ihuPlans[0]?.code ?? "GOLD",
     brief: "", hook: "shock", ownHook: "", bodies: ["price", "cover"], cta: "chat", art: DEFAULT_ART, theme: "board",
-    narrator: "F", voice: "", gemini: "",
+    narrator: "F", voice: "", paxa: "", gemini: "",
     stamp: 0, seed: 0, preview: null, shown: null, editing: null, busy: null, error: null, notice: null,
   };
 }
@@ -201,7 +202,7 @@ export function reduce(s: AdState, a: AdAction): AdState {
 /** the quote the ad is told from, plain, as the server forces it anyway (actions.ts adQuote) */
 export function adInput(s: AdState): VideoInput {
   const look = {
-    narrator: s.narrator, ...(s.voice ? { voice: s.voice } : {}), ...(s.gemini ? { gemini: s.gemini } : {}),
+    narrator: s.narrator, ...(s.voice ? { voice: s.voice } : {}), ...(s.paxa ? { paxa: s.paxa } : {}), ...(s.gemini ? { gemini: s.gemini } : {}),
     style: "motion" as const, length: "short" as const, size: "portrait" as const, theme: s.theme,
   };
   return s.product === "IHEALTHY"

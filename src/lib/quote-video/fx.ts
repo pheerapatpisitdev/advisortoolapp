@@ -57,13 +57,16 @@ export function musicVolume(T: number, scenes: { start: number; voiceSec: number
   return (0.3 - 0.21 * talking) * ramp(T / 1.2) * ramp((total - T) / 1.8);
 }
 
-export const SOUNDS = ["whoosh", "pop", "ding", "coins"] as const;
+export const SOUNDS = ["click", "pop", "ding", "coins"] as const;
 export type Sound = (typeof SOUNDS)[number];
 export type Cue = { at: number; sound: Sound; volume: number };
 
-/** a whoosh as each scene after the first comes in, a little ahead of the join */
+/**
+ * a light mouse click as each scene after the first comes in, on the join itself, in the voice's pause (owner, 2026-12-20,
+ * chose ค in place of the whoosh: https://claude.ai/artifact/TPrk3TBMhEfuq95AeFCFKe; made by scripts/click-sound.py)
+ */
 export function joinCues(scenes: { start: number }[]): Cue[] {
-  return scenes.slice(1).map((sc) => ({ at: Math.max(0, sc.start - 0.2), sound: "whoosh" as const, volume: 0.5 }));
+  return scenes.slice(1).map((sc) => ({ at: sc.start, sound: "click" as const, volume: 0.3 }));
 }
 
 /** the cues in time order, none before the clip starts, two of one sound never closer than half a second */

@@ -7,8 +7,7 @@ import {
   spacer, Subtitle, subtitleHeight, WHITE, widthOf,
 } from "../draw";
 import { WORDS } from "@/lib/ihealthy-words";
-import { HEALTH_CARD_KEYS, HEALTH_REPEATABLE, toCanonical } from "../../card/canonical";
-import { Watermark } from "../../card/watermark";
+import { HEALTH_TABLE_KEYS, HEALTH_REPEATABLE, toCanonical } from "../../card/canonical";
 
 export const runtime = "nodejs";
 /** The figures come from a dated rate table, so a day of caching is as far as it can go. */
@@ -35,7 +34,7 @@ function heightOf(card: IHealthyTableCard, sub: number): number {
  */
 export async function GET(req: NextRequest) {
   // one address per picture, so the CDN's copy is the one served (src/app/api/card/canonical.ts)
-  const moved = toCanonical(req, HEALTH_CARD_KEYS, HEALTH_REPEATABLE);
+  const moved = toCanonical(req, HEALTH_TABLE_KEYS, HEALTH_REPEATABLE);
   if (moved) return moved;
   const card = iHealthyTableCard(req.nextUrl.searchParams);
   // the bot sends it in English as well as Thai, and the two headings of the table are words
@@ -86,8 +85,6 @@ export async function GET(req: NextRequest) {
           <div style={spacer(H.afterHairline)} />
           <PlanTable card={card} selected={-1} w={w} geo={geo} />
         </div>
-
-        <Watermark width={width} color={WHITE} />
       </div>
     ),
     {

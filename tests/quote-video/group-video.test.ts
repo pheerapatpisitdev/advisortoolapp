@@ -217,7 +217,7 @@ describe("ประกันกลุ่ม in วิดีโอนำเสน
     expect(short.map((l) => l.key)).toEqual(["lead", "price", "contact"]);
     expect(short[0].voice).toBe("สวัสดิการพนักงาน ประกันสุขภาพกลุ่ม สำหรับทีม 20 คนค่ะ");
     expect(short[1].voice).toBe("ตกคนละประมาณเดือนละ 709 บาท ทั้งบริษัท ปีละ 170,160 บาทค่ะ");
-    expect(quoteVideoScript(f, "", "F", "max").map((l) => l.key)).toEqual(["lead", "story", "price", "cover", "family", "critical", "versus", "qa", "steps", "contact"]);
+    expect(quoteVideoScript(f, "", "F", "max").map((l) => l.key)).toEqual(["lead", "story", "price", "cover", "family", "critical", "versus", "steps", "contact"]);
     expect(extraOf(f, {}).versus).toEqual({
       left: { label: "ค่าสวัสดิการ ต่อคน ประมาณเดือนละ", amount: "709", unit: "บาท" },
       right: { label: "นอนโรงพยาบาล ค่าห้องวันละ", amount: "2,000", unit: "บาท" },

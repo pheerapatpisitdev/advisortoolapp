@@ -21,6 +21,7 @@ const { productByTopic } = await import("@/lib/assistant/choose");
 const { peopleInEn, personInEn } = await import("@/lib/assistant/ihealthy-en/route");
 const { plansNamedIn } = await import("@/lib/assistant/ihealthy/route");
 const { iHealthyTableCard } = await import("@/lib/ihealthy-card");
+const { canonicalCardUrl, HEALTH_REPEATABLE, HEALTH_TABLE_KEYS } = await import("@/app/api/card/canonical");
 import type { AnySlots } from "@/lib/assistant/slots";
 
 const EXPAT = "112079600278201";
@@ -116,6 +117,19 @@ describe("6 · the plans a customer names are the plans shown", () => {
   it("draws the comparison card with those columns only", () => {
     const q = new URLSearchParams("age=45&sex=M&base=WLF99HX&sa=50000&plan=SILVER&fit=phone&plans=SILVER,GOLD,PLATINUM");
     expect(iHealthyTableCard(q).columns.map((c) => c.name)).toEqual(["Silver", "Gold", "Platinum"]);
+  });
+
+  // the table's route sends an address with a key it does not know to one without it, and the
+  // picture was then the adverts' three under a text of the plans asked for
+  it.each([
+    ["Thai, on LINE", "line", undefined, "ชาย 45 ขอประกันสุขภาพ แผน Silver Gold Diamond"],
+    ["English", "facebook", EXPAT, "45 year old male, Silver Gold and Diamond please"],
+  ] as const)("keeps the named plans all the way to the picture: %s", async (_, channel, page, text) => {
+    const [a] = await replay([text], channel, page);
+    const link = new URL(a.messages[0].card!, "https://www.advisortool.app");
+    expect(link.pathname).toBe("/api/ihealthy-card/table");
+    expect(canonicalCardUrl(link, HEALTH_TABLE_KEYS, HEALTH_REPEATABLE)).toBeNull();
+    expect(iHealthyTableCard(link.searchParams).columns.map((c) => c.name)).toEqual(["Silver", "Gold", "Diamond"]);
   });
 });
 

@@ -8,8 +8,8 @@ import type { Flags } from "./store";
 
 /**
  * A piece's warning chips, as the workbench reads them. Apart from the studio's actions, whose
- * file may export only server actions, so the Ads Studio's claim round (claim-ad-run.ts) reads
- * its pieces the same way.
+ * file may export only server actions, so the rounds outside it read
+ * their pieces the same way.
  */
 
 /** every line the checks read — all the hooks, since any may be posted, the tags, which are posted too, and the poster's words */

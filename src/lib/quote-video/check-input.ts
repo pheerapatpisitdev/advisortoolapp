@@ -3,15 +3,15 @@
  * src/app/studio/quote-video/actions.ts, 2026-11-22, R7): a "use server" file may export async functions only, and
  * วิดีโอโฆษณา (src/app/studio/ad-video/actions.ts) checks its quote the same way.
  */
-import { elevenVoice } from "@/lib/voice/elevenlabs";
-import { geminiVoice } from "@/lib/voice/gemini";
+import { pickedVoice } from "@/lib/voice/picked";
 import { GROUP_NO_BUDGET, PA_NO_BUDGET, RIDERS_NOT_SOLD, cleanBudget, resolveBudget } from "@/lib/quote-video/budget";
 import { iHealthyTable } from "@/lib/ihealthy-table";
 import { cleanSetup } from "@/lib/quote-video/ihealthy-setup";
 import { isAllPlansMode } from "@/lib/quote-video/ihealthy-all-plans";
 import { iShieldTable } from "@/lib/ishield-table";
 import { sizeOf } from "@/lib/quote-video/timeline";
-import { planInput, productOf, quoteVideoFacts, type VideoInput } from "@/lib/quote-video/script";
+import { planInput, productOf, quoteVideoFacts, type QuoteVideoFacts, type VideoInput } from "@/lib/quote-video/script";
+import { cleanOrder, MIDS, stageOf } from "@/lib/quote-video/life-stage";
 import { readRiders, writeRiders, type CardRiders } from "@/lib/card-link";
 import { currentRiders, lifeProtectPriced } from "@/lib/lifeprotect-card";
 import { lifeProtectLinkSum } from "@/lib/quote-pdf/pages";
@@ -56,6 +56,22 @@ export async function payAndPen(agentId: string): Promise<[PayMode[], boolean]> 
   return [hiddenModes(p), p.pen];
 }
 
+/**
+ * วิดีโอนำเสนอ's look as an agent can still ask for it. Motion Graphic came off วิดีโอนำเสนอ (owner, 2026-12-17:
+ * "ลบออกให้หน่อย", "ผมว่ามันไม่สวย"): a request for it — a tab left open from before, a choice kept in the browser,
+ * a LINE order card — is made แบบปกติ, its theme, น้องโล่, carried figures and recipe dropped with it. Only
+ * เทียบ 4 แผน, drawn as Motion alone, keeps it. Called where an agent asks (the form's previews, startQuoteClip and
+ * the LINE order), not in checked(): ad-video and FHC still draw Motion through it, and the drawing (motion.tsx)
+ * stays, so a Motion clip already queued still finishes and every clip already made still plays.
+ */
+export function presentationLook(v: VideoInput): VideoInput {
+  if (!v || typeof v !== "object" || v.style !== "motion") return v;
+  if (v.product === "IHEALTHY" && isAllPlansMode(v.allPlans)) return v;
+  const { theme: _t, mascot: _m, carry: _c, recipe: _r, ...rest } = v;
+  void _t; void _m; void _c; void _r;
+  return { ...rest, style: "classic" };
+}
+
 /** What was sent, made into an input the engine is asked about — or the words for what is wrong. */
 /**
  * `hide`: the instalments the signed-in agent switched off (ตั้งค่าส่วนตัว, owner 2026-11-14), read on the
@@ -90,11 +106,8 @@ export function checked(v: VideoInput, hide: PayMode[] = [], pen = true): VideoI
   const c: VideoInput = { ...worked, ...(hide.length ? { hide } : {}), ...(pen ? {} : { pen: false }) };
   // another language (owner, 2026-10-15): Gemini's narrator, fixed lines, the 15-second clip or the whole one
   const foreign = c.product === "IHEALTHY" && readVideoLang(c.lang) !== "th";
-  // an ElevenLabs voice sets the endings itself: a man's voice says ครับ
-  const eleven = foreign ? undefined : elevenVoice(v.voice);
-  // one of Gemini's 30 voices (owner, 2026-10-17), in every language; its sex sets the endings
-  const gemini = eleven ? undefined : geminiVoice(v.gemini);
-  const narrator = eleven ? eleven.sex : gemini ? gemini.sex : v.narrator === "M" ? "M" : "F";
+  // the voice picked, where it reads the clip's language; its sex sets the endings: a man's voice says ครับ
+  const voice = pickedVoice(v, foreign ? readVideoLang(c.lang) : "th");
   // แชทถาม-ตอบ came off the form (owner, 2026-11-21, ก): a request for it — an older tab — is made แบบปกติ.
   // Its drawing (chat.tsx) stays, so a chat clip already queued still finishes.
   const style = all || v.style === "motion" ? "motion" : "classic";
@@ -112,13 +125,13 @@ export function checked(v: VideoInput, hide: PayMode[] = [], pen = true): VideoI
   const recipe = facts ? recipeOf({ style, size, recipe: v.recipe }, facts) : undefined;
   let lines: WrittenLines | undefined;
   if (facts && !recipe && writes(brief) && v.lines) {
-    const l = cleanLines(v.lines);
-    const bad = writtenProblems(l, facts, { loop: Boolean(brief.loop), story: length === "long" || length === "max", note: brief.note });
+    const l = cleanLines(v.lines, facts);
+    const bad = writtenProblems(l, facts, { loop: Boolean(brief.loop), story: length === "long" || length === "max", note: brief.note, ...(brief.audience ? { audience: brief.audience } : {}) });
     const first = Object.entries(bad)[0];
     if (first) return `${FIELD_WORD[first[0]] ?? "ประโยค"}: ${first[1]}`;
     lines = l;
   }
-  const made: VideoInput = { ...c, narrator, ...(eleven ? { voice: eleven.id } : {}), ...(gemini ? { gemini: gemini.name } : {}), style, ...look, ...(style === "motion" && v.mascot === true ? { mascot: true } : {}), ...(style === "motion" && v.carry === true ? { carry: true } : {}), length, size, ...(brief ? { brief } : {}), ...(lines ? { lines } : {}), ...(v.noMusic === true ? { noMusic: true } : {}) };
+  const made: VideoInput = { ...c, ...voice, style, ...look, ...(style === "motion" && v.mascot === true ? { mascot: true } : {}), ...(style === "motion" && v.carry === true ? { carry: true } : {}), length, size, ...(brief ? { brief } : {}), ...(lines ? { lines } : {}), ...(v.noMusic === true ? { noMusic: true } : {}), ...(style === "classic" && !foreign ? { tell: 2 as const } : {}), ...(style === "classic" && !foreign && size === "portrait" && (v.art === "stick" || v.art === "whiteboard") ? { art: v.art } : {}) };
   // สูตรคลิป Motion (owner, 2026-11-11, ก ก ก): kept only where it fits this quote, else the standing Motion clip is made (spec, Errors)
   return recipeInput(made, v.recipe, facts);
 }
@@ -135,10 +148,18 @@ export function lookOf(asked: unknown, color?: unknown): { theme?: ThemeKey; myC
 }
 
 /** what each written field is called on the board, for a refusal */
-const FIELD_WORD: Record<string, string> = { hook: "ประโยคเปิด", headline: "พาดหัว", close: "ประโยคปิด", loopClose: "ประโยควนลูป", story: "เรื่องของลูกค้า", points: "ข้อความบนจอ" };
+const FIELD_WORD: Record<string, string> = { hook: "ประโยคเปิด", headline: "พาดหัว", close: "ประโยคปิด", loopClose: "ประโยควนลูป", story: "เรื่องของลูกค้า", points: "ข้อความบนจอ", "why.price": "เหตุผลของฉากราคา", "why.cover": "เหตุผลของฉากความคุ้มครอง", "why.value": "เหตุผลของฉากมูลค่าเงินออม", "why.index": "เหตุผลของฉากโบนัสดัชนี" };
 
-/** lines as the board sent them back, each a string or a list of strings */
-function cleanLines(raw: WrittenLines): WrittenLines {
+/**
+ * Lines as the board sent them back, each a string or a list of strings. A staged plan's keep their story too
+ * (life-stage.ts): the reason before each scene, the scenes' order and the reason the story is told around.
+ */
+function cleanLines(raw: WrittenLines, f: QuoteVideoFacts): WrittenLines {
+  const stage = stageOf(f);
+  const y = stage && raw?.why && typeof raw.why === "object" ? (raw.why as Record<string, unknown>) : undefined;
+  const why = y ? Object.fromEntries(MIDS.flatMap((k) => (typeof y[k] === "string" && y[k].trim() ? [[k, y[k].replace(/\s+/g, " ").trim()]] : []))) : undefined;
+  const order = stage ? cleanOrder(raw?.order, stage.order) : undefined;
+  const reason = stage?.reasons.find((r) => r.key === raw?.reason)?.key;
   const t = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "");
   const list = (v: unknown) => (Array.isArray(v) ? v.map(t).filter(Boolean).slice(0, 3) : []);
   const kinds = ["question", "shock", "myth", "story", "list"] as const;
@@ -147,6 +168,7 @@ function cleanLines(raw: WrittenLines): WrittenLines {
     hook: t(raw?.hook), headline: list(raw?.headline),
     ...(raw?.close ? { close: t(raw.close) } : {}), ...(raw?.loopClose ? { loopClose: t(raw.loopClose) } : {}),
     ...(raw?.story ? { story: t(raw.story) } : {}), ...(raw?.points ? { points: list(raw.points) } : {}),
+    ...(why && Object.keys(why).length ? { why } : {}), ...(order ? { order } : {}), ...(reason ? { reason } : {}),
   };
 }
 

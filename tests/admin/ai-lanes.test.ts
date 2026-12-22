@@ -116,7 +116,7 @@ describe("loadLanes", () => {
     lanesError = { message: "column ins_ai_settings.lanes does not exist" };
     const { lanes, savable } = await loadLanes();
     expect(savable).toBe(false);
-    expect(lanes.find((l) => l.key === "voice")!.entries.map((e) => e.id)).toEqual(["gemini-api", "gemini-cloud", "elevenlabs"]);
+    expect(lanes.find((l) => l.key === "voice")!.entries.map((e) => e.id)).toEqual(["paxa", "gemini-cloud", "gemini-api", "elevenlabs"]);
     expect(await saveLanes([{ key: "voice", entries: [{ id: "gemini-cloud", on: true }] }])).toMatchObject({ ok: false });
   });
 });

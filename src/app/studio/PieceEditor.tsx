@@ -4,7 +4,7 @@ import { atFold, FOLD, footer, fullText, langOf } from "@/lib/content/output";
 import { defaultPoster, posterUrl, type PosterSpec } from "@/lib/content/poster";
 import type { Fix } from "@/lib/content/proofread";
 import { FORMAT_LABEL } from "@/lib/content/prompt";
-import { AD_LIMITS } from "@/lib/content/ads";
+import { AD_LIMITS } from "@/lib/content/ad-limits";
 import type { ContentItem } from "@/lib/content/store";
 import { onPage, publishView } from "@/lib/content/publish-label";
 import { applyFix } from "@/lib/content/apply-fix";

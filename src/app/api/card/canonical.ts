@@ -44,6 +44,11 @@ export const HEALTH_CARD_KEYS = ["age", "sex", "base", "sa", "plan", "area", "co
  * bot's and draws no name, so a `name` there is padding.
  */
 export const HEALTH_QUOTE_KEYS = [...HEALTH_CARD_KEYS, NAME_KEY] as const;
+/**
+ * The plans-side-by-side table alone also reads `plans`, the ones a customer named to the bot
+ * (src/lib/assistant/ihealthy/menu.ts). Not the quote card's: it is of one plan.
+ */
+export const HEALTH_TABLE_KEYS = [...HEALTH_CARD_KEYS, "plans"] as const;
 /** the one key a health link carries several of: one `r` per rider */
 export const HEALTH_REPEATABLE = ["r"] as const;
 

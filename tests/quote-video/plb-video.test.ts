@@ -144,7 +144,7 @@ describe("Protection Life in วิดีโอนำเสนอ", () => {
   it("tells the longer clips with Protection Life's facts only", () => {
     const f = quoteVideoFacts(PAGE)!;
     const max = quoteVideoScript(f, "", "F", "max");
-    expect(max.map((l) => l.key)).toEqual(["lead", "story", "price", "cover", "terms", "versus", "qa", "steps", "contact"]);
+    expect(max.map((l) => l.key)).toEqual(["lead", "story", "price", "cover", "terms", "versus", "steps", "contact"]);
     expect(extraVoice("versus", f, {})).toBe("ถ้าเก็บเงินเอง 12 ปี ก็มีเงิน 65,640 บาท แต่แผนนี้ ถ้าเป็นอะไรไปในช่วง 12 ปีนี้ ครอบครัวได้เงินก้อนถึง 1,000,000 บาทค่ะ");
     expect(extraOf(f, {}).versus.note).toBe("ความคุ้มครองล้วน ครบสัญญาไม่มีเงินคืน");
     expect(extraOf(f, {}).steps[2]).not.toMatch(/คุ้มครอง/);

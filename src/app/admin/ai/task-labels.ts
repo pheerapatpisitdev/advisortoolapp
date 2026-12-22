@@ -50,7 +50,13 @@ const LABEL: Record<string, string> = {
   "content-clip": "Studio — ตัดคลิป (เลือกช่วง)",
   "content-edit": "Studio — เรนเดอร์คลิป",
   "quote-video-voice": "วิดีโอนำเสนอ — เสียงพากย์",
+  "voice-sample": "Studio — ตัวอย่างเสียงพากย์",
   "quote-video-render": "วิดีโอนำเสนอ — รวมเป็นวิดีโอ",
+  "quote-video-stick-story": "วิดีโอนำเสนอ — วางเรื่องแอนิเมชันแบบใหม่",
+  "quote-video-photo": "วิดีโอนำเสนอ — AI ตัดพื้นหลังและเกลี่ยหน้ารูปลูกค้า",
+  "quote-video-fact-check": "วิดีโอนำเสนอ — ตรวจบทให้ตรงแผนก่อนสร้าง",
+  "quote-video-plan": "วิดีโอนำเสนอ — วางโครงเรื่องตามช่วงวัย",
+  "quote-video-review": "วิดีโอนำเสนอ — อ่านบทในมุมลูกค้าก่อนใช้",
   // trials and checks
   probe: "ทดสอบกุญแจ",
   "content-bakeoff": "ทดลองเทียบโมเดล",

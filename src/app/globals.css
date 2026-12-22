@@ -17,7 +17,7 @@
 }
 
 body {
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Thai", "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--advisor-font, system-ui), system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Thai", "Helvetica Neue", Arial, sans-serif;
 }
 
 /* ── มรดกเพื่อครอบครัว ─────────────────────────────────────────────────────────
@@ -44,17 +44,17 @@ body {
 :root {
   /* The deck's navy. It carries the headline, the leading bar of every chart and the label
      block of every diagram — one colour doing the work three would usually be split across. */
-  --bot-navy: #022162;
+  --bot-navy: #102f58;
   /* the shadow and lit sides of it: pressed, and hovered */
-  --bot-navy-deep: #01143d;
-  --bot-navy-lift: #0a2f7a;
+  --bot-navy-deep: #0c2342;
+  --bot-navy-lift: #164878;
   /* LINE's own green and its chat's colours, for /admin/line's preview: LINE's brand, not ours
      to re-point, as Facebook's blue is not */
   --line-oa-green: #06c755;
   --line-oa-chat: #8cabd9;
   --line-oa-frame: #1d2128;
   /* a tint to fill behind something without the navy shouting */
-  --bot-navy-soft: #dde3f0;
+  --bot-navy-soft: #e2ecf6;
 
   /* The deck's sand. Second in every chart, and the only thing it ever uses to say
      "this row is the one we are about to talk about". */
@@ -89,9 +89,9 @@ body {
      operator checks at a glance and must not have to read. Navy cannot say it, because navy
      is already what every button and heading is, and sand cannot because sand means "look at
      this one". It is set at the palette's own weight so it sits beside the navy rather than
-     against it: 7.2:1 under white. */
-  --bot-ok: #356048;
-  --bot-ok-soft: #e4ece7;
+     against it: at least 4.5:1 under white. */
+  --bot-ok: #08776c;
+  --bot-ok-soft: #dbf2eb;
   --bot-ok-line: #9dbfae;
 
   /* Ink for a warning, which is text on one of the sand surfaces. The deck has no amber and
@@ -102,28 +102,28 @@ body {
   /* Ground, band, panel — the deck's three surfaces and nothing else. The band is what a
      caption sits on, the panel is what content sits in. */
   --bot-surface: #ffffff;
-  --bot-band: #f2f2f2;
-  --bot-panel: #eaeaea;
+  --bot-band: #f3f6fa;
+  --bot-panel: #e9eff5;
 
   /* Two line weights. --bot-line groups things a fill has already grouped and is allowed to
      be faint; --bot-line-strong draws the edge of a control, where the boundary is the only
      thing saying "this is a control", so it holds 3:1 on all three surfaces above — including
      the panel, which is the darkest of them and the one a line is easiest to lose against. */
-  --bot-line: #c3c6cd;
-  --bot-line-strong: #7d8490;
+  --bot-line: #d6dfe9;
+  --bot-line-strong: #718196;
 
   /* The deck sets its axis figures in pure black. On paper that is ink; on a backlit screen
      it vibrates against white, so the reading ink is taken a few points off it. The footnote
      grey is the deck's own. */
-  --bot-ink: #15181d;
-  --bot-ink-mute: #5b6472;
+  --bot-ink: #132c4c;
+  --bot-ink-mute: #53677e;
   --bot-ink-foot: #3f3f3f;
   /* A fourth step down, for text that is genuinely decoration — an axis tick, a hint under a
      field, a timestamp beside something that already says when. It holds 3:1 and no more, so
      nothing a reader needs is allowed to be set in it. Same value as --bot-line-strong: a
      mark this faint is at the boundary between "text" and "a line", and giving it a second
      hex would only invite the two to drift. */
-  --bot-ink-faint: #7d8490;
+  --bot-ink-faint: #718196;
   /* The highlighter pen behind the one figure a quote most wants read. Not the deck's: it has
      to look like somebody's marker, and a marker is yellow. Navy ink on it holds 13:1. The
      card draws the same value from card-theme.ts, which cannot read this. */
@@ -159,7 +159,7 @@ body {
   --lg-gold: var(--bot-navy);
   --lg-gold-deep: var(--bot-navy-deep);
   /* Worn as small text in places as well as being the lit side of the accent, so it is the
-     readable navy rather than a pale one: 12.3:1 on white. */
+     readable navy rather than a pale one: at least 4.5:1 on white. */
   --lg-gold-lit: var(--bot-navy-lift);
   /* Was a glow behind things on the dark page. On white there is nothing to glow, and the
      deck's own way of marking a row is a sand wash — which is what this now is. Kept opaque:
@@ -854,7 +854,6 @@ body:has(.theme-legacy) {
 .tool-logo-og { background: #001e36; color: #31a8ff; } /* Organic Studio */
 .tool-logo-th { background: #330000; color: #ff9a00; } /* ภาพปกคลิป */
 .tool-logo-dp { background: #49021f; color: #ff3366; } /* ถอดรูปเป็น prompt */
-.tool-logo-ad { background: #2e001f; color: #ff61f6; } /* Ads Studio */
 .tool-logo-ca { background: #002b26; color: #2fe0c3; } /* ปฏิทินโพสต์ */
 .tool-logo-hk { background: #2a2400; color: #f5d000; } /* คลังสูตรประโยคเปิด */
 .tool-logo-pe { background: #0f2e1c; color: #4fd18b; } /* คลังบุคคล */
@@ -997,4 +996,40 @@ body:has(.tax-orig),
 .theme-legacy .tax-orig select {
   background-image: none;
   padding-right: 0.875rem;
+}
+
+/* Screen surfaces only. Keep the sales sheets' print colours and spacing. */
+@media screen {
+  .advisor-card {
+    border: 1px solid var(--bot-line);
+    border-radius: 1.125rem;
+    background: var(--bot-surface);
+    box-shadow: 0 4px 16px color-mix(in srgb, var(--bot-navy) 4%, transparent);
+  }
+  .advisor-hero {
+    border-radius: 1.125rem;
+    color: var(--bot-surface);
+    background: radial-gradient(circle at 100% 0, transparent 5rem, #ffffff12 5rem 6rem, transparent 6rem 7rem, #ffffff0d 7rem 8rem, transparent 8rem),
+                linear-gradient(125deg, var(--bot-navy) 30%, #145561);
+  }
+  .advisor-hero b { font-size: 1.5rem; font-weight: 600; overflow-wrap: anywhere; }
+  .fhc-years > div {
+    flex-direction: column;
+    color: var(--bot-surface);
+    background: var(--bot-navy);
+  }
+  .fhc-years > div:last-child { background: #145561; }
+  .fhc-years span { color: inherit; }
+  .fhc-years .lg-figure { font-size: 1.5rem; }
+  .gs-tool .advisor-card :is(input, select) { min-height: 46px; border-radius: .75rem; }
+  .advisor-card :focus-visible, .advisor-hero:focus-visible {
+    outline: 3px solid var(--bot-ok);
+    outline-offset: 2px;
+  }
+}
+@media screen and (pointer: coarse) {
+  :is(.admin-workspace, .content-page, .home-chat, .advisor-card)
+  :is(input:not([type]), input[type="text"], input[type="number"], input[type="search"], input[type="email"], input[type="tel"], select, textarea) {
+    font-size: max(1rem, 16px);
+  }
 }

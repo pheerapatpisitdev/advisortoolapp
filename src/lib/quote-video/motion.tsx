@@ -20,6 +20,7 @@ import { countAt, H, LEAD, W, wordTimes } from "./timeline";
 import type { Extra } from "./told";
 import { preparedLine, wordsOf } from "./video-words";
 import { allPlansFrame, allPlansSpec } from "./ihealthy-all-plans-motion";
+import { creditOf } from "@/lib/quote-video/credit";
 
 /**
  * The Motion Graphic style of วิดีโอนำเสนอ (owner, 2026-10-11: "แค่โมชันกราฟิกอธิบายแบบประกัน",
@@ -316,7 +317,7 @@ export interface MotionContext {
   extra?: Extra;
   customer: string;
   narrator?: "F" | "M";
-  contact: { name: string; phone: string; line?: string; more?: string; photo?: string };
+  contact: { name: string; phone: string; line?: string; more?: string; photo?: string; credit?: string };
   words: string[];
   voiceSec: number;
   /** the opening's picture where the clip's theme has its own (themes.tsx); the shield and the family otherwise */
@@ -716,7 +717,7 @@ function PriceJar({ c, t }: { c: MotionContext; t: number }) {
             <path d={JAR_SHIELD} fill={GOLD} stroke={WHITE} strokeWidth={5} />
           </g>
         </svg>
-        <div style={abs({ left: 0, width: 720, top: 250, flexDirection: "column", alignItems: "center", opacity: ease(turn) })}>
+        <div data-quote-surface="fill" style={abs({ left: 0, width: 720, top: 250, flexDirection: "column", alignItems: "center", opacity: ease(turn) })}>
           <div style={box({ fontSize: f.lead.amount.length > 9 ? 56 : 66, fontWeight: 700, color: NAVY })}>{f.lead.amount}</div>
           <div style={box({ fontSize: 40, fontWeight: 600, color: NAVY })}>บาท</div>
         </div>
@@ -1842,7 +1843,7 @@ export function motionFrame(key: SceneKey, c: MotionContext, t: number) {
         </div>
       ) : null}
       <Subtitle words={c.words} t={t} voiceSec={c.voiceSec} />
-      <div style={abs({ left: 0, width: W, bottom: 34, justifyContent: "center", fontSize: 26, color: WHITE, opacity: 0.6 })}>Application by www.advisortool.app</div>
+      {creditOf(c.contact) ? <div style={abs({ left: 0, width: W, bottom: 34, justifyContent: "center", fontSize: 26, color: WHITE, opacity: 0.6 })}>{creditOf(c.contact)}</div> : null}
     </div>
   );
 }

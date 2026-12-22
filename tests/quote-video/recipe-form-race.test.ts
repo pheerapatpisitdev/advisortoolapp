@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { DEFAULT_PRICES } from "@/lib/wallet/prices";
+import { DEFAULT_PRICES, videoPriceKey } from "@/lib/wallet/prices";
 
 // the form's preview, asked with no sign-in and no database: the owner's default prices stand in for the stored ones
 vi.mock("@/lib/auth/viewer", () => ({
@@ -12,10 +12,11 @@ vi.mock("@/lib/wallet/store", async (original) => ({
 }));
 
 /**
- * The form sends a recipe with the standing clip's fields as they are set (final review, 2026-11-12): the brief's
- * written lines go along too, and a recipe clip, which never speaks them, is not refused over them.
+ * Motion Graphic came off วิดีโอนำเสนอ (owner, 2026-12-17: "ลบออกให้หน่อย"). A tab left open from before can still send
+ * a Motion clip with a recipe, its theme, น้องโล่ and carried figures: it is asked about, priced and made แบบปกติ, so its
+ * brief's written lines are checked as a แบบปกติ clip's are.
  */
-describe("a recipe asked with the whole standing input", () => {
+describe("a Motion request with a recipe, from a form left open from before", () => {
   const standing = {
     product: "LIFEPROTECT", variant: "WLF19H", age: 35, sex: "M", sumAssured: 1_000_000, narrator: "F", style: "motion",
     theme: "kinetic", mascot: true, carry: true, length: "long", size: "portrait",
@@ -23,29 +24,18 @@ describe("a recipe asked with the whole standing input", () => {
     brief: { hook: "question" }, lines: { kind: "question", hook: "ถามจริง", headline: [] },
   } as const;
 
-  it("is not refused over brief lines it will not use, and is priced as a Motion clip", async () => {
+  it("is made แบบปกติ: the lines it would speak are checked, as a แบบปกติ clip's are", async () => {
     const { previewQuote } = await import("@/app/studio/quote-video/actions");
     const got = await previewQuote({ ...standing, recipe: "life" } as never);
-    expect("error" in got).toBe(false);
-    if ("error" in got) return;
-    expect(got.recipes).toEqual(["ask", "life", "versus"]);
-    // the 15-second and the whole Motion clip share one price key: the recipe clip costs what Motion does
-    expect(got.clipSatang).toBe(DEFAULT_PRICES.videoMotion);
-  });
-
-  it("still has its lines checked where the recipe does not fit (the standing clip is made and speaks them)", async () => {
-    const { previewQuote } = await import("@/app/studio/quote-video/actions");
-    // หญิง 58 pays to 76, past the step at 60: เส้นชีวิต does not fit
-    const got = await previewQuote({ ...standing, sex: "F", age: 58, recipe: "life" } as never);
     expect("error" in got && got.error).toMatch(/พาดหัว/);
-    expect("error" in (await previewQuote(standing as never))).toBe(true);
   });
 
-  it("where the recipe does not fit, is priced as the standing clip the agent set up", async () => {
+  it("is priced as the แบบปกติ clip of its length", async () => {
     const { previewQuote } = await import("@/app/studio/quote-video/actions");
-    const got = await previewQuote({ ...standing, sex: "F", age: 58, brief: undefined, lines: undefined, recipe: "life" } as never);
+    const got = await previewQuote({ ...standing, brief: undefined, lines: undefined, recipe: "life" } as never);
     expect("error" in got).toBe(false);
     if ("error" in got) return;
-    expect(got.clipSatang).toBe(DEFAULT_PRICES.videoLongMotion);
+    expect(got.clipSatang).toBe(DEFAULT_PRICES[videoPriceKey("classic", "long")]);
+    expect(got.clipSatang).not.toBe(DEFAULT_PRICES[videoPriceKey("motion", "long")]);
   });
 });

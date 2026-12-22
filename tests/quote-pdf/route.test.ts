@@ -7,6 +7,7 @@ import { iHealthyTable } from "@/lib/ihealthy-table";
 import { IHEALTHY_OPENING } from "@/lib/ihealthy-choice";
 import { queryFrom } from "@/lib/ihealthy-link";
 import { cardVersionFor } from "@/lib/card-theme";
+import { pdfVersionFor } from "@/lib/quote-pdf/link";
 import { renderQuotePdf } from "@/lib/quote-pdf/render";
 import { siteOrigin } from "@/lib/site-url";
 
@@ -18,6 +19,8 @@ let n = 0;
 const req = (path: string, headers: Record<string, string> = {}) =>
   new Request(`http://localhost${path}`, { headers: { "x-real-ip": `10.0.0.${++n}`, ...headers } });
 const V = cardVersionFor();
+/** the iHealthy pages' PDFs are on a revision of their own beside it */
+const IHU_V = pdfVersionFor("ihealthy-ultra");
 const PLB = `/api/quote-pdf?page=plb&age=35&sex=M&sum=1000000&variant=PLB12&v=${V}`;
 
 beforeEach(() => {
@@ -90,7 +93,7 @@ describe("GET /api/quote-pdf", () => {
   it("prints the iHealthy proposal", async () => {
     const table = iHealthyTable();
     const query = queryFrom(table, IHEALTHY_OPENING);
-    const res = await GET(req(`/api/quote-pdf?page=ihealthy-ultra&${query}&v=${V}`));
+    const res = await GET(req(`/api/quote-pdf?page=ihealthy-ultra&${query}&v=${IHU_V}`));
     expect(res.status).toBe(200);
     expect(res.headers.get("content-disposition")).toBe('inline; filename="ihealthy-ultra-F35.pdf"');
     expect(render.mock.calls[0][0]).toBe(`${siteOrigin()}/ihealthy-ultra?${query}`);
@@ -98,14 +101,51 @@ describe("GET /api/quote-pdf", () => {
 
   it("prints the compare page from the same query", async () => {
     const query = queryFrom(iHealthyTable(), { ...IHEALTHY_OPENING });
-    const res = await GET(req(`/api/quote-pdf?page=ihealthy-compare&${query}&v=${V}`));
+    const res = await GET(req(`/api/quote-pdf?page=ihealthy-compare&${query}&v=${IHU_V}`));
     expect(res.headers.get("content-disposition")).toBe('inline; filename="ihealthy-compare-F35.pdf"');
     expect(render.mock.calls[0][0]).toBe(`${siteOrigin()}/ihealthy-ultra/compare?${query}`);
   });
 
+  it("prints one plan alone for only=, and names it in the file", async () => {
+    const query = queryFrom(iHealthyTable(), { ...IHEALTHY_OPENING, plan: "SILVER" });
+    const one = await GET(req(`/api/quote-pdf?page=ihealthy-ultra&${query}&only=SILVER&v=${IHU_V}`));
+    expect(one.headers.get("content-disposition")).toBe('inline; filename="ihealthy-ultra-F35-silver.pdf"');
+    expect(render.mock.calls[0][0]).toBe(`${siteOrigin()}/ihealthy-ultra?${query}&only=SILVER`);
+    const compare = await GET(req(`/api/quote-pdf?page=ihealthy-compare&${query}&only=SMART&v=${IHU_V}`));
+    expect(compare.headers.get("content-disposition")).toBe('inline; filename="ihealthy-compare-F35-smart.pdf"');
+    expect(render.mock.calls[1][0]).toBe(`${siteOrigin()}/ihealthy-ultra/compare?${query}&only=SMART`);
+  });
+
+  it("refuses only= for a plan that page would not print", async () => {
+    const query = queryFrom(iHealthyTable(), { ...IHEALTHY_OPENING, plan: "SILVER" });
+    const child = queryFrom(iHealthyTable(), { ...IHEALTHY_OPENING, age: 8, plan: "SMART" });
+    for (const path of [
+      `page=ihealthy-ultra&${query}&only=GOLD`, `page=ihealthy-ultra&${query}&only=nope`, `page=ihealthy-ultra&${query}&only=`,
+      `page=ihealthy-compare&${query}&only=PLATINUM`, `page=ihealthy-compare&${child}&only=GOLD`,
+    ]) {
+      expect((await GET(req(`/api/quote-pdf?${path}&v=${IHU_V}`))).status).toBe(400);
+    }
+    expect((await GET(req(`${PLB}&only=SILVER`))).status).toBe(400);
+    expect(render).not.toHaveBeenCalled();
+  });
+
+  it("prints the one-page quote for short=1 and refuses any other value", async () => {
+    const query = queryFrom(iHealthyTable(), { ...IHEALTHY_OPENING, plan: "SILVER" });
+    const one = await GET(req(`/api/quote-pdf?page=ihealthy-ultra&${query}&only=SILVER&short=1&v=${IHU_V}`));
+    expect(one.headers.get("content-disposition")).toBe('inline; filename="ihealthy-ultra-F35-silver-short.pdf"');
+    expect(render.mock.calls[0][0]).toBe(`${siteOrigin()}/ihealthy-ultra?${query}&only=SILVER&short=1`);
+    const compare = await GET(req(`/api/quote-pdf?page=ihealthy-compare&${query}&short=1&v=${IHU_V}`));
+    expect(compare.headers.get("content-disposition")).toBe('inline; filename="ihealthy-compare-F35-short.pdf"');
+    expect(render.mock.calls[1][0]).toBe(`${siteOrigin()}/ihealthy-ultra/compare?${query}&short=1`);
+    for (const value of ["0", "", "yes"]) {
+      expect((await GET(req(`/api/quote-pdf?page=ihealthy-ultra&${query}&short=${value}&v=${IHU_V}`))).status).toBe(400);
+    }
+    expect(render).toHaveBeenCalledTimes(2);
+  });
+
   it("prints the iHealthy proposal in English for l=en", async () => {
     const query = queryFrom(iHealthyTable(), IHEALTHY_OPENING);
-    const res = await GET(req(`/api/quote-pdf?page=ihealthy-ultra&${query}&l=en&v=${V}`));
+    const res = await GET(req(`/api/quote-pdf?page=ihealthy-ultra&${query}&l=en&v=${IHU_V}`));
     expect(res.status).toBe(200);
     expect(res.headers.get("content-disposition")).toBe('inline; filename="ihealthy-ultra-en-F35.pdf"');
     expect(render.mock.calls[0][0]).toBe(`${siteOrigin()}/ihealthy-ultra?${query}`);
@@ -116,7 +156,7 @@ describe("GET /api/quote-pdf", () => {
     const query = queryFrom(iHealthyTable(), IHEALTHY_OPENING);
     for (const l of ["zh", "ru", "my"]) {
       render.mockClear();
-      const res = await GET(req(`/api/quote-pdf?page=ihealthy-ultra&${query}&l=${l}&v=${V}`));
+      const res = await GET(req(`/api/quote-pdf?page=ihealthy-ultra&${query}&l=${l}&v=${IHU_V}`));
       expect(res.status).toBe(200);
       expect(res.headers.get("content-disposition")).toBe(`inline; filename="ihealthy-ultra-${l}-F35.pdf"`);
       expect(render.mock.calls[0][1]).toMatchObject({ lang: l });
@@ -126,7 +166,7 @@ describe("GET /api/quote-pdf", () => {
   it("refuses a language the page does not have, and Thai written out", async () => {
     const query = queryFrom(iHealthyTable(), IHEALTHY_OPENING);
     for (const l of ["es", "th", "", "EN"]) {
-      const res = await GET(req(`/api/quote-pdf?page=ihealthy-ultra&${query}&l=${l}&v=${V}`));
+      const res = await GET(req(`/api/quote-pdf?page=ihealthy-ultra&${query}&l=${l}&v=${IHU_V}`));
       expect(res.status).toBe(400);
     }
     expect(render).not.toHaveBeenCalled();
@@ -184,7 +224,7 @@ describe("GET /api/quote-pdf", () => {
 
   it("accepts the flag on the iHealthy page too", async () => {
     const query = queryFrom(iHealthyTable(), IHEALTHY_OPENING);
-    const res = await GET(req(`/api/quote-pdf?page=ihealthy-ultra&${query}&v=${V}&openExternalBrowser=1`));
+    const res = await GET(req(`/api/quote-pdf?page=ihealthy-ultra&${query}&v=${IHU_V}&openExternalBrowser=1`));
     expect(res.status).toBe(200);
     expect(render.mock.calls[0][0]).toBe(`${siteOrigin()}/ihealthy-ultra?${query}`);
   });

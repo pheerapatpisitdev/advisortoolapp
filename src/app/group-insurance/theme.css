@@ -23,6 +23,9 @@
   --gi-navy-soft: var(--bot-blue);
   --gi-gold: var(--bot-sand);
   --gi-gold-deep: var(--bot-sand-line);
+  /* the pen over the rows an agent points at (PA chosen ME, health other-medical + emergency OPD), the same yellow the printed quotation (QuoteSheetDoc) uses */
+  --gi-row-mark: #fff08a;
+  --gi-row-mark-ink: #15181d;
   /* Was a teal, and was the page's action colour: buttons, the checkbox, the links, the focus
      ring. There is one accent in this application now and it is the navy. Nothing here puts
      an action on top of a navy panel, so the two never meet. */
@@ -209,4 +212,19 @@ body:has(.group-insurance) { background: var(--gi-ground); }
 }
 @media print {
   .group-insurance:has(.gi-print-page) { background: none !important; min-height: 0 !important; }
+}
+
+/* Only the standalone preview can zoom. Print uses the unscaled A4 rules above. */
+.gi-preview-toggle { display: none; }
+@media screen and (max-width: 794px) {
+  .gi-preview-toggle {
+    display: block;
+    margin: 0 auto;
+    min-height: 44px;
+    padding: 0 16px;
+    color: var(--bot-navy);
+    background: white;
+  }
+  #gi-preview { overflow-x: auto; }
+  #gi-preview[data-expanded="false"] .gi-sheet { zoom: var(--sheet-fit, 1); }
 }

@@ -30,7 +30,7 @@ export interface LineView {
 /** The same look as /admin/welcome. Every control is at least 44px tall: the owner uses this on a phone. */
 const input = "min-h-11 w-full rounded border border-[var(--bot-line-strong)] bg-[var(--bot-surface)] px-3 py-2 text-sm";
 const primary = "min-h-11 rounded bg-[var(--line-oa-green)] px-4 text-sm font-semibold text-white disabled:opacity-40";
-const quiet = "min-h-11 rounded border border-[var(--bot-line-strong)] px-3 text-sm font-medium text-[var(--bot-ink-foot)] hover:bg-[var(--bot-band)] disabled:opacity-40";
+export const quiet = "min-h-11 rounded border border-[var(--bot-line-strong)] px-3 text-sm font-medium text-[var(--bot-ink-foot)] hover:bg-[var(--bot-band)] disabled:opacity-40";
 
 const TABS = [
   { id: "status", label: "สถานะ" },
@@ -40,11 +40,11 @@ const TABS = [
 type Tab = (typeof TABS)[number]["id"];
 
 const n = (v: number) => v.toLocaleString("en-US");
-const when = (iso: string) => new Date(iso).toLocaleString("th-TH", {
+export const when = (iso: string) => new Date(iso).toLocaleString("th-TH", {
   timeZone: "Asia/Bangkok", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
 });
 
-function Pill({ tone, children }: { tone: "ok" | "warn" | "bad" | "mute"; children: React.ReactNode }) {
+export function Pill({ tone, children }: { tone: "ok" | "warn" | "bad" | "mute"; children: React.ReactNode }) {
   const c = {
     ok: "bg-[var(--bot-ok-soft)] text-[var(--bot-ok)]",
     warn: "bg-[var(--bot-sand-soft)] text-[var(--bot-sand-ink)]",
@@ -65,7 +65,7 @@ function Figure({ label, value, note, children }: { label: string; value: string
   );
 }
 
-function Said({ result }: { result: Result | null }) {
+export function Said({ result }: { result: Result | null }) {
   if (!result) return null;
   return result.ok
     ? (result.note ? <p className="mt-2 rounded-md bg-[var(--bot-ok-soft)] px-3 py-2 text-sm text-[var(--bot-ok)]">{result.note}</p> : null)
@@ -172,10 +172,17 @@ function OwnerAlerts({ owner, health }: { owner: OwnerLine | null; health: Healt
   });
 
   return (
-    <Card title="แจ้งเตือนเข้า LINE ของฉัน" hint="แต่ละครั้งที่แจ้งใช้โควตา 1 จาก 300 ข้อความต่อเดือน (โควตาเดียวกับบรอดแคสต์)">
-      {owner === null ? <Empty>อ่านการตั้งค่าไม่สำเร็จ ลองเปิดหน้านี้ใหม่</Empty> : owner.linked ? (
+    <>
+    <Card
+      title={owner?.telegram.linked ? "แจ้งเตือนหลังบ้าน" : "แจ้งเตือนเข้า LINE ของฉัน"}
+      hint={owner?.telegram.linked ? "ส่งเข้า Telegram ที่ผูกไว้ (เมนู แจ้งเตือนหลังบ้าน › Telegram) LINE รับแทนเฉพาะตอน Telegram ส่งไม่ได้" : "แต่ละครั้งที่แจ้งใช้โควตา 1 จาก 300 ข้อความต่อเดือน (โควตาเดียวกับบรอดแคสต์)"}
+    >
+      {owner === null ? <Empty>อ่านการตั้งค่าไม่สำเร็จ ลองเปิดหน้านี้ใหม่</Empty> : owner.linked || owner.telegram.linked ? (
         <div className="space-y-2 text-sm">
-          <p><Pill tone="ok">ผูกแล้ว</Pill>{owner.linkedAt && <span className="ml-2 text-[var(--bot-ink-mute)]">เมื่อ {when(owner.linkedAt)}</span>}</p>
+          <p>
+            LINE: {owner.linked ? <Pill tone="ok">ผูกแล้ว</Pill> : <Pill tone="warn">ไม่ได้ผูก</Pill>}
+            {owner.linked && owner.linkedAt && <span className="ml-2 text-[var(--bot-ink-mute)]">เมื่อ {when(owner.linkedAt)}</span>}
+          </p>
           <label className="inline-flex min-h-11 cursor-pointer items-center gap-3">
             <input
               type="checkbox" checked={owner.notifyNewMember} disabled={pending} className="h-5 w-5 accent-[var(--bot-ok)]"
@@ -207,8 +214,13 @@ function OwnerAlerts({ owner, health }: { owner: OwnerLine | null; health: Healt
           <AiStanding health={health} />
           <div className="flex flex-wrap gap-2">
             <button type="button" className={quiet} disabled={pending} onClick={() => run(testAlertAction)}>ส่งข้อความทดสอบ</button>
-            <button type="button" className={quiet} disabled={pending} onClick={() => run(unlinkAction)}>ยกเลิกการผูก</button>
+            {owner.linked
+              ? <button type="button" className={quiet} disabled={pending} onClick={() => run(unlinkAction)}>ยกเลิกการผูก LINE</button>
+              : <button type="button" className={quiet} disabled={pending} onClick={newCode}>ขอรหัสผูก LINE</button>}
           </div>
+          {!owner.linked && code && Date.parse(code.until) > Date.now() && (
+            <p>พิมพ์ <b className="tabular-nums">ผูก {code.code}</b> ในแชทกับบัญชี LINE OA ภายใน {when(code.until)} น.</p>
+          )}
         </div>
       ) : code && Date.parse(code.until) > Date.now() ? (
         <div className="space-y-2 text-sm">
@@ -228,6 +240,7 @@ function OwnerAlerts({ owner, health }: { owner: OwnerLine | null; health: Healt
       )}
       <Said result={result} />
     </Card>
+    </>
   );
 }
 
@@ -235,7 +248,7 @@ const ORDER = Object.keys(HEALTH_LABEL);
 const clock = (iso: string) => new Date(iso).toLocaleTimeString("th-TH", { timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit" });
 
 /** Each provider as the last 30-minute check left it: green answering, red down since a time. */
-function AiStanding({ health }: { health: Health[] | null }) {
+export function AiStanding({ health }: { health: Health[] | null }) {
   if (health === null) return <p className="ml-8 text-xs text-[var(--bot-ink-mute)]">อ่านสถานะ AI ไม่สำเร็จ</p>;
   if (health.length === 0) return <p className="ml-8 text-xs text-[var(--bot-ink-mute)]">ยังไม่ได้ตรวจ ระบบตรวจทุก 30 นาที</p>;
   const rows = [...health].sort((a, b) => ORDER.indexOf(a.provider) - ORDER.indexOf(b.provider));

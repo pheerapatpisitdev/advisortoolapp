@@ -97,7 +97,7 @@ describe("12 พีแอล in วิดีโอนำเสนอ", () => {
   it("tells the short clip in three scenes, and the long ones with the extra scenes", () => {
     const f = quoteVideoFacts(PAGE)!;
     expect(quoteVideoScript(f, "", "F", "short").map((l) => l.key)).toEqual(["lead", "price", "contact"]);
-    expect(quoteVideoScript(f, "", "F", "max").map((l) => l.key)).toEqual(["lead", "story", "price", "cover", "family", "total", "versus", "qa", "steps", "contact"]);
+    expect(quoteVideoScript(f, "", "F", "max").map((l) => l.key)).toEqual(["lead", "story", "price", "cover", "family", "total", "versus", "steps", "contact"]);
     expect(extraOf(f, {}).versus.right.amount).toBe("1,580,000");
     expect(extraVoice("versus", f, {})).toContain("ถือครบถึงอายุ 85");
     expect(pageCaption(f)).toContain("12 พีแอล");

@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { postLink, REEL_MAX_AHEAD_MS, reelLink } from "@/lib/facebook/publish";
+import { pageVideoLink, postLink, REEL_MAX_AHEAD_MS, reelLink } from "@/lib/facebook/publish";
 import { bangkokAt, dayKey, thaiDayLabel, timeOfDay } from "@/lib/content/calendar";
 import { publishView, quickTimes, thaiWhen } from "@/lib/content/publish-label";
 import type { ContentItem } from "@/lib/content/store";
@@ -129,10 +129,13 @@ export function PublishPanel({ item, hook, beforePublish, onPublished, drawing, 
   const pageName = (id: string | null | undefined) => setup?.pages.find((p) => p.pageId === id)?.pageName ?? "เพจ";
   // a piece of a Page's project goes on that Page and no other (2026-09-30); one on no Page picks
   const target = item.pageId ?? pageId;
-  // a Reel goes up with its caption, so the caption's checks are the ones that hold it back (publish-flow.ts clear)
-  const reel = Boolean(item.output.video);
+  const video = item.output.video;
+  const pageVideo = video?.facebookFormat === "video";
+  const reel = Boolean(video) && !pageVideo;
+  const facebookLink = pageVideo ? pageVideoLink : reel ? reelLink : postLink;
+  const daysAhead = reel ? 29 : 30;
   const maxAhead = reel ? REEL_MAX_AHEAD_MS : MAX_AHEAD_MS;
-  const blocked = ((reel ? item.output.video!.flags : item.flags).policy ?? []).filter((f) => f.severity === "block");
+  const blocked = ((video?.flags ?? item.flags).policy ?? []).filter((f) => f.severity === "block");
   const quickLabel = times.find((t) => t.iso === when)?.label;
 
   /** the ISO time to hold it for, null for now, or a reason it cannot go */
@@ -142,7 +145,7 @@ export function PublishPanel({ item, hook, beforePublish, onPublished, drawing, 
     const iso = when === "custom" ? fromBangkokInput(custom).toISOString() : when;
     const ahead = new Date(iso).getTime() - Date.now();
     if (ahead < MIN_AHEAD_MS) return { error: "เวลานั้นใกล้เกินไปหรือผ่านไปแล้ว — ตั้งเวลาได้ตั้งแต่ 15 นาทีข้างหน้า" };
-    if (ahead > maxAhead) return { error: `ตั้งเวลาได้ไม่เกิน ${reel ? 29 : 30} วันข้างหน้า` };
+    if (ahead > maxAhead) return { error: `ตั้งเวลาได้ไม่เกิน ${daysAhead} วันข้างหน้า` };
     return { at: iso };
   }
 
@@ -249,7 +252,7 @@ export function PublishPanel({ item, hook, beforePublish, onPublished, drawing, 
       <p className="flex flex-wrap items-center gap-1.5 text-sm">
         <CheckIcon className="size-4 text-[var(--ct-accent)]" />
         <span>ลง {pageName(item.publish?.pageId)} แล้ว{view.at ? ` ${thaiWhen(view.at)}` : ""}</span>
-        {item.publish?.postId && <> · <a href={reel ? reelLink(item.publish.postId) : postLink(item.publish.postId)} target="_blank" rel="noreferrer" className="inline-flex min-h-tap items-center text-[var(--ct-accent)] underline">ดูโพสต์</a></>}
+        {item.publish?.postId && <> · <a href={facebookLink(item.publish.postId)} target="_blank" rel="noreferrer" className="inline-flex min-h-tap items-center text-[var(--ct-accent)] underline">ดูโพสต์</a></>}
       </p>
     );
   } else if (!setup.pages.some((p) => p.canPost)) {
@@ -302,8 +305,8 @@ export function PublishPanel({ item, hook, beforePublish, onPublished, drawing, 
           {busy === "send" ? "กำลังส่ง…" : when === "now" ? "โพสต์ลงเพจเลย" : when === OPEN ? "ตั้งเวลา · วันว่างถัดไป" : `ตั้งเวลาโพสต์${quickLabel ? ` · ${quickLabel}` : ""}`}
         </button>
         <p className="text-xs text-[var(--ct-mute)]">
-          {reel
-            ? "ส่งคลิปเป็น Reel พร้อมแคปชัน (รวมข้อความเตือนและชื่อบริษัท) · ตั้งเวลาได้ 15 นาที–29 วันข้างหน้า"
+          {video
+            ? `ส่งคลิปเป็น${pageVideo ? "วิดีโอเพจ" : " Reel"} พร้อมแคปชัน (รวมข้อความเตือนและชื่อบริษัท) · ตั้งเวลาได้ 15 นาที–${daysAhead} วันข้างหน้า`
             : "ส่งรูปโปสเตอร์ 1:1 พร้อมข้อความเต็ม (รวมข้อความเตือนและชื่อบริษัท) · ตั้งเวลาได้ 15 นาที–30 วันข้างหน้า"}
         </p>
       </div>

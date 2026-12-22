@@ -23,7 +23,6 @@ import { CashValueTable } from "@/components/lifeprotect/CashValueTable";
 import { ContactButtons } from "@/components/sales/ContactButtons";
 import { videoStartHref } from "@/lib/quote-video/link";
 import { ISHIELD_SUMS, planInitialFromTable } from "@/lib/quote-pdf/pages";
-import { getPlan } from "@/calc/plans/registry";
 import { Highlighted } from "@/components/Highlighted";
 import { PanelPhoto } from "@/components/sales/PanelPhoto";
 import { BudgetBox, BudgetOutcome, BudgetSwitch, startBudget } from "@/components/sales/BudgetBox";
@@ -361,7 +360,7 @@ export function IShieldCalculator({ table, sticky = false, hide = [], pen = true
                     projection={projection}
                     caption={tableCaption}
                     cardPath={tableCard}
-                    planName={getPlan(table.planCode)?.planLabel}
+                    planName={table.planLabel}
                     notes={false}
                   />
                 </>

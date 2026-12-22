@@ -14,7 +14,10 @@ const store = vi.hoisted(() => ({
   getContent: vi.fn(), claimPublish: vi.fn(), recordPublishIf: vi.fn(), listDue: vi.fn(), saveOutput: vi.fn(), saveOutputIf: vi.fn(),
   adoptPage: vi.fn(async () => undefined), releasePublish: vi.fn(),
 }));
-const fb = vi.hoisted(() => ({ postPhoto: vi.fn(), postReel: vi.fn(), deletePost: vi.fn(), postState: vi.fn(), reelState: vi.fn() }));
+const fb = vi.hoisted(() => ({
+  postPhoto: vi.fn(), postReel: vi.fn(), postPageVideo: vi.fn(), deletePost: vi.fn(),
+  postState: vi.fn(), reelState: vi.fn(), pageVideoState: vi.fn(),
+}));
 const clips = vi.hoisted(() => ({ clipReadUrl: vi.fn() }));
 const conn = vi.hoisted(() => ({ pageConnections: vi.fn(), pageToken: vi.fn() }));
 // the Pages the caller looks after (src/lib/auth/pages.ts): every connected one unless a test narrows it
@@ -90,6 +93,7 @@ beforeEach(() => {
   let n = 100;
   fb.postPhoto.mockImplementation(async () => ({ id: String(n++) }));
   fb.postReel.mockImplementation(async () => ({ id: `v${n++}` }));
+  fb.postPageVideo.mockImplementation(async () => ({ id: `v${n++}` }));
   clips.clipReadUrl.mockResolvedValue("https://signed");
   fb.deletePost.mockResolvedValue(undefined);
 });
@@ -517,6 +521,35 @@ describe("a Reel", () => {
     expect(fb.postPhoto).not.toHaveBeenCalled();
     expect(drawPoster).not.toHaveBeenCalled();
     expect(row.publish).toMatchObject({ state: "published", postId: "v100" });
+  });
+
+  it("schedules a long clip as a Page video, and verifies it using its video status", async () => {
+    row = reel(video({ durationSec: 103, facebookFormat: "video" }));
+    const at = hoursAhead(24 * 29.5);
+    expect((await publish({ id: "p1", pageId: PAGE, at: at.toISOString() })).ok).toBe(true);
+    expect(clips.clipReadUrl).toHaveBeenCalledWith(row.output.video!.path, expect.any(Number));
+    expect(fb.postPageVideo).toHaveBeenCalledWith({
+      pageId: PAGE, token: "token", fileUrl: "https://signed", caption: expect.stringContaining("แคปชัน"), at,
+    });
+    expect(fb.postReel).not.toHaveBeenCalled();
+    expect(row.publish).toMatchObject({ state: "scheduled", postId: "v100", at: at.toISOString() });
+
+    store.listDue.mockImplementation(async () => [row]);
+    fb.pageVideoState.mockResolvedValue("published");
+    await verifyDue(new Date(at.getTime() + 30 * 60_000));
+    expect(fb.pageVideoState).toHaveBeenCalledWith("v100", "token");
+    expect(fb.reelState).not.toHaveBeenCalled();
+    expect(row.publish?.state).toBe("published");
+  });
+
+  it("uses the same Page video route when moving a long clip and can cancel it", async () => {
+    row = { ...reel(video({ durationSec: 92, facebookFormat: "video" })), publish: pub({ postId: "v9", at: hoursAhead(5).toISOString() }) };
+    expect((await move("p1", hoursAhead(30))).ok).toBe(true);
+    expect(fb.deletePost).toHaveBeenCalledWith("v9", "token");
+    expect(fb.postPageVideo).toHaveBeenCalledTimes(1);
+    expect((await withdraw(row)).ok).toBe(true);
+    expect(fb.deletePost).toHaveBeenCalledWith("v100", "token");
+    expect(row.publish?.state).toBe("cancelled");
   });
 
   it("a Reel is judged by its caption: a script's blocked words do not stop it, a blocked caption does", async () => {

@@ -9,24 +9,19 @@ import type { Referral } from "@/lib/facebook/events";
  * what they came for. Asking them "สนใจแบบไหนครับ" in the first reply spends their patience
  * on a question the advertisement answered — and spends the click that was paid for.
  *
- * Three readings, in the order of how much each can be trusted:
+ * Four readings, in the order of how much each can be trusted:
  *
  *  1. `ref` — what the m.me link called itself. The agency writes it, so it says what was
  *     meant: m.me/<page>?ref=lifeprotect.
  *  2. the postback payload — the same thing, when the customer arrived by pressing a button
  *     on the page rather than through a link.
- *  3. `ad_id` in the advertisement figures the system already syncs, where the advertisement
- *     carries the name its author gave it.
+ *  3. `ad_id` in the advertisement figures kept from when the ad accounts were connected
+ *     (until 2026-12-22): the names of the advertisements that were running then.
+ *  4. the advertisement's headline, which Meta sends with the customer's first message. This is
+ *     what names the plan of every advertisement made since, so its headline must name the plan.
  *
- * None of them needs anything configured: an agency that names its advertisements after the
- * plan they sell — which is what naming an advertisement is for — is understood without
- * keeping a second list in step with the first.
- *
- * There was a fourth, and it outranked these: a table the owner filled in by hand for the
- * advertisement called "โปรโมชั่นเดือนนี้". The page that filled it is gone, so the table
- * cannot be written to any more, and a reading nothing can set is a reading that only costs
- * every customer a database round trip on their way in. An advertisement these three misread
- * is fixed by renaming the advertisement.
+ * None of them needs anything configured, and none needs an ad account connected. An
+ * advertisement these misread is fixed by changing its headline.
  */
 
 /** The plan a piece of text names, using the recogniser the bot already routes on. */
@@ -35,7 +30,7 @@ function productIn(text: string | undefined): Product | undefined {
 }
 
 /**
- * The advertisement's own name, from the figures Meta sends back about it.
+ * The advertisement's own name, from the figures kept before the ad accounts were disconnected.
  *
  * Fails soft and fails quiet: an unknown advertisement is a conversation that begins by
  * asking which plan, which is exactly where it began before any of this existed.
@@ -60,8 +55,8 @@ async function nameOfAd(adId: string): Promise<string | undefined> {
 
 export interface AdOrigin {
   product: Product;
-  /** which of the three said so, for the log that has to explain a wrong guess afterwards */
-  from: "ref" | "payload" | "ad_name";
+  /** which of the four said so, for the log that has to explain a wrong guess afterwards */
+  from: "ref" | "payload" | "ad_name" | "ad_title";
 }
 
 /** What the advertisement that sent this customer was selling, as far as it can be known. */
@@ -78,5 +73,8 @@ export async function productFromAd(
     const byName = productIn(await nameOfAd(referral.ad_id));
     if (byName) return { product: byName, from: "ad_name" };
   }
+
+  const byTitle = productIn(referral?.ad_title);
+  if (byTitle) return { product: byTitle, from: "ad_title" };
   return undefined;
 }

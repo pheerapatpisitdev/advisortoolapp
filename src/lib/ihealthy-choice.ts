@@ -107,17 +107,40 @@ export function sumsFor(base: IHealthyBase): number[] {
   return offered.length > 0 ? offered : [base.saMin];
 }
 
+/** The most a typed sum may reach, and the step it lands on — the same as the Life Protect
+ * page (src/lib/quote-pdf/pages.ts), so an agent typing on either form gets the same rounding. */
+export const TYPED_SUM_MAX = 50_000_000;
+export const TYPED_SUM_STEP = 1_000;
+
 /**
  * The sum to price, given the one the customer last asked for.
  *
- * Reading it back through the base on every render is what stops the package's fifty
- * thousand from being carried over to a base that is not issued under a hundred and fifty —
- * an arrangement the engine would zero — and what keeps the select's value one of the
- * options it is showing.
+ * A base that pins its sum gets that sum whatever was asked — which is what stops the
+ * package's fifty thousand from being carried over to a base that is not issued under a
+ * hundred and fifty, an arrangement the engine would zero. Any other base takes the typed
+ * figure to the nearest thousand, raised to its own floor and held under fifty million; the
+ * list above is only the quick buttons, not a limit.
  */
 export function sumFor(base: IHealthyBase, wanted: number): number {
-  const sums = sumsFor(base);
-  return sums.includes(wanted) ? wanted : sums[0];
+  if (base.fixedSum !== undefined) return base.fixedSum;
+  if (!Number.isFinite(wanted) || wanted <= 0) return sumsFor(base)[0];
+  const kept = Math.round(wanted / TYPED_SUM_STEP) * TYPED_SUM_STEP;
+  return Math.min(Math.max(TYPED_SUM_MAX, base.saMin), Math.max(base.saMin, kept));
+}
+
+/**
+ * Why a typed figure did not land as typed, for the line under the field: raised to the
+ * base's floor, held at the ceiling, or only rounded to the thousand — or null when it landed
+ * as typed. Judged on the rounded figure, so 149,600 (which rounds to the 150,000 floor on its
+ * own) is "rounded", and only a figure still under the floor after rounding is "raised".
+ */
+export function sumNoteFor(base: IHealthyBase, typed: number): "raised" | "capped" | "rounded" | null {
+  const sum = sumFor(base, typed);
+  if (sum === typed) return null;
+  const rounded = Math.round(typed / TYPED_SUM_STEP) * TYPED_SUM_STEP;
+  if (rounded < base.saMin) return "raised";
+  if (rounded > sum) return "capped";
+  return "rounded";
 }
 
 export interface IHealthyArrangement {

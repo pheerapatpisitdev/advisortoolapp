@@ -24,6 +24,7 @@ import { GS_VIDEO_COLUMNS } from "./gsaving-table";
 import { captionShown } from "./caption";
 import { countAt, H, W, type OverlayState } from "./timeline";
 import { preparedLine, wordsOf } from "./video-words";
+import { creditOf } from "@/lib/quote-video/credit";
 
 /**
  * The pictures of the วิดีโอนำเสนอ clip (owner, 2026-10-11), 1080×1920, in the card's palette.
@@ -39,7 +40,7 @@ export { PHOTO, ROW_H, TABLE };
 const SIDE = 70;
 
 /** more: รายละเอียดเพิ่มเติม (owner, 2026-10-14, option ข), up to 2 lines shown under the card */
-export interface Contact { name: string; phone: string; line?: string; more?: string; photo?: string }
+export interface Contact { name: string; phone: string; line?: string; more?: string; photo?: string; credit?: string }
 export interface DrawContext {
   facts: QuoteVideoFacts;
   /** who reads the clip: the closing card ends as the voice does */
@@ -56,6 +57,14 @@ export interface DrawContext {
   loop?: boolean;
   /** what the longer clips' extra scenes show */
   extra?: Extra;
+  /**
+   * แบบปกติ's opening question (owner, 2026-12-17: "เปิดคลิปให้ดึงคนดู"): how many of the lead's first words are the
+   * hook, and whether the voice is still on them — the question is then the picture, the figure comes after
+   */
+  hookWords?: number;
+  hooking?: boolean;
+  /** แบบปกติ portrait (owner, 2026-12-17): how far the scene's own content is moved down, to stand in the middle of the frame */
+  shift?: number;
 }
 
 export type Layer = "base" | "over";
@@ -109,17 +118,19 @@ function Subtitle({ words, word }: { words: string[]; word: number }) {
   );
 }
 
-function Footer({ layer }: { layer: Layer }) {
+/** the agent's own credit line (บัญชีของฉัน, owner 2026-12-21: in place of the site's); nothing when they set none */
+function Footer({ layer, credit }: { layer: Layer; credit: string | null }) {
+  if (!credit) return null;
   return (
     <On layer={layer} own="base" style={{ position: "absolute", left: 0, right: 0, bottom: 44, justifyContent: "center", fontSize: 28, color: P.mute }}>
-      Application by www.advisortool.app
+      {credit}
     </On>
   );
 }
 
 /** the hook's headline, a navy band over the foot of the family photo (owner, 2026-10-13, mockup §5) */
 function Headline({ c, layer }: { c: DrawContext; layer: Layer }) {
-  if (!c.headline?.length) return null;
+  if (!c.headline?.length || c.hooking) return null;
   return (
     <On layer={layer} own="over" style={{ position: "absolute", left: SIDE, width: W - SIDE * 2, top: PHOTO.y + PHOTO.h - (c.headline.length > 1 ? 190 : 120), flexDirection: "column", alignItems: "center", background: P.figure, borderRadius: 28, padding: "20px 30px" }}>
       {c.headline.map((h, i) => <div key={i} style={box({ fontSize: 56, fontWeight: 600, color: i === 0 ? C.paper : P.highlighter, lineHeight: 1.25 })}>{h}</div>)}
@@ -1021,10 +1032,30 @@ function RiderClassic({ c, layer, k }: { c: DrawContext; layer: Layer; k: SceneK
   );
 }
 
+/**
+ * The opening while the voice asks its question (owner, 2026-12-17): the family photo above, the question under it
+ * in large type, each word dark as it is said; the figure comes once the question is asked.
+ */
+function HookOpen({ c, s }: { c: DrawContext; s: OverlayState }) {
+  const words = c.words.slice(0, c.hookWords ?? 0);
+  // the longest word must fit the width: Thai letters run about half the type size, their marks take no room
+  const longest = Math.max(1, ...words.map((w) => w.replace(/[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]/g, "").length));
+  const size = Math.min(words.join(" ").length > 70 ? 66 : 76, Math.floor((W - SIDE * 2) / (longest * 0.56)));
+  return (
+    <div style={abs({ left: SIDE, width: W - SIDE * 2, top: PHOTO.y + PHOTO.h + 30, height: 1640 - (PHOTO.y + PHOTO.h + 30) - (c.shift ?? 0), flexDirection: "column", justifyContent: "center" })}>
+      <div style={box({ width: 100, height: 100, borderRadius: 50, background: P.highlighter, color: P.figure, fontSize: 70, fontWeight: 700, alignItems: "center", justifyContent: "center", marginBottom: 30 })}>?</div>
+      {/* a block of words, so a long Thai word breaks as the browser breaks Thai, never past the edge */}
+      <div style={{ display: "block", width: W - SIDE * 2, fontSize: size, fontWeight: 700, lineHeight: 1.34 }}>
+        {words.map((w, i) => <span key={i} style={{ display: "inline", color: i <= s.word ? P.figure : "rgba(2,33,98,0.32)" }}>{`${w}${i < words.length - 1 ? " " : ""}`}</span>)}
+      </div>
+    </div>
+  );
+}
+
 /** One layer of one scene, as a full 1080×1920 picture. */
 export function sceneLayer(key: SceneKey, c: DrawContext, layer: Layer, state: OverlayState = DONE) {
   const rider = key === "riders" || key === "payout" || riderIndex(key) !== undefined;
-  const body = rider ? <RiderClassic c={c} layer={layer} k={key} /> : {
+  const body = key === "lead" && c.hooking && c.hookWords ? (layer === "over" ? <HookOpen c={c} s={state} /> : null) : rider ? <RiderClassic c={c} layer={layer} k={key} /> : {
     lead: <Lead c={c} layer={layer} s={state} />,
     compare: <Compare c={c} layer={layer} s={state} />,
     critical: stageView("critical", c.facts) ? <StageClassic c={c} layer={layer} k="critical" /> : <Critical c={c} layer={layer} s={state} />,
@@ -1044,14 +1075,14 @@ export function sceneLayer(key: SceneKey, c: DrawContext, layer: Layer, state: O
   return (
     <div style={{ display: "flex", position: "relative", width: W, height: H, background: layer === "base" ? C.paper : "transparent", fontFamily: "Plex", color: P.ink }}>
       {(key !== "contact" || c.loop) && <Header f={c.facts} layer={layer} />}
-      {body}
+      {c.shift ? <div style={abs({ left: 0, top: c.shift, width: W, height: H })}>{body}</div> : body}
       {c.facts.screenNote && key !== "contact" ? (
         <On layer={layer} own="base" style={{ position: "absolute", left: 0, width: W, bottom: 232, flexDirection: "column", alignItems: "center", fontSize: 28, color: P.mute }}>
           {screenNoteLines(c.facts).map((l) => <div key={l} style={box({})}>{l}</div>)}
         </On>
       ) : null}
       {layer === "over" && <Subtitle words={c.words} word={state.word} />}
-      <Footer layer={layer} />
+      <Footer layer={layer} credit={creditOf(c.contact)} />
     </div>
   );
 }

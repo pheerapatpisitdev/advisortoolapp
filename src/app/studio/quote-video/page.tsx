@@ -19,6 +19,7 @@ import { planLabel } from "@/lib/ihealthy-facts";
 import { availablePensionAges, PENSION_LIMITS } from "@/calc/pension/engine";
 import { videoStartFrom } from "@/lib/quote-video/link";
 import { ELEVEN_VOICES, ELEVENLABS } from "@/lib/voice/elevenlabs";
+import { paxaOffer } from "@/lib/quote-video/speak";
 import { walletPrices } from "@/lib/wallet/store";
 import { fhcChoices, myCost, myVideos, voiceQuota } from "./actions";
 import { fxFor } from "@/lib/quote-video/fx-switch";
@@ -92,6 +93,8 @@ export default async function QuoteVideoPage({ searchParams }: { searchParams: P
   // (owner, 2026-10-13); no cloned voices since 2026-10-17
   const keyed = Boolean(await providerKey(ELEVENLABS).catch(() => null));
   const eleven = keyed ? ELEVEN_VOICES : [];
+  // Paxa's voices, and whether it reads first (owner, 2026-12-20)
+  const paxa = await paxaOffer();
   const [cost, prices] = await Promise.all([myCost(), walletPrices()]);
   const initial = await myVideos().catch((e) => {
     console.error("quote videos not read:", e);
@@ -117,7 +120,7 @@ export default async function QuoteVideoPage({ searchParams }: { searchParams: P
       </p>
       <p className="mt-1.5"><HelpLink clip="quote-video">ดูคลิปวิธีทำ</HelpLink></p>
       <ClosedNotice viewer={viewer} feature="quote-video" />
-      <QuoteVideoBoard ihuPlans={ihuPlans} ages={ages} pensionAges={pensionAges} initial={initial} cost={cost} pages={pages} eleven={eleven} start={start} fhc={fhc} quota={quota} prices={prices} fx={fx} hide={hide} riderMenu={lpRiderMenu()} tpRiderMenu={lpRiderMenu(new Date(), tp)} />
+      <QuoteVideoBoard ihuPlans={ihuPlans} ages={ages} pensionAges={pensionAges} initial={initial} cost={cost} pages={pages} eleven={eleven} paxa={paxa} start={start} fhc={fhc} quota={quota} prices={prices} fx={fx} hide={hide} riderMenu={lpRiderMenu()} tpRiderMenu={lpRiderMenu(new Date(), tp)} />
     </div>
   );
 }

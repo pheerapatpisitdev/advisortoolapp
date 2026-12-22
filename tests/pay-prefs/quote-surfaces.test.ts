@@ -5,13 +5,13 @@ vi.mock("@/lib/quote-pdf/render", () => ({ renderQuotePdf: vi.fn() }));
 import { GET } from "@/app/api/quote-pdf/route";
 import { canonicalCardUrl, HEALTH_QUOTE_KEYS, QUOTE_CARD_ONLY_KEYS } from "@/app/api/card/canonical";
 import { cardPath, cardInputFrom, quoteCard, type CardInput } from "@/lib/quote-card";
-import { cardVersionFor } from "@/lib/card-theme";
 import { IHEALTHY_OPENING } from "@/lib/ihealthy-choice";
 import { iHealthyCard } from "@/lib/ihealthy-card";
 import { iHealthyCompareCard } from "@/lib/ihealthy-compare-card";
 import { cardQuery, initialFrom, queryFrom } from "@/lib/ihealthy-link";
 import { iHealthyTable } from "@/lib/ihealthy-table";
 import { renderQuotePdf } from "@/lib/quote-pdf/render";
+import { pdfVersionFor } from "@/lib/quote-pdf/link";
 import { siteOrigin } from "@/lib/site-url";
 import { pensionQuoteText } from "@/lib/pension-cta";
 import { quotePension } from "@/calc/pension/engine";
@@ -106,7 +106,7 @@ describe("GET /api/quote-pdf with hide", () => {
 
   it("accepts hide and prints the page with it", async () => {
     const query = queryFrom(iHealthyTable(), { ...IHEALTHY_OPENING, hide: ["monthly"] });
-    const res = await GET(new Request(`http://localhost/api/quote-pdf?page=ihealthy-ultra&${query}&v=${cardVersionFor()}`, {
+    const res = await GET(new Request(`http://localhost/api/quote-pdf?page=ihealthy-ultra&${query}&v=${pdfVersionFor("ihealthy-ultra")}`, {
       headers: { "x-real-ip": "10.9.9.1" },
     }));
     expect(res.status).toBe(200);

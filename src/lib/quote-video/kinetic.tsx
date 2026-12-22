@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { KINETIC_COLORS } from "@/lib/card-theme";
 import { wordTimes } from "./timeline";
+import { creditOf } from "@/lib/quote-video/credit";
 
 /**
  * ตัวหนังสือเด้ง (owner, 2026-10-20, idea 3 on https://claude.ai/artifact/MsvkeeeepPz4XG4TDvhN9n,
@@ -55,6 +56,8 @@ export interface KineticScene {
   header?: string;
   /** the closing scene: the agent's card under the words */
   contact?: { name: string; phone: string; line?: string };
+  /** the agent's own credit line at the foot of every scene (บัญชีของฉัน); none when empty */
+  credit?: string;
 }
 
 /** one frame of a scene at scene time t, w×h */
@@ -93,7 +96,7 @@ export function kineticFrame(sc: KineticScene, t: number, w: number, h: number):
           {sc.contact.line ? <div style={{ display: "flex" }}>{`LINE ${sc.contact.line}`}</div> : null}
         </div>
       ) : null}
-      <div style={{ display: "flex", position: "absolute", left: 0, width: w, bottom: Math.round((h > w ? 34 : 14) * unit), justifyContent: "center", fontSize: Math.round(26 * unit), color: k.soft }}>Application by www.advisortool.app</div>
+      {creditOf(sc) ? <div style={{ display: "flex", position: "absolute", left: 0, width: w, bottom: Math.round((h > w ? 34 : 14) * unit), justifyContent: "center", fontSize: Math.round(26 * unit), color: k.soft }}>{creditOf(sc)}</div> : null}
     </div>
   );
 }

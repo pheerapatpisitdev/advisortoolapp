@@ -1,7 +1,7 @@
 import { pageToken } from "@/lib/facebook/connection";
 import { aiTextState } from "./poster-text";
 import { myPageIds, myPages } from "@/lib/auth/pages";
-import { deletePost, MAX_AHEAD_MS, MIN_AHEAD_MS, postPhoto, postReel, postState, PublishError, REEL_MAX_AHEAD_MS, reelState, type Posted } from "@/lib/facebook/publish";
+import { deletePost, MAX_AHEAD_MS, MIN_AHEAD_MS, pageVideoState, postPageVideo, postPhoto, postReel, postState, PublishError, REEL_MAX_AHEAD_MS, reelState, type Posted } from "@/lib/facebook/publish";
 import { reelDescription, renderRunning, spokenNotes } from "./clip";
 import { clipReadUrl } from "./clip-store";
 import { setContentStatus } from "@/app/studio/actions";
@@ -38,13 +38,13 @@ export const PAST_DAY = "ย้ายไปวันที่ผ่านมา�
 export const CONCURRENT = "มีการแก้ชิ้นนี้พร้อมกันอยู่ — โหลดหน้าใหม่แล้วลองอีกครั้ง";
 /** a held post whose time came and went without Facebook putting it up */
 export const MISSED = "ถึงเวลาแล้วแต่ Facebook ไม่ได้โพสต์ — ตั้งเวลาใหม่ได้";
-/** a held Reel Facebook could not process (its video node says error) */
+/** a held clip Facebook could not process (its video node says error) */
 export const REEL_FAILED = "Facebook ประมวลผลคลิปไม่ผ่าน — แนบไฟล์ใหม่แล้วลงอีกครั้ง";
 export const EDIT_RENDERING = "กำลังสร้างคลิปที่ตัดต่อ — รอให้เสร็จก่อนลงเพจ";
 export const EDIT_STALE = "แก้ใบสั่งตัดต่อหลังสร้างคลิปแล้ว — จะลงคลิปที่สร้างไว้ล่าสุดไหม";
 export const CLIP_EXPIRED = "ไฟล์คลิปหมดอายุแล้ว — แนบคลิปใหม่ก่อนลงเพจ";
-/** a Reel's file is read by Facebook through this link; an hour covers a slow fetch */
-const REEL_LINK_SECONDS = 60 * 60;
+/** Facebook reads a clip through this link; an hour covers a slow fetch */
+const CLIP_LINK_SECONDS = 60 * 60;
 
 export type PublishResult =
   | { ok: true; item: ContentItem }
@@ -134,8 +134,9 @@ export async function clear(
     const ahead = at.getTime() - Date.now();
     if (Number.isNaN(ahead)) return { ok: false, error: "เวลาที่เลือกไม่ถูกต้อง" };
     if (ahead < MIN_AHEAD_MS) return { ok: false, error: `เวลา ${timeOfDay(at)} ของวันนั้นใกล้หรือเลยไปแล้ว — ตั้งได้ตั้งแต่ 15 นาทีข้างหน้าขึ้นไป` };
-    const maxAhead = video ? REEL_MAX_AHEAD_MS : MAX_AHEAD_MS;
-    if (ahead > maxAhead) return { ok: false, error: `ตั้งเวลาล่วงหน้าได้ไม่เกิน ${video ? 29 : 30} วัน` };
+    const reel = video && video.facebookFormat !== "video";
+    const maxAhead = reel ? REEL_MAX_AHEAD_MS : MAX_AHEAD_MS;
+    if (ahead > maxAhead) return { ok: false, error: `ตั้งเวลาล่วงหน้าได้ไม่เกิน ${reel ? 29 : 30} วัน` };
   }
 
   const mine = await myPages().catch(() => []);
@@ -199,14 +200,15 @@ export async function send(c: Cleared, hook: number, claimAt?: string): Promise<
   if (video) {
     let fileUrl: string;
     try {
-      fileUrl = await clipReadUrl(video.edit?.renderedPath ?? video.path, REEL_LINK_SECONDS);
+      fileUrl = await clipReadUrl(video.edit?.renderedPath ?? video.path, CLIP_LINK_SECONDS);
     } catch (e) {
       console.error("clip link not made:", e);
       const message = "เปิดไฟล์คลิปไม่ได้ ลองใหม่อีกครั้งนะครับ";
       await fail(message);
       return { ok: false, error: message };
     }
-    deliver = () => postReel({ pageId: page.pageId, token, fileUrl, caption: reelDescription(item.output), at });
+    const postClip = video.facebookFormat === "video" ? postPageVideo : postReel;
+    deliver = () => postClip({ pageId: page.pageId, token, fileUrl, caption: reelDescription(item.output), at });
   } else {
     let png: Buffer;
     try {
@@ -439,8 +441,9 @@ export async function verifyDue(now = new Date()): Promise<void> {
     try {
       const token = await tokenOf(p.pageId);
       if (!token) return;
-      const reel = Boolean(item.output.video);
-      const state = reel ? await reelState(p.postId, token) : await postState(p.postId, token);
+      const video = item.output.video;
+      const check = !video ? postState : video.facebookFormat === "video" ? pageVideoState : reelState;
+      const state = await check(p.postId, token);
       if (state === "unknown") return;
       if (state === "published") {
         if (await recordPublishIf(item.id, held, { state: "published" })) lastAsked.delete(item.id);
@@ -453,7 +456,7 @@ export async function verifyDue(now = new Date()): Promise<void> {
       } catch (e) {
         console.error("missed post not taken back:", e);
       }
-      if (await recordPublishIf(item.id, held, { state: "failed", postId, error: reel ? REEL_FAILED : MISSED })) lastAsked.delete(item.id);
+      if (await recordPublishIf(item.id, held, { state: "failed", postId, error: video ? REEL_FAILED : MISSED })) lastAsked.delete(item.id);
     } catch (e) {
       console.error(`post ${p.postId} not verified:`, e);
     }

@@ -1,25 +1,10 @@
 /* iHealthy Ultra wears the shared sales skin, the same as every other plan — globals.css
    brings the palette, the rule, the accent lettering and the print block with it.
 
-   What is left here is the page's own furniture: a hero this plan alone has, and the six-plan
-   benefit table, which is the reason this file did not simply disappear. Everything in it is
-   drawn from the palette rather than from colours of its own, so re-tinting the palette
-   re-tints the table with it.
-
-   The exception is the table's two rules, which are heavier than the tokens a card would use.
-   The table is a six-column comparison read across, where the gridline is what keeps a figure
-   attached to its plan — so both are picked to clear 3:1 against every surface they touch,
-   the sand colgroup band included, which is where --bot-line-strong stops (2.93:1 on it). */
+   What is left here is the page's own furniture: a hero this plan alone has, and the benefit
+   table in the company brochure's look, on screen and on paper, whose colours are the
+   brochure's and come from src/lib/ihealthy-brochure.ts. */
 .ihealthy-scope {
-  /* the table's structural rules: outline, row-header edge, band borders */
-  --ihu-rule: var(--bot-ink-mute);
-  /* the quieter separator between one benefit row and the next */
-  --ihu-hairline: var(--bot-line-strong);
-  /* The two header bands. The deck stacks these the same way: the plain band carries the
-     column names, and the sand above it is what says these columns are one group. */
-  --ihu-head: var(--bot-band);
-  --ihu-group: var(--bot-sand-soft);
-
   /* ── the six plans, a colour each ──────────────────────────────────────────────────────
    *
    * The application otherwise decides every colour once, in globals.css. This is the same
@@ -58,7 +43,10 @@
 /* ── the benefit table steps out of the reading measure ─────────────────────────────────
  *
  * Six columns do not fit the measure prose is set in, so on a wide screen the table alone
- * takes the window while the paragraphs around it keep their column.
+ * takes more room than the paragraphs around it: up to a sheet of A4 held upright (owner,
+ * 2026-12-20, mockup https://claude.ai/artifact/RcwVSRhvmadv2HBgN92yTE), which is `.ihu-paper`
+ * below, and the window where the window is narrower. It took the whole window before, and the
+ * names stood too far from their figures on a large screen.
  *
  * The window here is the window minus the menu. A plain full-bleed — `50% - 50vw` against
  * `100vw` — assumes the column it breaks out of is centred in the window, and this one is
@@ -70,9 +58,10 @@
  */
 @media (min-width: 40rem) {
   .ihu-bleed {
-    margin-inline: calc(50% - 50vw + var(--shell-gutter) / 2);
-    width: calc(100vw - var(--shell-gutter));
-    padding-inline: 1.5rem;
+    --ihu-wide: min(920px, 100vw - var(--shell-gutter) - 3rem);
+    container: ihu-bleed / inline-size;
+    width: var(--ihu-wide);
+    margin-inline: calc(50% - var(--ihu-wide) / 2);
   }
 }
 
@@ -106,96 +95,11 @@
   .ihu-section-label { display: none; }
 }
 
-/* Clear cell boundaries and a comfortable reading rhythm for benefit comparisons. */
-.ihealthy-scope .ihu-benefit-table {
-  border-collapse: separate;
-  border-spacing: 0;
-  border: 1px solid var(--ihu-rule);
-  border-radius: 12px;
-  --lg-panel-line: var(--ihu-hairline);
-  --lg-gold-glow: var(--ihu-head);
-  background: var(--lg-panel);
-}
-.ihealthy-scope .ihu-benefit-table :is(th, td) {
-  padding-top: 16px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--ihu-hairline);
-  line-height: 1.9;
-  vertical-align: top;
-  /* the ink, not the aside: a figure in this table is the thing being compared */
-  color: var(--lg-white);
-}
-.ihealthy-scope .ihu-benefit-table th[scope="row"] {
-  background: var(--lg-ground);
-  border-right: 2px solid var(--ihu-rule);
-  font-weight: 400;
-}
-.ihealthy-scope .ihu-benefit-table thead th {
-  background: var(--ihu-head);
-  border-bottom: 2px solid var(--ihu-rule);
-  box-shadow: none;
-  font-weight: 600;
-}
-.ihealthy-scope .ihu-benefit-table th[scope="colgroup"] {
-  background: var(--ihu-group);
-  border-top: 1px solid var(--ihu-rule);
-  border-bottom: 2px solid var(--ihu-rule);
-  font-weight: 600;
-  padding-top: 12px;
-  padding-bottom: 12px;
-}
-/* Which of the six a cell belongs to. The component names the plan and nothing else; the
-   two colours it stands for are decided here, so the components hold no colour at all. */
-.ihealthy-scope [data-plan="SMART"] { --ihu-band: var(--ihu-smart); --ihu-wash: var(--ihu-smart-wash); }
-.ihealthy-scope [data-plan="BRONZE"] { --ihu-band: var(--ihu-bronze); --ihu-wash: var(--ihu-bronze-wash); }
-.ihealthy-scope [data-plan="SILVER"] { --ihu-band: var(--ihu-silver); --ihu-wash: var(--ihu-silver-wash); }
-.ihealthy-scope [data-plan="GOLD"] { --ihu-band: var(--ihu-gold); --ihu-wash: var(--ihu-gold-wash); }
-.ihealthy-scope [data-plan="DIAMOND"] { --ihu-band: var(--ihu-diamond); --ihu-wash: var(--ihu-diamond-wash); }
-.ihealthy-scope [data-plan="PLATINUM"] { --ihu-band: var(--ihu-platinum); --ihu-wash: var(--ihu-platinum-wash); }
-
-/* A column's own colour: solid in the header where the plan is named, a wash in the cells
-   that belong to that plan alone. A merged cell belongs to no one plan and stays plain —
-   which is the sheet's own rule, and is what makes the colour mean something. */
-.ihealthy-scope .ihu-benefit-table thead th[data-plan] {
-  background: var(--ihu-band);
-  border-bottom-color: var(--ihu-band);
-  color: var(--bot-surface);
-}
-.ihealthy-scope .ihu-benefit-table thead th[data-plan] * { color: inherit; }
-.ihealthy-scope .ihu-benefit-table td[data-plan] { background: var(--ihu-wash); }
-/* The plan the card above is pricing, marked where a tint no longer can: every column has
-   one now. A bar under its name, in the page's own accent rather than in the plan's. */
-.ihealthy-scope .ihu-benefit-table thead th[data-plan][data-picked] {
-  box-shadow: inset 0 -5px 0 var(--lg-gold);
-}
-.ihealthy-scope .ihu-benefit-table [data-picked] { font-weight: 600; }
-
-.ihealthy-scope .ihu-benefit-table tbody tr:last-child > * { border-bottom: 0; }
-.ihealthy-scope .ihu-benefit-table th[scope="row"] > span:last-child:not(:first-child) { line-height: 1.9; }
-@media (min-width: 640px) {
-  .ihealthy-scope .ihu-benefit-table :is(th, td) { font-size: 13px; padding-left: 16px; padding-right: 16px; }
-  .ihealthy-scope .ihu-benefit-table th[scope="row"] > span { white-space: pre-line; }
-}
-@media print {
-  .ihealthy-scope .ihu-benefit-table :is(th, td) { font-size: 9px; padding: 7px; line-height: 1.65; }
-}
-@media (min-width: 640px) {
-  .ihealthy-scope .ihu-benefit-table th[scope="colgroup"] > span {
-    width: min(560px, calc(100vw - 96px));
-    min-width: 0;
-    max-width: none;
-    padding-left: 0;
-  }
-}
-
 /* ── the printed sheet: the full proposal ────────────────────────────────────────────────
  *
- * What the owner hands a customer is the page on paper. It was first cut to two A4 sheets —
- * the table and a list of one-line conditions — and the owner then asked for the whole
- * document instead: the three headline figures and the date under the title, the chosen
- * plan's card and its bill contract by contract, all six plans in the table, and every
- * condition written out rather than named. It runs to as many sheets as that takes; what is
- * kept from the two-page cut is the sizing, so none of it is a poster or a stranded heading.
+ * The first page is the benefit table in the company brochure's look, the bill at its foot
+ * (owner, 2026-12-16, `.ihb-*` below). On the calculator every condition follows, written out
+ * rather than named, as the owner asked when the sheet had been cut to a list of them.
  *
  * A named page rather than a bare `@page`: the stylesheet can outlive this route after a
  * client-side navigation, and the other sales pages keep the paper they were laid out for.
@@ -214,75 +118,8 @@
     print-color-adjust: exact;
   }
 
-  /* the title block, cut from a poster to a letterhead */
-  .ihu-hero { padding: 0 0 4px; }
-  .ihu-eyebrow { display: none; }
-  .ihu-title-label { font-size: 11px; margin-bottom: 0; }
-  .ihu-title-name { font-size: 24px; line-height: 1.2; letter-spacing: -0.5px; }
-  .ihu-intro { margin-top: 2px; max-width: none; font-size: 9.5px; line-height: 1.6; }
-  /* a letterhead in the brand's navy, the one band of full colour on the sheet */
-  .ihu-hero {
-    background: var(--bot-navy);
-    border-radius: 6px;
-    padding: 8px 14px 9px;
-    margin-bottom: 8px;
-  }
-  .ihu-hero :is(.ihu-title-label, .ihu-title-name) { color: var(--bot-surface); }
-  .ihu-hero .ihu-title-name > span { color: var(--bot-sand); }
-  .ihu-hero .ihu-intro { color: var(--bot-navy-soft); }
-  /* the three headline figures, as a strip along the foot of the letterhead */
-  .ihu-highlights {
-    margin-top: 6px; padding: 5px 0 0;
-    border-top: 1px solid var(--bot-navy-soft);
-  }
-  .ihu-highlights > div { padding-left: 12px; border-left-color: var(--bot-navy-soft); }
-  .ihu-highlights span { margin-bottom: 0; font-size: 8.5px; color: var(--bot-navy-soft); }
-  .ihu-highlights strong { font-size: 16px; color: var(--bot-sand); }
-  .ihu-highlights small { font-size: 9px; color: var(--bot-surface); }
-
-  /* Who the proposal is for, under the title, and when it was made. */
   .ihealthy-scope #calc > div > * { margin-block: 0; }
   .ihealthy-scope #calc > div > * + * { margin-top: 8px; }
-  .ihu-print-head { border-left: 4px solid var(--bot-sand); padding: 1px 0 1px 8px; }
-  .ihu-print-head h2 { font-size: 13px; color: var(--bot-navy); }
-  .ihu-print-head > p { margin-top: 0; font-size: 10px; }
-  .ihu-print-head > .ihu-printed-at { font-size: 8.5px; color: var(--lg-mute); }
-
-  /* The two boxes headed for the sheet: the chosen plan, and its bill. */
-  .ihu-sheet-label {
-    margin: 0 0 3px; padding-bottom: 2px; font-size: 10.5px; font-weight: 600;
-    color: var(--bot-navy); border-bottom: 1px solid var(--bot-navy-soft);
-  }
-  .ihu-quote, .ihu-items {
-    border: 1px solid var(--bot-navy-soft); border-top: 3px solid var(--bot-navy);
-    border-radius: 6px; break-inside: avoid;
-  }
-
-  /* The card in two halves — what it is made of on the left, what it costs on the right —
-     since a phone's column of lines down the
-     full width of a sheet was a third of a page of mostly white. */
-  .ihu-quote {
-    display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px;
-    padding: 6px 12px 8px;
-  }
-  .ihu-quote > * { margin: 0 !important; }
-  .ihu-quote > .ihu-sheet-label, .ihu-quote > p { grid-column: 1 / -1; }
-  .ihu-quote :is(p, li, dt, dd, div) { font-size: 9.5px; line-height: 1.55; }
-  .ihu-quote :is(ul, dl) > * { margin-block: 0; }
-  .ihu-quote .border-t { padding-top: 4px; }
-  .ihu-quote > ul + div { border-top: 0; padding-top: 0; }
-  .ihu-quote .lg-figure.mt-1 { font-size: 20px; margin-top: 0; }
-  .ihu-quote dl { margin-top: 2px; max-width: 210px; }
-  /* the ceiling and what the family receives run under both halves */
-  .ihu-quote > div:last-child { grid-column: 1 / -1; padding-top: 4px; }
-
-  /* the bill: the fold's priced rows, the pickers above them left on screen */
-  .ihu-items > div { border-top: 0; padding: 6px 12px 8px; opacity: 1; }
-  .ihu-items > div > * + * { margin-top: 2px; }
-  .ihu-items dl { border-top: 0; padding-top: 0; max-width: 420px; }
-  .ihu-items dl > * { margin-block: 0; }
-  .ihu-items :is(p, dt, dd) { font-size: 9.5px; line-height: 1.55; }
-  .ihu-items dl > div:last-child { margin-top: 2px; padding-top: 2px; }
   /* the thirty-one DCI illnesses, three to a row rather than a page-long column */
   .ihu-print-dci section {
     margin-top: 6px; padding: 6px 10px; break-inside: avoid;
@@ -293,38 +130,6 @@
   .ihu-print-dci :is(p, li) { margin-top: 0; font-size: 8.5px; line-height: 1.45; }
   .ihu-print-dci ol { margin-top: 2px; columns: 3; column-gap: 16px; }
   .ihu-print-dci ol > li { margin-block: 0; break-inside: avoid; }
-
-  /* The table: the row titles get a third of the sheet and wrap as prose, instead of
-     keeping the screen's hand-set line breaks in a quarter of it. */
-  /* paper has no menu to step around: the table takes the sheet's width and no more */
-  .ihu-bleed { margin-inline: 0; width: auto; padding-inline: 0; }
-  .ihealthy-scope .ihu-benefit-table { border-radius: 6px; }
-  .ihealthy-scope .ihu-benefit-table :is(th, td) {
-    font-size: 8.5px;
-    padding: 2px 5px;
-    line-height: 1.4;
-  }
-  .ihealthy-scope .ihu-benefit-table thead th { padding-top: 3px; padding-bottom: 3px; }
-  .ihealthy-scope .ihu-benefit-table thead th > span { margin-top: 0; font-size: 10px; }
-  .ihealthy-scope .ihu-benefit-table tbody th[scope="row"],
-  .ihealthy-scope .ihu-benefit-table thead th:first-child {
-    width: 42%;
-  }
-  .ihealthy-scope .ihu-benefit-table th[scope="row"] > span { white-space: normal; }
-  /* a per-claim cap rides on the end of its title, at the title's size */
-  .ihealthy-scope .ihu-benefit-table th[scope="row"] > span.sm\:block {
-    display: inline; margin: 0 0 0 4px; font-size: inherit; line-height: inherit;
-  }
-  .ihealthy-scope .ihu-benefit-table td > span { font-size: inherit; }
-  .ihealthy-scope .ihu-benefit-table th[scope="colgroup"] { padding-top: 2.5px; padding-bottom: 2.5px; }
-  .ihealthy-scope .ihu-benefit-table th[scope="colgroup"] > span { width: auto; padding-left: 0; }
-  /* the chosen column keeps its bar, so the card above can be found in the table */
-  .ihealthy-scope .ihu-benefit-table thead th[data-plan][data-picked] {
-    box-shadow: inset 0 -3px 0 var(--bot-sand);
-  }
-  /* a section band goes with the first row under it, never alone at the foot of a sheet */
-  .ihealthy-scope .ihu-benefit-table tr:has(> th[scope="colgroup"]) { break-after: avoid; }
-  .ihu-bleed > div > p { padding-top: 3px; padding-bottom: 0; font-size: 8px; line-height: 1.5; }
 
   /* The conditions in full: a fold cannot be opened on paper, so each prints its summary as
      a heading and its whole text under it — the shared rule in globals.css lets the bodies
@@ -339,7 +144,12 @@
     display: block; padding: 0; font-size: 9.5px; font-weight: 600; line-height: 1.5;
     color: var(--bot-navy); break-after: avoid;
   }
-  .ihu-terms summary::before { content: "● "; color: var(--bot-sand-line); }
+  /* drawn, not typed: the Thai faces have no ● and the server's Chrome printed an empty box. */
+  .ihu-terms summary::before {
+    content: ""; display: inline-block; width: 5px; height: 5px; margin-right: 5px;
+    border-radius: 50%; vertical-align: middle;
+    background: var(--bot-sand-line); print-color-adjust: exact; -webkit-print-color-adjust: exact;
+  }
   .ihu-terms details > div { padding: 1px 0 0 12px; font-size: 8.5px; line-height: 1.6; }
   .ihu-terms details > div :is(p, li) { font-size: inherit; line-height: inherit; }
   .ihu-terms details > div ul { margin-top: 2px; display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 14px; }
@@ -348,47 +158,170 @@
   .ihu-disclaimer > p { padding-top: 4px; margin-top: 0; font-size: 7.5px; line-height: 1.55; }
 }
 
-/* ── the compare page's table (src/components/IHealthyCompare.tsx) ───────────────────────────
- *
- * Fixed columns, because a phone holds the name and four plans with nothing to scroll: the
- * reader compares across, and a column that slid away would take the comparison with it.
- */
+/* over the compare page's table: who it is for and how they pay */
 .ihc-who {
   display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px;
-  background: var(--bot-navy); color: var(--bot-surface);
+  background: #292d78; color: #fff;
   padding: 7px 10px; font-size: 0.875rem; font-weight: 600;
 }
 .ihc-who small { font-size: 0.75rem; font-weight: 400; opacity: 0.85; }
-.ihc-table {
-  width: 100%; table-layout: fixed; border-collapse: collapse;
-  font-size: 0.72rem; line-height: 1.35; font-variant-numeric: tabular-nums;
+
+/* ── the table on screen (src/components/ihealthy/ScreenTable.tsx) ───────────────────────────
+ *
+ * The company brochure's table as the agent reads it (owner, 2026-12-17). The colours are
+ * src/lib/ihealthy-brochure.ts's, as on paper; fixed columns, because a phone has to hold the
+ * names and the plans with nothing to scroll.
+ */
+.ihealthy-scope .ihb-on {
+  --ihb-pick: #292d78;
+  width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0;
+  border: 2px solid var(--ihb-band);
+  font-size: 11.5px; line-height: 1.35; font-variant-numeric: tabular-nums;
 }
-.ihc-col-name { width: 36%; }
-.ihc-two .ihc-col-name { width: 44%; }
-.ihc-table :is(th, td) {
-  border: 1px solid var(--ihu-hairline); padding: 4px 3px;
-  text-align: center; vertical-align: middle; overflow-wrap: anywhere;
+.ihealthy-scope .ihb-on :is(th, td) {
+  font-size: inherit; width: auto; padding: 6px 5px;
+  text-align: center; vertical-align: middle; font-weight: 500;
+  border-right: 1px solid #fff; border-bottom: 1px solid #fff;
 }
-.ihc-table .ihc-name { text-align: left; padding-left: 6px; font-weight: 400; }
-.ihc-table thead th { color: var(--bot-surface); font-weight: 600; }
-.ihc-table thead .ihc-name { background: var(--bot-navy); }
-.ihc-premium :is(th, td) { background: var(--bot-navy); color: var(--bot-surface); font-weight: 600 !important; border-color: var(--bot-navy-deep); }
-.ihc-ceiling :is(th, td) { background: var(--ihu-head); font-weight: 600 !important; }
-.ihc-group td { background: var(--bot-navy-soft); color: var(--bot-navy); font-weight: 600; text-align: left; padding-left: 6px; }
-.ihc-dash { color: var(--lg-mute); }
-.ihc-table small { display: block; font-size: 0.6rem; color: var(--lg-mute); }
+.ihealthy-scope .ihb-on tr > :last-child { border-right: 0; }
+.ihealthy-scope .ihb-on :is(th, .ihb-strong) { font-weight: 600; }
+.ihealthy-scope .ihb-on .ihb-n { padding-inline: 0; border: 0; font-weight: 600; }
+.ihealthy-scope .ihb-on th.ihb-n { font-size: 0.78em; white-space: nowrap; }
+.ihealthy-scope .ihb-on .ihb-flush { overflow-wrap: anywhere; hyphens: auto; }
+.ihealthy-scope .ihb-on .ihb-label { text-align: left; border: 0; padding-left: 7px; overflow-wrap: anywhere; }
+.ihealthy-scope .ihb-on .ihb-sub { padding-left: 14px; }
+.ihealthy-scope .ihb-on .ihb-ruled { border-bottom: 1px solid #fff; }
+.ihealthy-scope .ihb-on .ihb-first { border-left: 1.5px solid var(--ihb-band); }
+.ihealthy-scope .ihb-on .ihb-value { padding-inline: 2px; overflow-wrap: anywhere; }
+.ihealthy-scope .ihb-on .ihb-band { text-align: left; color: #fff; font-size: 1.06em; padding-left: 8px; border: 0; }
+.ihealthy-scope .ihb-on .ihb-total { font-size: 1.2em; }
+.ihealthy-scope .ihb-on small { display: block; font-size: 0.82em; font-weight: 500; }
+.ihealthy-scope .ihb-on .ihb-range { font-size: 0.96em; white-space: normal; }
+.ihealthy-scope .ihb-on .ihb-pick { box-shadow: inset 2px 0 var(--ihb-pick), inset -2px 0 var(--ihb-pick); }
+.ihealthy-scope .ihb-on .ihb-pick-top { box-shadow: inset 2px 0 var(--ihb-pick), inset -2px 0 var(--ihb-pick), inset 0 3px var(--ihb-pick); }
+.ihealthy-scope .ihb-on .ihb-pick-end { box-shadow: inset 2px 0 var(--ihb-pick), inset -2px 0 var(--ihb-pick), inset 0 -3px var(--ihb-pick); }
+.ihealthy-scope .ihb-on .ihb-per { white-space: nowrap; }
+@media (max-width: 639.98px) {
+  /* "9,000" over "ต่อวัน": a column of five letters has no room for both on a line */
+  .ihealthy-scope .ihb-on .ihb-per { display: block; font-size: 0.82em; font-weight: 500; }
+  .ihealthy-scope .ihb-on [data-long] .ihb-value { font-size: 0.84em; }
+  .ihealthy-scope .ihb-on [data-long] :is(.ihb-value.ihb-total, .ihb-value[colspan]:not([colspan="1"])) { font-size: 1em; }
+}
+@media (max-width: 379.98px) {
+  .ihealthy-scope .ihb-on .ihb-total { font-size: 1.08em; }
+  .ihealthy-scope .ihb-on [data-long] .ihb-value { font-size: 0.76em; }
+  .ihealthy-scope .ihb-on [data-long] .ihb-value.ihb-total { font-size: 0.87em; padding-inline: 1px; }
+}
 @media (min-width: 640px) {
-  .ihc-table { font-size: 0.8125rem; }
-  .ihc-table :is(th, td) { padding: 6px; }
-  .ihc-premium td { font-size: 0.95rem; }
-  .ihc-table small { font-size: 0.7rem; }
+  .ihealthy-scope .ihb-on { font-size: 11px; }
+  .ihealthy-scope .ihb-on :is(th, td) { padding: 7px 10px; }
+  .ihealthy-scope .ihb-on .ihb-value { padding-inline: 3px; }
+  .ihealthy-scope .ihb-on .ihb-label { padding-left: 14px; }
+  .ihealthy-scope .ihb-on .ihb-sub { padding-left: 28px; }
+  .ihealthy-scope .ihb-on .ihb-band { padding-left: 14px; }
 }
-/* One A4 sheet, filled: the owner's first version of this page was tuned to the same. */
+@media (min-width: 768px) {
+  .ihealthy-scope .ihb-on { font-size: 12.5px; }
+}
+@media (min-width: 1280px) {
+  .ihealthy-scope .ihb-on { font-size: 14px; }
+  .ihealthy-scope .ihb-on .ihb-range { white-space: nowrap; }
+}
+/* The calculator's table as a sheet of paper, where there is room for one. The air between the
+   rows is what brings all 28 categories and the bill to A4's own proportion at 920px; a longer
+   list of riders makes the sheet longer. */
+@container ihu-bleed (min-width: 860px) {
+  .ihu-paper {
+    padding: 24px; background: #fff;
+    border: 1px solid #c9d3de; box-shadow: 0 2px 14px rgb(19 44 76 / 0.14);
+  }
+  .ihealthy-scope .ihu-paper .ihb-on { font-size: 12.5px; }
+  .ihealthy-scope .ihu-paper .ihb-on :is(th, td) { padding-block: 3.1px; }
+  .ihealthy-scope .ihu-paper .ihb-on .ihb-label { padding-inline: 10px 4px; }
+  .ihealthy-scope .ihu-paper .ihb-on .ihb-sub { padding-left: 20px; }
+  .ihealthy-scope .ihu-paper .ihb-on .ihb-band { padding-left: 10px; }
+}
+
+/* the short quote's PDF, the one of the two pressed most */
+.ihb-short-button { border-color: #0d5d35; color: #0d5d35; }
+
+/* ── the printed sheet's benefit table (src/components/ihealthy/BrochureSheet.tsx) ────────────
+ *
+ * The company brochure's table, on paper only. Its colours are the brochure's own and come from
+ * src/lib/ihealthy-brochure.ts; what is here is its measure, all of it in the sheet's own ems so
+ * that fitting it to the page is two numbers: the type and the air round it.
+ */
+.ihb-sheet { display: none; font-size: 10px; line-height: 1.35; }
+.ihb-sheet[data-fitting] {
+  display: block; position: fixed; top: 0; left: 0; width: 192mm; visibility: hidden;
+}
+.ihb-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 2em; margin-bottom: 1.1em; }
+.ihb-top b { display: block; font-size: 2.7em; line-height: 1.15; font-weight: 600; }
+.ihb-top span { font-size: 1.3em; }
+.ihb-who { flex: none; text-align: right; }
+.ihb-who b { font-size: 2.2em; }
+.ihealthy-scope .ihb-table {
+  width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0;
+  border: 0.2em solid var(--ihb-band); font-size: 1em; font-variant-numeric: tabular-nums;
+}
+.ihealthy-scope .ihb-table :is(th, td) {
+  /* the columns are the colgroup's: globals.css gives a printed row title a quarter of the sheet */
+  width: auto;
+  font-size: var(--ihb-type, 1em); padding: var(--ihb-pad, 0.3em) 0.7em;
+  text-align: center; vertical-align: middle; font-weight: 500;
+  border-right: 0.12em solid #fff; border-bottom: 0.12em solid #fff;
+}
+.ihealthy-scope .ihb-table tr > :last-child { border-right: 0; }
+.ihealthy-scope .ihb-table th { font-weight: 600; }
+.ihealthy-scope .ihb-table .ihb-strong { font-weight: 600; }
+.ihealthy-scope .ihb-table .ihb-n { font-weight: 600; padding-inline: 0; border: 0; }
+.ihealthy-scope .ihb-table th.ihb-n { font-size: calc(var(--ihb-type, 1em) * 0.85); white-space: nowrap; }
+.ihealthy-scope .ihb-table .ihb-flush { border: 0; }
+.ihealthy-scope .ihb-table .ihb-flat { border-bottom: 0; }
+.ihealthy-scope .ihb-table .ihb-value { padding-inline: 0.2em; white-space: nowrap; }
+.ihealthy-scope .ihb-table .ihb-value[data-wrap] { white-space: normal; overflow-wrap: anywhere; line-height: 1.2; }
+.ihealthy-scope .ihb-table .ihb-label { text-align: left; border: 0; }
+.ihealthy-scope .ihb-table .ihb-ruled { border-bottom: 0.12em solid #fff; }
+.ihealthy-scope .ihb-table .ihb-sub { padding-left: 1.5em; }
+.ihealthy-scope .ihb-table .ihb-first { border-left: 0.15em solid var(--ihb-band); }
+.ihealthy-scope .ihb-table .ihb-band {
+  border: 0; text-align: left; color: #fff; font-size: calc(var(--ihb-type, 1em) * 1.2);
+}
+.ihealthy-scope .ihb-table .ihb-total { font-size: calc(var(--ihb-type, 1em) * 1.25); }
+.ihb-range { font-size: 0.86em; white-space: nowrap; }
+.ihb-table small { display: block; font-size: 0.8em; font-weight: 500; }
+.ihb-sheet > p { margin-top: 0.5em; font-size: 1.1em; }
+.ihb-table + p { margin-top: 1em; }
+/* The short quote (src/lib/ihealthy-short.ts), at its mockup's 15px over the sheet's own ems. */
+.ihb-sheet[data-short] { font-size: 15px; line-height: 1.45; }
+.ihb-sheet[data-short] .ihb-top { align-items: flex-start; margin-bottom: 1.2em; }
+.ihb-sheet[data-short] .ihb-top b { font-size: 2.15em; }
+.ihb-sheet[data-short] .ihb-top span { font-size: 0.98em; }
+.ihb-sheet[data-short] .ihb-who b { font-size: 1.75em; }
+.ihb-hero { display: grid; grid-template-columns: 1.25fr 1fr; margin-bottom: 1.1em; }
+.ihb-hero > div { padding: 1em 1.2em; }
+.ihb-hero span { display: block; }
+.ihb-hero strong { display: block; font-size: 3.1em; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.ihb-hero strong small { font-size: 0.36em; font-weight: 500; }
+.ihb-hero > div > div { display: flex; flex-wrap: wrap; gap: 0 1.6em; margin-top: 0.35em; }
+.ihealthy-scope .ihb-sheet[data-short] .ihb-table { border-width: 2px; }
+.ihealthy-scope .ihb-sheet[data-short] .ihb-table :is(th, td) { border-width: 0 1.5px 1.5px 0; }
+.ihealthy-scope .ihb-sheet[data-short] .ihb-table tr > :last-child { border-right-width: 0; }
+.ihealthy-scope .ihb-sheet[data-short] .ihb-table :is(.ihb-label, .ihb-band) { border-right-width: 0; }
+.ihealthy-scope .ihb-sheet[data-short] .ihb-table .ihb-band { font-size: calc(var(--ihb-type, 1em) * 1.04); }
+.ihealthy-scope .ihb-sheet[data-short] .ihb-table .ihb-total { font-size: calc(var(--ihb-type, 1em) * 1.15); }
+.ihealthy-scope .ihb-sheet[data-short="all"] .ihb-per { display: block; font-size: 0.82em; font-weight: 500; }
+.ihealthy-scope .ihb-sheet[data-short="all"] .ihb-range { font-size: 1em; white-space: normal; }
+.ihealthy-scope .ihb-sheet[data-short] .ihb-table .ihb-value[data-wrap] { font-size: calc(var(--ihb-type, 1em) * 0.82); }
+.ihb-sheet[data-short] > p { margin-top: 0.35em; font-size: 0.84em; }
+.ihb-sheet[data-short] .ihb-table + p { margin-top: 1em; }
+/* Burmese stacks its letters below the line */
+.ihb-sheet:lang(my) .ihb-who b { line-height: 1.8; }
 @media print {
-  .ihc-printed-at { margin-bottom: 4px; font-size: 9px; color: var(--lg-mute); }
-  .ihc-who { font-size: 14px; padding: 8px 10px; }
-  .ihc-table { font-size: 12px; line-height: 1.3; }
-  .ihc-table :is(th, td) { padding: 6px 5px; }
-  .ihc-premium td { font-size: 14px; }
-  .ihc-table small { font-size: 9px; }
+  /* a screen's height is taller than what the margins leave of a sheet: a blank page would follow */
+  body:has(.ihealthy-scope), .ihealthy-scope .theme-legacy { min-height: 0; }
+  .ihb-sheet { display: block; break-inside: avoid; }
+  .ihb-sheet[data-more] { break-after: page; }
+  /* the short quote is one page: the conditions are the full one's */
+  .ihealthy-scope:has(.ihb-sheet[data-short]) :is(.ihu-terms, .ihu-disclaimer, .ihu-print-dci) { display: none; }
 }

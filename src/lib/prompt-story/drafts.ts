@@ -1,3 +1,5 @@
+import type { Board } from "./stage/family";
+import type { FamilyRequest } from "./stage/family-production";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { REWRITES_DONE, REWRITES_PER_DRAFT } from "./checked";
 import type { PromptScene } from "./types";
@@ -41,9 +43,10 @@ export async function dropDraft(id: string): Promise<void> {
  * The draft taken for one clip, in one conditional update: true only for the agent's own draft not
  * yet made into a clip. A second press, or someone else's draft, gets false.
  */
-export async function claimDraft(agentId: string, draftId: string, clipId: string): Promise<boolean> {
-  const { data, error } = await drafts().update({ made_clip_id: clipId })
-    .eq("id", draftId).eq("agent_id", agentId).is("made_clip_id", null).select("id").maybeSingle();
+export async function claimDraft(agentId: string, draftId: string, clipId: string, revision?:string): Promise<boolean> {
+  const q = drafts().update({ made_clip_id: clipId })
+    .eq("id", draftId).eq("agent_id", agentId).is("made_clip_id", null);
+  const {data,error} = await (revision ? q.eq("script->>revision",revision).eq("script->>approved","3") : q.is("brief->>family",null)).select("id").maybeSingle();
   if (error) throw new Error(`draft not claimed: ${error.message}`);
   return Boolean(data);
 }
@@ -75,6 +78,7 @@ export async function takeRewrite(agentId: string, id: string, scene: number): P
     const script = (row?.script ?? null) as Record<string, unknown> | null;
     // a pending or refused draft has no scenes
     if (!row || !script || typeof script !== "object" || !Array.isArray(script.scenes)) return { ok: false, error: NO_DRAFT };
+    if (script.revision) return {ok:false,error:"แก้บทในสตอรีบอร์ดครอบครัว"};
     if (row.made_clip_id) return { ok: false, error: "บทนี้ทำเป็นคลิปไปแล้ว" };
     if (!Number.isInteger(scene) || scene < 0 || scene >= script.scenes.length) return { ok: false, error: "ไม่พบฉากนี้" };
     const seen = typeof script.rewrites === "number" ? script.rewrites : null;
@@ -101,4 +105,28 @@ export async function keepRewrite(agentId: string, id: string, n: number, scene:
   scenes[scene] = written;
   const { error: e2 } = await drafts().update({ script: { ...script, scenes } }).eq("id", id).eq("agent_id", agentId).eq("script->>rewrites", String(n));
   if (e2) throw new Error(e2.message);
+}
+
+export async function familyDraft(agentId: string, id: string) {
+  const { data, error } = await drafts()
+    .select("brief,script")
+    .eq("id", id)
+    .eq("agent_id", agentId)
+    .is("made_clip_id", null)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  const row = data as { brief: FamilyRequest; script: Board } | null;
+  return row?.brief?.family === true && row.script?.revision ? row : null;
+}
+export async function replaceFamily(agentId: string, id: string, revision: string, script: Board) {
+  const { data, error } = await drafts()
+    .update({ script })
+    .eq("id", id)
+    .eq("agent_id", agentId)
+    .eq("script->>revision", revision)
+    .is("made_clip_id", null)
+    .select("id")
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return Boolean(data);
 }

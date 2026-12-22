@@ -9,6 +9,7 @@ import { DISCLAIMER } from "@/lib/content/output";
 import { priceBaht, type Prices } from "@/lib/wallet/prices";
 import type { ElevenChoice } from "@/lib/voice/elevenlabs";
 import { geminiVoice } from "@/lib/voice/gemini";
+import { paxaVoice, type PaxaOffer } from "@/lib/voice/paxa";
 import { bodyName, CTA_NAMES, photoScenes, type AdArt, type AdBodyKey, type AdCtaKey, type AdProduct } from "@/lib/ad-video/keys";
 import type { AdPart } from "@/lib/ad-video/writer";
 import { ClipList } from "../quote-video/ClipList";
@@ -70,6 +71,7 @@ const STANDARD = "ใช้ประโยคมาตรฐานแทน";
 const NARRATOR_KEY = "quote-video-narrator";
 const VOICE_KEY = "quote-video-eleven";
 const GEMINI_KEY = "quote-video-gemini";
+const PAXA_KEY = "quote-video-paxa";
 const THEME_KEY = "ad-video-theme";
 
 /** one step of the form, its mark beside the heading as the mockup numbers them (0–4, ✦ for the AI box) */
@@ -156,6 +158,7 @@ export interface AdFormProps {
   prices: Prices;
   cost: CostView | null;
   eleven: ElevenChoice[];
+  paxa?: PaxaOffer;
   quota: VoiceQuota | null;
   /** the ElevenLabs voices cannot speak now: Google reads instead (useElevenOff) */
   elevenIsOff?: boolean;
@@ -164,7 +167,7 @@ export interface AdFormProps {
 }
 
 /** the tools column: drawn from the state alone, so a test can draw it after any step */
-export function AdVideoForm({ s, dispatch, on, ages, ihuPlans, prices, cost, eleven, quota, elevenIsOff = false, press }: AdFormProps) {
+export function AdVideoForm({ s, dispatch, on, ages, ihuPlans, prices, cost, eleven, paxa, quota, elevenIsOff = false, press }: AdFormProps) {
   const set = (patch: Extract<AdAction, { type: "set" }>["patch"]) => dispatch({ type: "set", patch });
   const ok = s.preview && !("error" in s.preview) ? s.preview : null;
   const shown = shownFor(s);
@@ -366,8 +369,8 @@ export function AdVideoForm({ s, dispatch, on, ages, ihuPlans, prices, cost, ele
           <span className="inline-flex min-h-11 items-center rounded-full border border-[var(--ct-solid)] bg-[var(--ct-soft)] px-4 text-sm font-medium text-[var(--ct-accent)]">9:16 · Reels / แอด</span>
         </div>
         <VoicePicker
-          id="av-voice" pick={{ narrator: s.narrator, voice: s.voice, gemini: s.gemini }} eleven={eleven} extraBaht={priceBaht(prices.elevenExtra)}
-          onPick={(p) => (on.voice ? on.voice(p) : set({ narrator: p.narrator, voice: p.voice, gemini: p.gemini }))}
+          id="av-voice" pick={{ narrator: s.narrator, voice: s.voice, paxa: s.paxa, gemini: s.gemini }} eleven={eleven} paxa={paxa} extraBaht={priceBaht(prices.elevenExtra)}
+          onPick={(p) => (on.voice ? on.voice(p) : set({ narrator: p.narrator, voice: p.voice, paxa: p.paxa, gemini: p.gemini }))}
         />
         <p className={note}>ตัวเลขและตัวหนังสือภาษาไทยทุกตัว ระบบวางทับเองเสมอ ไม่ให้ AI วาด (AI มักวาดเลขและอักษรไทยเพี้ยน)</p>
       </Part>
@@ -404,7 +407,7 @@ export function AdVideoForm({ s, dispatch, on, ages, ihuPlans, prices, cost, ele
   );
 }
 
-export function AdVideoBoard({ ages, ihuPlans, prices, cost: firstCost, eleven, quota: firstQuota, pages, initial }: {
+export function AdVideoBoard({ ages, ihuPlans, prices, cost: firstCost, eleven, paxa, quota: firstQuota, pages, initial }: {
   ages: Ages;
   ihuPlans: { code: string; name: string }[];
   /** the owner's price list (/admin/wallet), for the photo price on the cards */
@@ -412,6 +415,7 @@ export function AdVideoBoard({ ages, ihuPlans, prices, cost: firstCost, eleven, 
   cost: CostView | null;
   /** the ElevenLabs voices this viewer may pick; empty hides them */
   eleven: ElevenChoice[];
+  paxa?: PaxaOffer;
   quota: VoiceQuota | null;
   /** the Pages the owner may put a clip on; empty for everyone else */
   pages: { id: string; name: string }[];
@@ -429,15 +433,15 @@ export function AdVideoBoard({ ages, ihuPlans, prices, cost: firstCost, eleven, 
       const narrator = localStorage.getItem(NARRATOR_KEY) === "M" ? "M" : "F";
       const kept = localStorage.getItem(VOICE_KEY) ?? "";
       const g = geminiVoice(localStorage.getItem(GEMINI_KEY));
-      dispatch({ type: "set", patch: { narrator, voice: eleven.some((v) => v.id === kept) ? kept : "", gemini: g?.name ?? "" } });
+      dispatch({ type: "set", patch: { narrator, voice: eleven.some((v) => v.id === kept) ? kept : "", paxa: paxaVoice(localStorage.getItem(PAXA_KEY))?.id ?? "", gemini: g?.name ?? "" } });
       if (localStorage.getItem(THEME_KEY) === "navy") dispatch({ type: "set", patch: { theme: "navy" } });
     } catch { /* storage closed: the defaults stand */ }
   }, [eleven]);
   function pickVoice(p: VoicePick) {
-    dispatch({ type: "set", patch: { narrator: p.narrator, voice: p.voice, gemini: p.gemini } });
+    dispatch({ type: "set", patch: { narrator: p.narrator, voice: p.voice, paxa: p.paxa, gemini: p.gemini } });
     try {
       localStorage.setItem(VOICE_KEY, p.voice);
-      if (!p.voice) { localStorage.setItem(NARRATOR_KEY, p.narrator); localStorage.setItem(GEMINI_KEY, p.gemini); }
+      if (!p.voice) { localStorage.setItem(NARRATOR_KEY, p.narrator); localStorage.setItem(PAXA_KEY, p.paxa); localStorage.setItem(GEMINI_KEY, p.gemini); }
     } catch { /* not remembered, still used */ }
   }
   // the look picked is kept for next time as it is picked
@@ -514,7 +518,7 @@ export function AdVideoBoard({ ages, ihuPlans, prices, cost: firstCost, eleven, 
       <AdVideoForm
         s={s} dispatch={send} on={{ draft: () => void draft(), redraft: (p) => void redraft(p), make: () => void make(), voice: pickVoice }}
         press={{ started: pressing.started, dup: pressing.dup, again: () => void make(true), no: pressing.clearDup }}
-        ages={ages} ihuPlans={ihuPlans} prices={prices} cost={cost} eleven={eleven} quota={quota} elevenIsOff={elevenIsOff}
+        ages={ages} ihuPlans={ihuPlans} prices={prices} cost={cost} eleven={eleven} paxa={paxa} quota={quota} elevenIsOff={elevenIsOff}
       />
       <section aria-label="วิดีโอที่สร้างแล้ว" className="studio-desk min-w-0 rounded-xl border border-[var(--ct-hair)] p-3 lg:min-h-[70dvh] lg:self-stretch">
         <ClipList board="ad" items={items} setItems={setItems} pages={pages} />

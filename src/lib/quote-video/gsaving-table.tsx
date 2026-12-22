@@ -137,14 +137,15 @@ export function gsTableImage(f: QuoteVideoFacts) {
 
 /**
  * Where the table stands as the third scene's line is said: on the first years at first, then
- * walked down to maturity and everything received when the voice says "ครบ". The notes are in
+ * walked down to maturity and everything received when the voice says "ครบ 15 ปี" (the written reason before it may
+ * say "ครบสัญญา" of its own). The notes are in
  * the picture already, so nothing is written in the overlay.
  */
 export function gsTablePlan(f: QuoteVideoFacts, voice: string, voiceSec: number, win: Rect = TABLE): { plan: TablePlan; notes: [] } {
   const rows = f.gsaving?.rows ?? [];
   const max = Math.max(0, rows.length * ROW_H + TOTAL_H - win.h);
   const words = wordTimes(voice, voiceSec);
-  const at = Math.max(0.8, words.find((w) => /^ครบ/.test(w.word))?.from ?? LEAD + 0.35 * voiceSec);
+  const at = Math.max(0.8, words.find((w, i) => w.word === "ครบ" && /^\d/.test(words[i + 1]?.word ?? ""))?.from ?? LEAD + 0.35 * voiceSec);
   const moves: TablePlan["moves"] = max > 4 ? [{ at, dur: Math.max(0.8, Math.min(2.6, 0.5 + max / 700)), to: Math.round(max) }] : [];
   return { plan: { moves, draws: [] }, notes: [] };
 }

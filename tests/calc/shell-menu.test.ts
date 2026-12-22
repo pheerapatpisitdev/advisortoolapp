@@ -160,7 +160,7 @@ describe("what the menu shows to somebody who has not signed in", () => {
 
   it("keeps every back-office page out of it", () => {
     const out = hrefs(false);
-    for (const secret of ["/admin", "/admin/crm", "/admin/ai", "/admin/wallet", "/admin/knowledge", "/admin/messenger", "/admin/ads"]) {
+    for (const secret of ["/admin", "/admin/crm", "/admin/ai", "/admin/wallet", "/admin/knowledge", "/admin/messenger"]) {
       expect(out, secret).not.toContain(secret);
     }
   });
@@ -189,27 +189,28 @@ describe("what the menu shows to somebody who has not signed in", () => {
       // กำไรค่า AI (/admin/ai-profit) the same day too (คลังภาพคอลลาจ /admin/collage 2026-10-17, gone 2026-10-20),
       // เปิด-ปิดฟังก์ชัน (/admin/switches) the same day, ประวัติเติมเงิน (/admin/topups) 2026-10-19,
       // การเชื่อมต่อ (/admin/connections) 2026-11-03, มีอะไรใหม่ (/admin/updates) 2026-11-14,
-      // โรงพยาบาลในเครือ (/admin/hospitals) 2026-11-25
-      ["/home", "/admin", "/admin/crm", "/admin/pages", "/admin/line", "/admin/teach", "/admin/ads", "/admin/team", "/admin/members", "/admin/history", "/admin/switches",
-        "/admin/connections", "/admin/wallet", "/admin/prices", "/admin/stats", "/admin/ai", "/admin/updates", "/admin/hospitals"].sort(),
+      // โรงพยาบาลในเครือ (/admin/hospitals) 2026-11-25, Telegram (/admin/telegram) 2026-12-15,
+      // คลังรูปไวท์บอร์ด (/admin/whiteboard) 2026-12-21
+      ["/home", "/admin", "/admin/crm", "/admin/pages", "/admin/line", "/admin/teach", "/admin/team", "/admin/members", "/admin/history", "/admin/switches",
+        "/admin/connections", "/admin/wallet", "/admin/prices", "/admin/stats", "/admin/studio-stats", "/admin/ai", "/admin/updates", "/admin/hospitals", "/admin/telegram", "/admin/whiteboard"].sort(),
     );
   });
 
-  it("groups the back office's seventeen pages by the job, each with a mark of its own (owner chose ข, 2026-10-15)", () => {
+  it("groups the back office's nineteen pages by the job, each with a mark of its own (owner chose ข, 2026-10-15)", () => {
     const superAdmin = { name: "x", room: "Super Admin", publish: true, connect: true, admin: true, owner: true, super: true };
     const groups = menuGroups(true, superAdmin);
-    expect(groups.map((g) => g.title ?? null)).toEqual([null, "1 API ราคา โมเดล", "2 AI Bot", "3 LINE OA", "4 เชื่อมต่อเพจ", "5 ประวัติผู้ใช้", "งานอื่น"]);
+    expect(groups.map((g) => g.title ?? null)).toEqual([null, "ลูกค้าและบอท", "ช่องทาง", "ผู้ใช้และสิทธิ์", "การเงินและการใช้งาน", "ข้อมูลและประกาศ", "ตั้งค่าระบบ"]);
     expect(groups.map((g) => g.links.map((l) => l.label))).toEqual([
       ["ภาพรวม"],
-      ["เปิด-ปิดฟังก์ชัน", "การเชื่อมต่อ", "คีย์และโมเดล", "ราคาและโปรโมชัน", "กระเป๋าเงิน"],
-      ["สอนบอท", "ลูกค้าจากแชท"],
-      ["LINE OA"],
-      ["เพจและช่องทาง", "ทีมงานและสิทธิ์"],
-      ["ประวัติผู้ใช้", "การใช้งานและค่า AI"],
-      ["โฆษณา", "สมาชิกทั่วไป", "มีอะไรใหม่", "โรงพยาบาลในเครือ"],
+      ["ลูกค้าจากแชท", "สอนบอท"],
+      ["เพจและช่องทาง", "LINE OA"],
+      ["สมาชิกทั่วไป", "ทีมงานและสิทธิ์", "ประวัติผู้ใช้"],
+      ["กระเป๋าเงิน", "ราคาและโปรโมชัน", "การใช้งานและค่า AI", "สถิติสตูดิโอ"],
+      ["มีอะไรใหม่", "โรงพยาบาลในเครือ", "คลังรูปไวท์บอร์ด"],
+      ["เปิด-ปิดฟังก์ชัน", "การเชื่อมต่อ", "คีย์และโมเดล", "Telegram"],
     ]);
     const links = groups.flatMap((g) => g.links);
-    expect(links).toHaveLength(17);
+    expect(links).toHaveLength(19);
     expect(new Set(links.map((l) => l.icon)).size).toBe(links.length);
     expect(new Set(links.map((l) => l.hue)).size).toBe(links.length);
   });
@@ -218,7 +219,7 @@ describe("what the menu shows to somebody who has not signed in", () => {
     const nobody = { name: "a", room: "r", publish: false, connect: false, admin: false, owner: false };
     const pages = (w: typeof nobody) => menuGroups(true, w).flatMap((g) => g.links.map((l) => l.href)).filter((h) => h.startsWith("/admin"));
     expect(pages(nobody)).toEqual(pages({ ...nobody, owner: true, admin: true, connect: true, publish: true }));
-    expect(pages(nobody)).toHaveLength(17);
+    expect(pages(nobody)).toHaveLength(19);
   });
 
   it("gives no agent a way to the back office, the owner's own account included (owner, 2026-10-15)", () => {
@@ -312,7 +313,7 @@ describe("Studio's own menu", () => {
     expect(groups.map((g) => g.title ?? null)).toEqual([null, "สร้างงาน", "วางแผนและคลัง"]);
     expect(groups.map((g) => g.links.map((l) => l.href))).toEqual([
       ["/home", "/studio"],
-      ["/studio/quote-video", "/studio/ad-video", "/studio/story-clip", "/studio/prompt-story", "/studio/write", "/studio/thumbnail", "/studio/describe"],
+      ["/studio/quote-video", "/studio/prompt-story", "/studio/write", "/studio/thumbnail"],
       ["/studio/calendar", "/studio/people"],
     ]);
     expect(groups[0].links[0]).toMatchObject({ label: "ระบบหลัก", icon: "back" });
@@ -347,7 +348,7 @@ describe("Studio's own menu", () => {
     expect(studioMenu(who).flatMap((g) => g.links.map((l) => l.href))).not.toContain("/studio/voice");
   });
 
-  it("lists ภาพปกคลิป right after Organic Studio for everyone who has Studio, and ตัดต่อคลิป for nobody (owner, 2026-10-09; opened to all 2026-10-14; ตัดต่อคลิป removed 2026-11-15)", () => {
+  it("lists ภาพปกคลิป right after Organic Studio for everyone who has Studio, and ตัดต่อคลิป and ถอดรูปเป็น prompt for nobody (owner, 2026-10-09; opened to all 2026-10-14; ตัดต่อคลิป removed 2026-11-15; ถอดรูปเป็น prompt out of the menu 2026-12-15)", () => {
     const who = { name: "a", room: "r", publish: false, connect: false, admin: false, owner: false };
     const owner = { ...who, owner: true, admin: true, publish: true, connect: true };
     for (const w of [undefined, who, { ...who, member: true }, { ...who, publish: true }, { ...who, admin: true, publish: true, connect: true }, owner]) {
@@ -355,10 +356,8 @@ describe("Studio's own menu", () => {
       const at = links.findIndex((l) => l.href === "/studio/write");
       expect(links[at + 1]).toMatchObject({ href: "/studio/thumbnail", label: "ภาพปกคลิป", icon: "image" });
       expect(links.map((l) => l.href)).not.toContain("/studio/clip-edit");
-      expect(links.map((l) => l.href)).toContain("/studio/describe");
+      expect(links.map((l) => l.href)).not.toContain("/studio/describe");
     }
-    const hrefs = studioMenu(owner).flatMap((g) => g.links).map((l) => l.href);
-    expect(hrefs.indexOf("/studio/describe")).toBeLessThan(hrefs.indexOf("/studio/ads"));
   });
 
   it("keeps the wallet, the prices, the pass and the account out of Studio's list: they are in the account box", () => {
@@ -367,18 +366,9 @@ describe("Studio's own menu", () => {
     for (const h of ["/studio/wallet", "/studio/wallet#prices", "/membership", "/studio/account"]) expect(hrefs).not.toContain(h);
   });
 
-  it("lists the ad launch for the owner alone (owner, 2026-10-04)", () => {
-    const who = { name: "a", room: "r", publish: false, connect: false, admin: false, owner: false };
-    const hrefs = (w?: typeof who) => studioMenu(w).flatMap((g) => g.links).map((l) => l.href);
-    expect(hrefs({ ...who, owner: true, admin: true, publish: true, connect: true })).toContain("/studio/ads");
-    const label = studioMenu({ ...who, owner: true, admin: true, publish: true, connect: true }).flatMap((g) => g.links).find((l) => l.href === "/studio/ads")?.label;
-    expect(label).toBe("Ads Studio");
-    // an admin who is not the owner, an assistant, a plain agent, a member and a signed-out reader
-    expect(hrefs({ ...who, admin: true, publish: true, connect: true })).not.toContain("/studio/ads");
-    expect(hrefs({ ...who, publish: true })).not.toContain("/studio/ads");
-    expect(hrefs(who)).not.toContain("/studio/ads");
-    expect(hrefs({ ...who, member: true } as typeof who)).not.toContain("/studio/ads");
-    expect(hrefs()).not.toContain("/studio/ads");
+  it("has no Ads Studio, not even for the owner (removed 2026-12-22)", () => {
+    const owner = { name: "a", room: "r", publish: true, connect: true, admin: true, owner: true };
+    expect(studioMenu(owner).flatMap((g) => g.links).map((l) => l.href)).not.toContain("/studio/ads");
   });
 
   it("gives every agent วิดีโอนำเสนอ: two free clips, then the wallet (owner, 2026-10-11)", () => {
@@ -389,12 +379,13 @@ describe("Studio's own menu", () => {
   });
 
 
-  it("gives every agent วิดีโอโฆษณา Demo, with its own logo, right after วิดีโอนำเสนอ (owner, 2026-11-22)", () => {
+  it("omits คลิปเล่าเรื่อง and วิดีโอโฆษณา from the creation menu for every role", () => {
     const base = { name: "ก", room: "r", publish: false, connect: false, admin: false, owner: false };
-    const links = studioMenu(base).flatMap((g) => g.links);
-    const at = links.findIndex((l) => l.href === "/studio/ad-video");
-    expect(at).toBe(links.findIndex((l) => l.href === "/studio/quote-video") + 1);
-    expect(links[at]).toMatchObject({ label: "วิดีโอโฆษณา Demo", logo: "av", hue: "#7a3db8" });
+    for (const who of [base, { ...base, member: true }, { ...base, admin: true }, { ...base, owner: true }]) {
+      const hrefs = studioMenu(who).flatMap((g) => g.links.map((l) => l.href));
+      expect(hrefs).not.toContain("/studio/story-clip");
+      expect(hrefs).not.toContain("/studio/ad-video");
+    }
   });
 
   it("lights the front page only on /studio itself, not on the pages beside it", () => {

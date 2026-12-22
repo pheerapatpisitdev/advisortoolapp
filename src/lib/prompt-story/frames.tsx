@@ -52,6 +52,8 @@ const GEO: Record<VideoSize, { top: number; side: number; size: number; note: { 
 export function freeLook(input: Pick<PromptStoryInput, "style" | "design">): { art?: "paper" | "minimal" | "line" | "motion" | InfoArt; ground?: "warm" } {
   // โมชันกราฟิก (owner, 2026-11-26): its own look whatever the picture style
   if (input.design === "motion") return { art: "motion" };
+  // ละครตัวเส้น draws its own ground (the stage branch of the Remotion clip): no look is dressed around it
+  if (input.design === "stage") return {};
   switch (input.style) {
     case "paper": return { art: "paper" };
     case "warm": return { art: "minimal", ground: "warm" };

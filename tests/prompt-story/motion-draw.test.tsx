@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { figureLines } from "@/lib/prompt-story/frames";
 import { motionBody, type MotionCtx } from "@/lib/prompt-story/motion/layouts";
-import { MotionSubtitle, motionBars, motionContact, motionWipe } from "@/lib/prompt-story/motion/chrome";
+import { MotionSubtitle, motionBars, motionContact, motionWipe, SMALL_PRINT } from "@/lib/prompt-story/motion/chrome";
 import { clamp, ease, inout, rise, spring } from "@/lib/prompt-story/motion/ease";
 import { fitSize, letters } from "@/lib/prompt-story/motion/fit";
 import { GEO } from "@/lib/prompt-story/motion/geo";
@@ -189,7 +189,7 @@ describe("the clip's chrome", () => {
   });
 
   it("shows the agent's card: name, phone, both lines, the kicker", () => {
-    const contact = { name: "มินตรา ใจดี", phone: "089-123-4567", line: "@mintra.plan", more: "ตัวแทนประกันชีวิต\nใบอนุญาต 123" };
+    const contact = { name: "มินตรา ใจดี", phone: "089-123-4567", line: "@mintra.plan", more: "ตัวแทนประกันชีวิต\nใบอนุญาต 123", credit: "มินตรา · ใบอนุญาต 123" };
     const vw = VIDEO_WORDS.th;
     for (const size of SIZES) {
       const html = renderToStaticMarkup(motionContact({ contact, customer: "สมชาย", narrator: "M", size, t: 3 }));
@@ -200,7 +200,12 @@ describe("the clip's chrome", () => {
       expect(html, size).toContain("@mintra.plan");
       expect(html, size).toContain("ตัวแทนประกันชีวิต");
       expect(html, size).toContain("ใบอนุญาต 123");
-      expect(html, size).toContain("Application by www.advisortool.app");
+      // the agent's own credit line, never the site's (owner, 2026-12-21)
+      expect(html, size).toContain(">มินตรา · ใบอนุญาต 123</div>");
+      expect(html, size).not.toContain("advisortool");
+      // the small print as one line, as before it was shared with ละครตัวเส้น
+      expect(html, size).toContain(">ผู้ซื้อควรทำความเข้าใจรายละเอียดความคุ้มครอง และเงื่อนไขก่อนตัดสินใจทำประกันภัยทุกครั้ง</div>");
+      expect(SMALL_PRINT.join(" ")).toBe("ผู้ซื้อควรทำความเข้าใจรายละเอียดความคุ้มครอง และเงื่อนไขก่อนตัดสินใจทำประกันภัยทุกครั้ง");
       expect(html, size).toContain("font-family:Prompt");
       // no photo: the initial
       expect(html, size).toContain(">ม<");

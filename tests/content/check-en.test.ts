@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { personPhrases, premiumAmounts } from "@/lib/content/check";
-import { otherPeople, premiumTable } from "@/lib/content/premium-table";
 
 /**
  * The English flags of an English long ad (spec 2026-10-06), beside the Thai ones: a premium the
@@ -75,30 +74,8 @@ describe("English person phrases", () => {
     expect(personPhrases(text, "en")).toEqual([]);
   });
 
-  it("flags only a person other than the headline's", () => {
-    expect(otherPeople("Made for a 35-year-old woman like you", "F", 30, "en")).toEqual(["35-year-old woman"]);
-    expect(otherPeople("female, 35", "M", 35, "en")).toEqual(["female, 35"]);
-    expect(otherPeople("men aged 40", "M", 40, "en")).toEqual([]);
-    expect(otherPeople("men and women aged 20–65, your 5-year-old son, aged 30 and over", "F", 40, "en")).toEqual([]);
-  });
-
   it("leaves the Thai reading as it was", () => {
     expect(personPhrases("ผู้หญิงอายุ 35").map((p) => p.phrase)).toEqual(["ผู้หญิงอายุ 35"]);
     expect(personPhrases("a 35-year-old woman")).toEqual([]);
-    // an English table's figures are the code's; its people come only from the writer's words
-    expect(premiumTable("/ihealthy-ultra", 30, new Date("2026-10-06"), "en")).not.toBeNull();
   });
-});
-
-describe("thbAfter: an English ad's money, the number then THB", async () => {
-  const { thbAfter } = await import("@/lib/content/premium-table");
-  it.each([
-    ["up to THB 25,000,000 a year", "up to 25,000,000 THB a year"],
-    ["up to THB 25 million a year", "up to 25 million THB a year"],
-    ["THB 25M cover", "25M THB cover"],
-    ["THB 1.5 million", "1.5 million THB"],
-    ["THB 50k daily cash", "50k THB daily cash"],
-    ["only THB 54 more a day", "only 54 THB more a day"],
-    ["25,000,000 THB already", "25,000,000 THB already"],
-  ])("%j → %j", (from, to) => expect(thbAfter(from)).toBe(to));
 });

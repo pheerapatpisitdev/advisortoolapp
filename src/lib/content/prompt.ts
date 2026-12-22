@@ -17,8 +17,8 @@ import { iHealthyFacts } from "@/lib/ihealthy-facts";
 
 export type Format = "post" | "script" | "ad";
 
-/** what Organic Studio's writers and its claim route say to a request for an ad (Ads Studio campaigns, 2026-10-04) */
-export const ADS_MOVED = "โฆษณาย้ายไปทำใน Ads Studio แล้ว";
+/** what the writers and the claim route say to a request for an ad: no longer written here (owner, 2026-12-22) */
+export const ADS_MOVED = "ระบบเลิกเขียนโฆษณาแล้ว เลือกโพสต์หรือสคริปต์แทนนะครับ";
 /**
  * What a row in ins_content is: a format the writer writes, or a clip an agent filmed (owner,
  * 2026-10-02). The writer's prompts never see "clip" — nothing writes one.

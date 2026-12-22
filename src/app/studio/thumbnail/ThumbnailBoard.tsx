@@ -9,7 +9,7 @@ import { HISTORY_PAGE } from "@/lib/content/history-page";
 import { moreThumbnailsAction } from "./actions";
 import { formatBaht } from "@/lib/wallet/money";
 import { ask } from "../ask";
-import type { Rounds } from "@/lib/wallet/note";
+import { FREE_USE, type Rounds } from "@/lib/wallet/note";
 import { PersonPicker, type PersonOption } from "../PersonPicker";
 import { paintPrice, usePrices } from "../ui/prices";
 import { canPickFolder, saveToComputer } from "../saveToComputer";
@@ -54,6 +54,7 @@ const PAINTER_CHOICES = PAINTERS.filter((p) => p.modelId);
 
 /** what an agent has to draw with: free rounds, then the wallet (owner chose ก, 2026-10-14) */
 function roundsLine(r: Rounds): { text: string; topUp: boolean } {
+  if (r.free) return { text: FREE_USE, topUp: false };
   const left = Math.max(0, r.limit - r.used);
   if (left > 0) return { text: `รอบฟรีเหลือ ${left} จาก ${r.limit} ครั้ง · หมดแล้วหักจากกระเป๋าเงินตามราคาโมเดล`, topUp: false };
   // a member's pass has credit, not free rounds (owner, 2026-10-17)

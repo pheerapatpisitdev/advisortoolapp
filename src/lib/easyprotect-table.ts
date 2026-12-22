@@ -33,6 +33,7 @@ export interface EasyProtectTerm {
 
 export interface EasyProtectTable {
   planCode: string;
+  planLabel?: string;
   ageMin: number;
   ageMax: number;
   /** true when the rate table has lapsed; then no price may be shown */
@@ -88,6 +89,7 @@ export function easyProtectTable(today: Date = new Date()): EasyProtectTable {
 
   cached = {
     planCode: PLAN_CODE,
+    planLabel: plan.planLabel,
     ageMin,
     ageMax,
     rateVersion: rates.version,

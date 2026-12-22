@@ -2,7 +2,7 @@ import type { ChatMessage } from "@/lib/ai/types";
 import { parseJsonReply } from "@/lib/ai/json-reply";
 import { DISCLAIMER, type ContentOutput } from "./output";
 import { POLICY_RULES_TH } from "./policy";
-import { AD_LIMITS } from "./ads";
+import { AD_LIMITS } from "./ad-limits";
 import { LOOP_RULES, steerLines, type Format, type Length } from "./prompt";
 import { formulaRules, type Formula } from "./formula";
 import { clip, MAX_CHARS, parsePoster, THEME_MOOD, THEMES, type PosterBlock, type PosterSpec } from "./poster";

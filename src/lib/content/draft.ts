@@ -1,6 +1,6 @@
 import type { ChatMessage } from "@/lib/ai/types";
 import { parseJsonReply } from "@/lib/ai/json-reply";
-import { AD_LIMITS } from "./ads";
+import { AD_LIMITS } from "./ad-limits";
 import { DISCLAIMER, type ContentOutput } from "./output";
 import { POLICY_RULES_TH } from "./policy";
 import { LOOP_RULES, steerLines, type Format, type Length } from "./prompt";

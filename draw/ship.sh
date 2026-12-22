@@ -23,7 +23,8 @@ command -v gcloud >/dev/null || { echo "draw ship: gcloud is not installed" >&2;
 gcloud auth print-access-token >/dev/null 2>&1 || { echo "draw ship: gcloud is not signed in (gcloud auth login)" >&2; exit 1; }
 
 URL="$(g run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)' 2>/dev/null || true)"
-health() { curl -fsS --max-time 20 -H "Authorization: Bearer $(gcloud auth print-identity-token)" "$1/health"; }
+# GitHub's keyless sign-in cannot print an identity token; its sign-in step hands one over (.github/workflows/ship.yml)
+health() { curl -fsS --max-time 20 -H "Authorization: Bearer ${DRAW_ID_TOKEN:-$(gcloud auth print-identity-token)}" "$1/health"; }
 if [ -n "$URL" ] && health "$URL" | grep -q "\"core\":\"$FP\""; then
   echo "draw ship: $SERVICE runs core $FP."
   exit 0

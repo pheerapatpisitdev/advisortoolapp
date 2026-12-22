@@ -1,11 +1,12 @@
 import { demoRefusal } from "@/lib/auth/demo";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { providerKey } from "@/lib/ai/client";
+import { drawImage, providerKey } from "@/lib/ai/client";
 import { TTS_RATE } from "@/lib/ai/tts";
 import { speakClip } from "./speak";
+import { spokenWordTimes } from "./voice-timing";
 import { sayNumbers } from "./say-numbers";
 import { valueTableChart } from "@/lib/quote-card";
-import { can } from "@/lib/auth/access";
+import { can, paysNothing } from "@/lib/auth/access";
 import type { Viewer } from "@/lib/auth/access";
 import { memberAccess, PASS_EXPIRED, PASS_UNREADABLE, passOpen } from "@/lib/members/access";
 import { siteUrl } from "@/lib/site-url";
@@ -27,7 +28,7 @@ import { fhcScript, isFhcInput, type FhcSceneKey, type FhcVideoInput } from "./f
 import { fhcWindows } from "./fhc-motion";
 import { topicOf } from "@/lib/story/topics";
 import { isPromptStory, paints, pictureScenes, promptFreePrice, promptPicturePrice, promptStoryPrice, type MotionKind, type PromptStoryInput } from "@/lib/prompt-story/types";
-import { motionReason } from "@/lib/prompt-story/motion-words";
+import { motionReason, shotReason, stageReason } from "@/lib/prompt-story/motion-words";
 import { allowedFor, checkScene, checkScript } from "@/lib/prompt-story/check";
 import { drawScenePicture } from "@/lib/prompt-story/pictures";
 import { assetPicture } from "@/lib/prompt-story/asset-picture";
@@ -48,18 +49,24 @@ import { festivalGreeting, readFestival } from "./festival";
 import { MY_COLORS, type MyColor } from "@/lib/card-theme";
 import { fxPropsOf, type FxChoice } from "./fx";
 import { fxFor } from "./fx-switch";
+import { CUSTOMER_PHOTO, CUSTOMER_PHOTO_AI, polishCustomerPhoto } from "./customer-photo";
 import { clipProps, REMOTION_DRAWING, REMOTION_JOB, storyClipProps, type ClassicClipProps, type ClipProps, type FhcClipProps, type RemotionMotion, type StoryClipProps } from "./remotion";
 import { secondsBetween, type CostParts } from "./run-record";
 import { WIDE_CHART_W } from "./classic-wide";
 import { CLASSIC_BOXES } from "./table-geo";
-import { extraOf, linesOf, loops, readLength, type Extra, type Told } from "./told";
+import { arcOf, extraOf, linesOf, loops, readLength, type Extra, type Told } from "./told";
 import { recipeOf, recipeScript, type RecipeKey } from "./recipes";
 import { writes } from "./brief";
-import { writeLines } from "./writer";
-import { planInput, productOf, quoteVideoFacts, quoteVideoScript, sceneMotion, spokenBy, type QuoteVideoFacts, type SceneKey, type VideoInput } from "./script";
+import { checkWritten } from "./fact-check";
+import { directStick, freshBrief } from "./stick-director";
+import { clipLibrary } from "./whiteboard-store";
+import { writeStory } from "./team";
+import { stageOf } from "./life-stage";
+import { cleanCustomerName, planInput, productOf, quoteVideoFacts, quoteVideoScript, sceneMotion, spokenBy, type QuoteVideoFacts, type SceneKey, type VideoInput } from "./script";
 import { clipLength, LOOP_TAIL, planScenes, sizeOf, type ScenePlan, type VideoSize } from "./timeline";
 import { VOICE_FULL, voiceDay } from "./voice-quota";
 import { geminiVoice } from "@/lib/voice/gemini";
+import { paxaVoice } from "@/lib/voice/paxa";
 import { googleFontSubset } from "@/lib/google-font";
 import { readVideoLang, SCRIPT_FAMILY, wordsLetters, type VideoLang } from "./video-words";
 import { clipKind, DEFAULT_ESTIMATES, estimatesFrom, type ClipKind, type Estimate, type ProgressNote } from "./progress";
@@ -89,7 +96,13 @@ const LINK_SECONDS = 2 * 3600;
  * its look, and an ElevenLabs voice on top (+฿2). The wallet holds the price when the clip is
  * asked for and takes it when the clip is done.
  */
-export const videoPrice = (v: ClipInput, prices: Prices): number =>
+export const videoPrice = (v: ClipInput, prices: Prices): number => clipPrice(v, prices) + photoPolishPrice(v, prices);
+/**
+ * รูปลูกค้า redrawn by the AI (ตัดพื้นหลังและเกลี่ยหน้า), paid from the agent's wallet (owner, 2026-12-21: หักจากตัวแทน):
+ * on top of the clip's price, and from the wallet even on a free clip. Taken off again when the AI cannot redraw it (dropPolish).
+ */
+export const photoPolishPrice = (v: ClipInput, prices: Prices): number => isQuoteInput(v) && v.customerPhotoAi ? prices.photoPolish : 0;
+const clipPrice = (v: ClipInput, prices: Prices): number =>
   // วิดีโอโฆษณา: the Motion clip, its voice and its photos (ad-video/make.ts adPrice)
   isQuoteInput(v) && v.ad ? adPrice(v as VideoInput & { ad: AdPlan }, prices) :
   isPromptStory(v) ? promptStoryPrice(v, prices) :
@@ -115,7 +128,8 @@ export const isQuoteInput = (v: ClipInput): v is VideoInput => !isFhcInput(v) &&
 /** How the next clip would be paid for, as the board says it under the button. */
 export type CostView =
   /** demo: the บัญชีสาธิต, which says so instead of เจ้าของใช้ฟรี (2026-11-11) */
-  | { kind: "staff"; demo?: true }
+  /** freeUse: an agent given ใช้ฟรี (owner, 2026-12-20), who is not the owner either */
+  | { kind: "staff"; demo?: true; freeUse?: true }
   /** walletOff: the wallet is shut, so a คลิปตามโจทย์'s pictures (paid even on a free clip) cannot be */
   | { kind: "free"; left: number; of: number; walletOff?: true }
   /** the price of each look (an FHC summary its own), and whether the wallet holds it */
@@ -130,6 +144,7 @@ export async function costView(viewer: Viewer): Promise<CostView> {
   // the บัญชีสาธิต pays nothing, as the owner (owner chose 2ข, 2026-11-11); its daily cap is asked at the press
   if (viewer.kind === "demo") return { kind: "staff", demo: true };
   if (can(viewer, "owner")) return { kind: "staff" };
+  if (viewer.freeUse) return { kind: "staff", freeUse: true };
   const { limit, from } = await freeClips(viewer);
   const used = await freeUsed(viewer.agentId, from);
   const s = await walletSettings().catch(() => null);
@@ -184,10 +199,10 @@ async function keptInput(viewer: Viewer, input: ClipInput): Promise<ClipInput> {
   const { fx: _asked, noMusic, ...plain } = input as ClipInput & FxChoice;
   void _asked;
   // ดีไซน์พิเศษ (Shotstack) was removed 2026-11-11 (owner): a stale form's choice of it is dropped here
-  // — except a คลิปตามโจทย์'s "motion", the โมชันกราฟิก look (2026-11-26): that one is kept, it says which scenes paint
+  // — except a คลิปตามโจทย์'s "motion", the โมชันกราฟิก look (2026-11-26), and "stage", the ละครตัวเส้น look: those are kept, they say which scenes paint
   const { design: _design, ...kept } = plain as ClipInput & { design?: unknown };
-  const keepsDesign = isPromptStory(plain) && _design === "motion";
-  return { ...kept, ...(keepsDesign ? { design: "motion" } : {}), engine: "remotion", ...(fx ? { fx: true, ...(noMusic ? { noMusic: true } : {}) } : {}) } as ClipInput;
+  const keepsDesign = isPromptStory(plain) && (_design === "motion" || _design === "stage");
+  return { ...kept, ...(keepsDesign ? { design: _design } : {}), engine: "remotion", ...(fx ? { fx: true, ...(noMusic ? { noMusic: true } : {}) } : {}) } as ClipInput;
 }
 
 /**
@@ -205,7 +220,7 @@ export async function createVideo(viewer: Viewer, input: ClipInput, customer: st
     // free under the daily cap the owner set (owner chose 2ข, 2026-11-11)
     const refusal = await demoRefusal();
     if (refusal) return { refusal };
-  } else if (!can(viewer, "owner")) {
+  } else if (!paysNothing(viewer)) {
     // an outside member makes clips while their pass is live (owner, 2026-10-13); unreadable refuses
     access = await memberAccess(viewer).catch((e) => {
       console.error("quote video refused, pass unreadable:", e);
@@ -234,12 +249,16 @@ export async function createVideo(viewer: Viewer, input: ClipInput, customer: st
     if ((await freeUsed(viewer.agentId, from)) < limit) {
       // a คลิปตามโจทย์'s free clip covers the clip only: its pictures, and ดีไซน์พิเศษ's extra, are still paid from the wallet (spec, Money);
       // a วิดีโอโฆษณา's the same: the free clip is the Motion clip, its photos are paid from the wallet (R11, 2026-11-22)
-      const pictures = isPromptStory(input) ? promptFreePrice(input, await walletPrices())
-        : isQuoteInput(input) && input.ad ? adPhotosPrice(input as VideoInput & { ad: AdPlan }, await walletPrices()) : 0;
+      // and รูปลูกค้า redrawn by the AI the same: paid from the wallet on a free clip too (owner, 2026-12-21)
+      const priced = await walletPrices();
+      const art = isPromptStory(input) ? promptFreePrice(input, priced)
+        : isQuoteInput(input) && input.ad ? adPhotosPrice(input as VideoInput & { ad: AdPlan }, priced) : 0;
+      const pictures = art + photoPolishPrice(input, priced);
       if (pictures > 0) {
+        const what = art > 0 ? "ค่าภาพประกอบ" : "ค่า AI ปรับรูปลูกค้า";
         const s = await walletSettings().catch(() => null);
-        if (!s?.enabled) return { refusal: "ค่าภาพประกอบจ่ายจากกระเป๋าเงิน แต่กระเป๋าเงินยังไม่เปิดใช้" };
-        const hold = await holdFor(viewer.agentId, pictures, clipRound(input), `ค่าภาพประกอบต้องมีเงินในกระเป๋าอย่างน้อย ${formatBaht(pictures)} เติมเงินได้ที่เมนู "กระเป๋าเงิน"`);
+        if (!s?.enabled) return { refusal: `${what}จ่ายจากกระเป๋าเงิน แต่กระเป๋าเงินยังไม่เปิดใช้` };
+        const hold = await holdFor(viewer.agentId, pictures, clipRound(input), `${what}ต้องมีเงินในกระเป๋าอย่างน้อย ${formatBaht(pictures)} เติมเงินได้ที่เมนู "กระเป๋าเงิน"`);
         if ("refusal" in hold) return hold;
         pay = { paid_by: "free", hold_id: hold.id, held_satang: pictures, multiplier: 1 };
       } else pay = { paid_by: "free" };
@@ -366,7 +385,7 @@ export function clipSize(input: ClipInput): VideoSize {
 }
 
 /** how a quote clip is told: its brief and the lines written to it (told.ts) */
-const toldOf = (input: VideoInput): Told => ({ ...(input.brief ? { brief: input.brief } : {}), ...(input.lines ? { lines: input.lines } : {}) });
+const toldOf = (input: VideoInput): Told => ({ ...(input.brief ? { brief: input.brief } : {}), ...(input.lines ? { lines: input.lines } : {}), ...arcOf(input) });
 
 export interface ClipParts {
   size: VideoSize;
@@ -388,6 +407,8 @@ async function contactOf(agentId: string, agentName: string): Promise<Contact> {
     name: contactRow.name || agentName, phone: contactRow.phone,
     ...(contactRow.line ? { line: contactRow.line } : {}),
     ...(contactRow.more ? { more: contactRow.more } : {}),
+    // the agent's own credit line at the foot of the clip, in place of the site's (owner, 2026-12-21)
+    ...(contactRow.credit ? { credit: contactRow.credit } : {}),
     ...(await photoDataUri(contactRow.photoPath).then((p) => (p ? { photo: p } : {}))),
   };
 }
@@ -484,15 +505,15 @@ export function storyParts(row: Pick<VideoRow, "customer_name"> & { input: Story
   return { size, script, motion: true, plans };
 }
 
-async function clipParts(row: VideoRow, agentName: string, secs: number[]): Promise<ClipParts> {
+async function clipParts(row: VideoRow, agentName: string, secs: number[], pcms?: Buffer[]): Promise<ClipParts> {
   if (isFhcInput(row.input)) return fhcPartsFor(row as VideoRow & { input: FhcVideoInput }, secs);
   if (isStoryInput(row.input)) return storyParts(row as VideoRow & { input: StoryVideoInput }, secs);
   if (isPromptStory(row.input)) return freeParts(row as VideoRow & { input: PromptStoryInput }, secs);
-  return quoteParts(row as VideoRow & { input: VideoInput }, agentName, secs);
+  return quoteParts(row as VideoRow & { input: VideoInput }, agentName, secs, pcms);
 }
 
-async function quoteParts(row: VideoRow & { input: VideoInput }, agentName: string, secs: number[]): Promise<ClipParts> {
-  return quotePartsFor(row, await contactOf(row.agent_id, agentName), secs);
+async function quoteParts(row: VideoRow & { input: VideoInput }, agentName: string, secs: number[], pcms?: Buffer[]): Promise<ClipParts> {
+  return quotePartsFor(row, await contactOf(row.agent_id, agentName), secs, pcms);
 }
 
 /** a recipe clip has no brief, so no extra scenes: what the standing clip's `shown.extra` holds, empty */
@@ -515,8 +536,26 @@ function recipeParts(recipe: RecipeKey, facts: QuoteVideoFacts, sex: "M" | "F", 
   };
 }
 
-/** A quote clip's parts, the agent's contact in hand: no database, so a local render draws the same clip. */
-export function quotePartsFor(row: Pick<VideoRow, "customer_name"> & { input: VideoInput }, agentContact: Contact, secs: number[]): ClipParts {
+/**
+ * How many of the lead's first words are the brief's opening question: the customer's name, then the hook, as
+ * quoteVideoScript says them. None for a looping clip (it opens after the closing's hanging line) or a lead that
+ * does not start with them.
+ */
+export function hookWordsOf(w: { hook: string } | undefined, loop: boolean, customer: string, lead: string | undefined): number | undefined {
+  if (!w?.hook || loop || !lead) return undefined;
+  const name = cleanCustomerName(customer);
+  const said = `${name ? `คุณ${name} ` : ""}${w.hook}`.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+  const words = lead.split(" ").filter(Boolean);
+  if (said.length >= words.length) return undefined;
+  // spokenBy may change an ending (คะ → ครับ): the first word and the count must agree, not every letter
+  return words[0] === said[0] ? said.length : undefined;
+}
+
+/**
+ * A quote clip's parts, the agent's contact in hand: no database, so a local render draws the same clip. With the
+ * voices themselves (`pcms`), a แบบปกติ clip lights each word as it is really said (voice-timing.ts).
+ */
+export function quotePartsFor(row: Pick<VideoRow, "customer_name"> & { input: VideoInput }, agentContact: Contact, secs: number[], pcms?: Buffer[]): ClipParts {
   const facts = quoteVideoFacts(row.input);
   if (!facts) throw new Error("quote not priced");
   // the agent's รายละเอียดเพิ่มเติม is written in Thai: a clip in another language leaves it out
@@ -539,6 +578,8 @@ export function quotePartsFor(row: Pick<VideoRow, "customer_name"> & { input: Vi
   const shown = { ...(linesOf(facts, told) ? { headline: linesOf(facts, told)!.headline } : {}), loop, extra: extraOf(facts, told) };
   const boxes = CLASSIC_BOXES[size];
   if (secs.length !== script.length) throw new Error("voice lengths do not match the script");
+  // แบบปกติ opens on the brief's question, drawn large while it is said (owner, 2026-12-17): its words, counted
+  const hookWords = hookWordsOf(linesOf(facts, told), loop, customer, script[0]?.voice);
   // แชทถาม-ตอบ (owner, 2026-10-20) is drawn the Motion way, with the chat for its drawing
   const motion = row.input.style === "motion" || row.input.style === "chat";
   // the Motion Graphic look (owner, 2026-10-17)
@@ -557,11 +598,12 @@ export function quotePartsFor(row: Pick<VideoRow, "customer_name"> & { input: Vi
     : undefined;
   const plans = planScenes(script.map((s, i) => ({
     key: s.key, voice: s.voice, voiceSec: secs[i],
+    ...(!motion && pcms?.[i] ? { said: spokenWordTimes(s.voice, pcms[i], TTS_RATE) ?? undefined } : {}),
     ...(motion ? { windows: motionWindows(s.key, facts, secs[i], s.voice), fps: MOTION_FPS } : sceneMotion(facts, s.key)),
     ...(pen && i === valueAt ? { table: pen.plan } : {}),
     ...(loop && i === script.length - 1 ? { tail: LOOP_TAIL } : {}),
   })));
-  // a แบบปกติ scene's layer: the family photo on the lead (and a looping clip's last scene, its opening again,
+  // a แบบปกติ scene's layer: the same quote photo on the lead (and a looping clip's last scene, its opening again,
   // owner 2026-10-13, choice ก), the value table on the value scene (ClassicClip)
   const layers = plans.map((p) => (motion ? undefined
     : p.key === "lead" || (loop && p.key === "contact") ? "photo" as const : p.key === tableKey ? "table" as const : undefined));
@@ -577,7 +619,7 @@ export function quotePartsFor(row: Pick<VideoRow, "customer_name"> & { input: Vi
   return {
     script, motion, plans, size,
     ...(motion ? { motion$: { theme: theme!, ...festivalOf(theme, row.input.festival), ...myColorOf(theme, row.input.myColor), ...extrasOf(row.input), ...(size !== "portrait" ? { size } : {}), sex: asker, facts, customer, narrator, contact, shown: { loop, extra: shown.extra, ...(shown.headline ? { headline: shown.headline } : {}), ...(priceJar ? { priceJar } : {}), ...(coverRoad ? { coverRoad } : {}) } } } : {}),
-    ...(!motion ? { classic$: { size, facts, narrator, customer, contact, ...(chart ? { chart } : {}), ...(pen?.notes.length ? { notes: pen.notes } : {}), shown: { loop, extra: shown.extra, ...(shown.headline ? { headline: shown.headline } : {}) }, layers } } : {}),
+    ...(!motion ? { classic$: { size, ...((row.input.art === "stick" || row.input.art === "whiteboard") && size === "portrait" ? { art: row.input.art, ...(row.input.stickStory ? { story: row.input.stickStory } : {}) } : {}), facts, narrator, customer, contact, ...(chart ? { chart } : {}), ...(pen?.notes.length ? { notes: pen.notes } : {}), shown: { loop, extra: shown.extra, ...(shown.headline ? { headline: shown.headline } : {}), ...(hookWords ? { hookWords } : {}) }, layers } } : {}),
     ...(script$.script ? { scriptFace: script$.script } : {}),
   };
 }
@@ -758,14 +800,49 @@ export async function produce(id: string, agentName: string): Promise<void> {
     const gcpKey = await renderKeyOf();
     if (!gcpKey) throw new Error("no gcp key");
     const narrator = narratorOf(row.input);
+    // แอนิเมชันแบบใหม่ is a new story every time it is made (owner, 2026-12-18: "ทุกครั้งที่กดสร้างวิดีโอ ... ให้เอไอช่วยร่าง
+    // Story ขึ้นมาใหม่หมดเลย แต่ยังอยู่ในเคล้าโครงของสูตรแบบประกันเดิม"): its own seed for the voice's story and the storyboard
+    // ไวท์บอร์ด (owner, 2026-12-21) is told from the same storyboard, drawn on a whiteboard
+    const stick = isQuoteInput(row.input) && (row.input.art === "stick" || row.input.art === "whiteboard") && !row.input.ad;
+    const seed = Math.floor(Math.random() * 2 ** 31);
     // a brief the agent did not preview is written now, and kept with the clip so every scene drawer tells the same lines
     if (isQuoteInput(row.input) && writes(row.input.brief) && !row.input.lines) {
       const facts = quoteVideoFacts(row.input);
       if (facts) {
-        const { lines } = await writeLines(facts, row.input.brief, readLength(row.input.length));
-        row.input = { ...row.input, lines };
+        const brief = stick ? freshBrief(row.input.brief, facts, seed) : row.input.brief;
+        // a staged plan's story is laid out anew each time it is made (life-stage.ts rulePlan): its own seed too
+        const got = await writeStory(facts, brief, readLength(row.input.length), stick || stageOf(facts) ? seed : 0);
+        // lines the team's reviewer has just read against the plan and the customer are not read a second time
+        row.input = { ...row.input, ...(stick ? { brief } : {}), lines: got.lines, ...(got.reviewed ? { checked: true } : {}) };
         await setRow(id, { input: row.input });
-        lap("lines written to the brief");
+        lap(`lines written to the brief${got.reviewed ? ", reviewed by the team" : ""}`);
+      }
+    }
+    // the written lines checked against the plan before anything is voiced or drawn (fact-check.ts)
+    if (isQuoteInput(row.input) && row.input.lines && !row.input.checked) {
+      const facts = quoteVideoFacts(row.input);
+      if (facts) {
+        const length = readLength(row.input.length);
+        const customer = length === "short" ? "" : row.customer_name;
+        const script = quoteVideoScript(facts, customer, narrator, length, toldOf(row.input));
+        const c = await checkWritten(facts, row.input.lines, script, row.input.brief, stick ? seed : 0);
+        row.input = { ...row.input, lines: c.lines, checked: true };
+        await setRow(id, { input: row.input });
+        lap(`lines checked${c.ran ? ` (${c.model ?? "?"})` : " (rules only)"}: ${c.caught.length ? c.caught.map((x) => `${x.id}${x.fixed ? " fixed" : ""}: ${x.why}`).join("; ") : "nothing caught"}`);
+      }
+    }
+    if (stick && isQuoteInput(row.input) && !row.input.stickStory) {
+      const facts = quoteVideoFacts(row.input);
+      if (facts) {
+        const length = readLength(row.input.length);
+        const customer = length === "short" ? "" : row.customer_name;
+        const told = toldOf(row.input);
+        const script = quoteVideoScript(facts, customer, narrator, length, told);
+        const hookWords = hookWordsOf(linesOf(facts, told), loops(told), customer, script[0]?.voice) ?? 0;
+        const { story, written, model } = await directStick(facts, script, hookWords, row.input.brief, seed);
+        row.input = { ...row.input, stickStory: story };
+        await setRow(id, { input: row.input });
+        lap(`storyboard ${written ? `written (${model ?? "?"})` : "picked at random"}: ${story.scenes.reduce((n, x) => n + x.length, 0)} shots`);
       }
     }
     const bar = progressBar(id);
@@ -792,23 +869,23 @@ export async function produce(id: string, agentName: string): Promise<void> {
     // the ElevenLabs voices are Thai ones, so it is Gemini's narrator (owner, 2026-10-15)
     const lang = langOfInput(row.input);
     const voiceId = lang === "th" ? row.input.voice : undefined;
-    // Gemini's voice cannot be used (off, no key, day cap full): a Thai clip is read whole by อ้อม / สมชาย instead (owner, 2026-10-17)
-    const { spoken, fellBackTo, google } = await speakClip(
+    // the member's voice, then the order on ตั้งค่า AI; a company that cannot read hands the whole clip on (speak.ts)
+    const { spoken, instead, by } = await speakClip(
       spokenScript.map((s) => (lang === "th" ? sayNumbers(s.voice) : s.voice)),
-      { task: VIDEO_TASK_VOICE, narrator, voice: voiceId, gemini: geminiVoice(row.input.gemini)?.name, lang, pool,
+      { task: VIDEO_TASK_VOICE, narrator, voice: voiceId, gemini: geminiVoice(row.input.gemini)?.name, paxa: paxaVoice(row.input.paxa)?.id, lang, pool,
         onLine: () => bar.note({ step: "voice", done: ++lines, of: spokenScript.length }),
         onSwitch: () => { lines = 0; bar.note({ step: "voice", done: 0, of: spokenScript.length }); } },
     );
     const pcms = spoken.map((s) => s.pcm);
     const voiceThb = spoken.reduce((n, s) => n + s.costThb, 0);
-    row.cost_parts = { voice: voiceThb, pictures: picturesThb, ...(google ? { googleVoice: google } : {}) };
+    row.cost_parts = { voice: voiceThb, pictures: picturesThb, ...(instead ? { readBy: instead } : {}) };
     const voicePatch: Partial<VideoRow> = { cost_thb: voiceThb + picturesThb, cost_parts: row.cost_parts };
     // the ElevenLabs voice was not used: its +฿2 comes off what the wallet takes (owner, 2026-10-20, ก)
-    if (google && row.paid_by === "wallet" && row.hold_id && row.held_satang) {
+    if (voiceId && by !== "elevenlabs" && row.paid_by === "wallet" && row.hold_id && row.held_satang) {
       row.held_satang = voicePatch.held_satang = Math.max(0, Number(row.held_satang) - (await walletPrices()).elevenExtra);
     }
     await setRow(id, voicePatch);
-    lap(`voice done (${spokenScript.length} lines${google ? `, Google ${google} in place of ElevenLabs` : voiceId || fellBackTo ? ", ElevenLabs" : ""}${fellBackTo ? " (in place of Gemini)" : ""}${lang === "th" ? "" : `, ${lang}`})`);
+    lap(`voice done (${spokenScript.length} lines, ${by}${instead ? `: ${instead} in place of the voice asked for` : ""}${lang === "th" ? "" : `, ${lang}`})`);
     // kept with the clip, so a picture redrawn later is cut without speaking again
     if (isPromptStory(row.input)) await pool(pcms, 8, (pcm, i) => upload(id, voiceName(i), pcm, "application/octet-stream"));
     await cutClip(row, agentName, pcms, gcpKey, bar, t0, lap);
@@ -832,7 +909,7 @@ async function cutClip(row: VideoRow, agentName: string, pcms: Buffer[], gcpKey:
   // the cut starts here: what comes before it is the voice (run-record.ts prepSec)
   const since = Date.now();
   const secs = pcms.map((pcm) => pcmSeconds(pcm, TTS_RATE));
-  const { plans, motion$, classic$, script, scriptFace } = await clipParts(row, agentName, secs);
+  const { plans, motion$, classic$, script, scriptFace } = await clipParts(row, agentName, secs, pcms);
   const total = clipLength(plans);
   // every clip is drawn by Remotion (owner, 2026-10-20: "ให้ใช้ Remotion ตลอดไปเลย ไม่ต้องมีสวิตช์"):
   // สรุป FHC, คลิปเล่าเรื่อง and คลิปตามโจทย์, then วิดีโอนำเสนอ in its look
@@ -937,9 +1014,62 @@ async function scriptFontLinks(id: string, scriptFace?: { family: string; text: 
 }
 
 /**
+ * รูปลูกค้า (customer-photo.ts): a link to the photo the agent sent, for the card only (แอนิเมชันแบบใหม่ draws no photo).
+ * Asked for, the AI first redraws it on white with a light retouch (polishCustomerPhoto), filed as customer-ai.jpg in
+ * place of the photo sent, so a clip drawn again does not pay for it twice; `cut` then says it is drawn as the
+ * portraits are. One gone already — a redraw after the clip was done — is no error: the clip gets the portrait.
+ */
+/** a clip's row as customerPhotoFor reads it */
+type PhotoRow = { id: string; input: { customerPhoto?: true; customerPhotoAi?: true; art?: "stick" | "whiteboard" }; hold_id?: string | null; held_satang?: number | null };
+
+/**
+ * The AI could not redraw รูปลูกค้า: its price comes off what the wallet takes (owner, 2026-12-21: ไม่หักถ้าปรับไม่สำเร็จ), and
+ * the row no longer asks for it, so a recut neither tries again nor takes it off twice.
+ */
+async function dropPolish(row: PhotoRow): Promise<void> {
+  const { customerPhotoAi: _asked, ...input } = row.input;
+  void _asked;
+  const patch: Partial<VideoRow> = { input: input as ClipInput };
+  if (row.hold_id && row.held_satang) {
+    patch.held_satang = Math.max(0, Number(row.held_satang) - (await walletPrices()).photoPolish);
+    row.held_satang = patch.held_satang;
+  }
+  row.input = input;
+  await setRow(row.id, patch).catch((e) => console.error(`quote video ${row.id}: photo polish not taken off:`, e));
+}
+
+export async function customerPhotoFor(
+  row: PhotoRow, draw: Parameters<typeof polishCustomerPhoto>[1] = drawImage, drop: (row: PhotoRow) => Promise<void> = dropPolish,
+): Promise<{ url: string; cut?: true } | undefined> {
+  if (!row.input.customerPhoto || row.input.art === "stick" || row.input.art === "whiteboard") return undefined;
+  const link = async (name: string) => {
+    const { data, error } = await bucket().createSignedUrl(`${row.id}/${name}`, LINK_SECONDS);
+    return error || !data?.signedUrl ? undefined : data.signedUrl;
+  };
+  if (row.input.customerPhotoAi) {
+    const done = await link(CUSTOMER_PHOTO_AI);
+    if (done) return { url: done, cut: true };
+    const { data: sent } = await bucket().download(`${row.id}/${CUSTOMER_PHOTO}`);
+    const polished = sent ? await polishCustomerPhoto(Buffer.from(await sent.arrayBuffer()), draw) : null;
+    if (polished) {
+      const { error } = await bucket().upload(`${row.id}/${CUSTOMER_PHOTO_AI}`, polished.bytes, { contentType: polished.mimeType, upsert: true });
+      const url = error ? undefined : await link(CUSTOMER_PHOTO_AI);
+      if (url) {
+        // the photo as it was sent is not needed once redrawn
+        await bucket().remove([`${row.id}/${CUSTOMER_PHOTO}`]).catch(() => undefined);
+        return { url, cut: true };
+      }
+    }
+    await drop(row);
+  }
+  const url = await link(CUSTOMER_PHOTO);
+  return url ? { url } : undefined;
+}
+
+/**
  * A แบบปกติ clip drawn by Remotion (remotion.ts ClassicClipProps): no frame is drawn here. The narration goes up as
  * one WAV (with a script face for Chinese, Russian, Burmese), and the job gets the clip's facts, each scene's
- * overlay states as planned, its layer, and the table's moves; the family photo is in the render's image.
+ * overlay states as planned, its layer, and the table's moves. The render bundle carries the portraits and family photo.
  */
 async function cutClassicWithRemotion(
   row: VideoRow & { input: VideoInput }, classic: NonNullable<ClipParts["classic$"]>,
@@ -955,10 +1085,15 @@ async function cutClassicWithRemotion(
   const urls = (data ?? []).map((d) => d.signedUrl);
   if (e || urls.length !== names.length || urls.some((u) => !u)) throw new Error(`links: ${e?.message ?? "a link is missing"}`);
   lap(`voice${fonts.length ? ` and ${c.scriptFace!.family} (${fonts.length})` : ""} up for Remotion`);
+  const photo = await customerPhotoFor(row);
+  if (photo?.cut) lap("customer photo redrawn on white");
   bar.note({ step: "submit", done: 0, of: 0 });
   const { layers, ...drawn } = classic;
+  // ไวท์บอร์ด (owner, 2026-12-21): the enabled pictures of คลังรูปไวท์บอร์ด, each with a link the renderer opens
+  const board = drawn.art === "whiteboard" ? await clipLibrary() : undefined;
+  if (board) lap(`whiteboard library: ${board.length} pictures`);
   const props: ClassicClipProps = {
-    composition: "ClassicClip", drawing: REMOTION_DRAWING, ...drawn, ...fxPropsOf(row.input), total: c.total, audio: urls[0] as string,
+    composition: "ClassicClip", drawing: REMOTION_DRAWING, ...drawn, ...(board ? { board } : {}), ...(photo ? { customerPhoto: photo.url, ...(photo.cut ? { customerPhotoCut: true as const } : {}) } : {}), ...fxPropsOf(row.input), total: c.total, audio: urls[0] as string,
     ...(fonts.length ? { scriptFont: fonts.map((f, i) => ({ url: urls[i + 1] as string, weight: f.weight })) } : {}),
     scenes: c.plans.map((p, i) => ({
       key: p.key as SceneKey, voice: c.script[i].voice, voiceSec: c.secs[i], start: p.start, dur: p.dur, frames: p.frames,
@@ -1029,9 +1164,10 @@ const renderKeyOf = (): Promise<string | null> => providerKey("gcp");
 
 /** the script's fields as the agent knows them */
 const FIELD: Record<string, string> = { voice: "คำพูด", screen: "ข้อความบนจอ", picture: "ภาพ", device: "อุปกรณ์" };
+// a ละครตัวเส้น shot's reason ("shots[0].words[1]: …") is its ช็อต's, named the same way
 // a โมชันกราฟิก layout's reason ("motion.lines[0]: ยาวเกิน 22") is the แบบฉาก's, its box named as the editor labels it
 const reasonWords = (r: string, kind?: MotionKind) =>
-  /^motion[.:]/.test(r) ? motionReason(r, kind) : r.replace(/^(voice|screen|picture|device): /, (_, f: string) => `${FIELD[f]}: `);
+  /^motion[.:]/.test(r) ? motionReason(r, kind) : /^stage[.:]/.test(r) ? stageReason(r) : /^shots?[.:[]/.test(r) ? shotReason(r) : r.replace(/^(voice|screen|picture|device): /, (_, f: string) => `${FIELD[f]}: `);
 
 /**
  * Starts a คลิปตามโจทย์ (spec 2026-10-16, Money): the script, as the agent may have edited it, is
@@ -1051,7 +1187,7 @@ export async function createPromptStory(viewer: Viewer, input: PromptStoryInput,
   if (!input.draftId) return { refusal: "เขียนบทก่อน แล้วค่อยกดสร้างคลิป" };
   // the draft is taken for this clip in one step: a second press, at once or later, finds it taken
   const id = randomUUID();
-  if (!(await claimDraft(viewer.agentId, input.draftId, id))) return { refusal: "บทนี้กดสร้างคลิปไปแล้ว ดูคลิปในรายการด้านล่าง" };
+  if (!(await claimDraft(viewer.agentId, input.draftId, id, input.familyRevision))) return { refusal: "บทนี้กดสร้างคลิปไปแล้ว ดูคลิปในรายการด้านล่าง" };
   try {
     const made = await createVideo(viewer, input, customer, id);
     if ("refusal" in made) await releaseDraft(input.draftId, id);
@@ -1097,7 +1233,7 @@ export async function redrawPicture(
   if (viewer.kind === "demo") {
     const refusal = await demoRefusal();
     if (refusal) return { ok: false, error: refusal };
-  } else if (!can(viewer, "owner")) {
+  } else if (!paysNothing(viewer)) {
     // as createVideo: an outside member pays while their pass is live
     const access = await memberAccess(viewer).catch(() => null);
     if (!access) return { ok: false, error: PASS_UNREADABLE };

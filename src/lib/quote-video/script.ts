@@ -1,3 +1,4 @@
+import type { StickStory } from "./stick-story";
 import type { ThemeKey } from "./theme-keys";
 import type { FestivalKey } from "./festival";
 import type { MyColor } from "@/lib/card-theme";
@@ -25,7 +26,8 @@ import type { SceneMotion, VideoSize } from "./timeline";
 import type { VideoBrief, WrittenLines } from "./brief";
 import type { RecipeKey } from "./recipes";
 import type { AdPlan } from "@/lib/ad-video/keys";
-import { extraVoice, linesOf, loops, sceneOrder, type Told } from "./told";
+import { extraVoice, linesOf, loops, sceneOrder, storyOrder, type Told } from "./told";
+import { childSaid, factsFor, isChild, MIDS, parentSaid, type Mid } from "./life-stage";
 import { VIDEO_WORDS, type VideoLang } from "./video-words";
 import { figure } from "@/lib/ihealthy-lang";
 import { WORDS } from "@/lib/ihealthy-words";
@@ -164,8 +166,10 @@ export type VideoInput = (
   narrator?: "F" | "M";
   /** an ElevenLabs voice's id when the clip is read by one, Gemini's narrator otherwise (owner, 2026-10-11) */
   voice?: string;
-  /** one of Gemini's 30 voices by name (owner, 2026-10-17); none = the narrator's own, Kore or Orus */
+  /** one of Gemini's 30 voices by name (owner, 2026-10-17); none = the narrator's own */
   gemini?: string;
+  /** one of Paxa Labs' voices by id (owner, 2026-12-20; src/lib/voice/paxa.ts); none = the voice order on ตั้งค่า AI decides */
+  paxa?: string;
   /** แบบปกติ (photo, card, table) or Motion Graphic, the Premium one (owner, 2026-10-11) */
   style?: VideoStyle;
   /** a Motion Graphic clip's look (owner, 2026-10-17; theme-keys.ts); absent = DEFAULT_THEME (ไวท์บอร์ด since 2026-11-17). Read with readTheme: a row from before 2026-10-20 may name one taken away */
@@ -216,6 +220,31 @@ export type VideoInput = (
   ad?: AdPlan;
   /** an ad's photos as filed, one a scene (lead, bodies…, contact): null for a scene drawn without one, or whose photo failed */
   pictures?: (string | null)[];
+  /**
+   * แบบปกติ told in its plan's own scene order (owner, 2026-12-17; told.ts storyOrder), set when the clip is asked for.
+   * Absent on every clip before it, so one drawn again from its kept voice keeps the order it was spoken in
+   */
+  tell?: 2;
+  /**
+   * แอนิเมชันแบบใหม่ (owner, 2026-12-17: "สร้างวิดีโออาจจะมีให้เลือก ว่าเป็นอนิเมชั่น แบบใหม่ กับแบบธรรมดา"): a แบบปกติ
+   * clip, its scenes and voice as they are, drawn as the stick-figure stage (stick.tsx). Kept by checked() only on a
+   * portrait clip in Thai; absent = the card, as every clip before it
+   */
+  art?: "stick" | "whiteboard";
+  /**
+   * รูปลูกค้า (owner, 2026-12-21; customer-photo.ts): the agent sent the customer's photo with a แบบปกติ clip, filed
+   * as `<id>/customer.jpg` until the clip is done. Only that there was one is kept; absent = the age-group portrait
+   */
+  customerPhoto?: true;
+  /** ให้ AI ตัดพื้นหลังและเกลี่ยหน้า (owner chose Gemini, 2026-12-21): the photo is redrawn on white before the clip is drawn */
+  customerPhotoAi?: true;
+  /**
+   * แอนิเมชันแบบใหม่'s storyboard (owner, 2026-12-18: "ให้ดูเป็น Story"): drawn up when the clip is made (stick-director.ts)
+   * and kept, so a redraw tells the same story; absent = each scene its plan's own picture
+   */
+  stickStory?: StickStory;
+  /** the written lines were checked against the plan's facts before the voice was made (fact-check.ts) */
+  checked?: boolean;
 };
 
 /** what a job's input hides; anything unreadable, and every clip made before the setting, hides nothing */
@@ -323,6 +352,8 @@ export interface QuoteVideoFacts {
   includes?: string[];
   /** iHealthy: the base plan's sum, said after "ประกันชีวิต" ("ประกันชีวิตทุน 150,000 บาท") */
   lifeSum?: number;
+  /** "ลูกทำให้พ่อแม่" (owner, 2026-12-20): the clip is told to the insured's grown child (life-stage.ts factsFor); never set on a quote itself */
+  buyer?: "offspring";
   /**
    * iHealthy: the cover scene in three groups (owner, 2026-10-20, mockup
    * https://claude.ai/artifact/Uw3cgf8SmZrKbvYmvWML6o, ก) — สัญญาหลัก with the life sum, the health
@@ -388,6 +419,18 @@ export interface QuoteVideoFacts {
 export const KEEP_ONE_LINE = (...words: string[]) => words.join("\u2060");
 const digits = (s: string) => Number(s.replace(/[^\d]/g, ""));
 const SEX_WHO = { M: "คุณผู้ชาย", F: "คุณผู้หญิง" } as const;
+/**
+ * How the insured is named in a line: "คุณผู้ชายอายุ 35", only the age after a customer's name — and a child always
+ * as the parents' "ลูกชายอายุ 10 ขวบ", whose clip speaks to them (owner, 2026-12-20; life-stage.ts). A clip told to the
+ * insured's own child says "คุณแม่อายุ 70".
+ */
+const whoSaid = (f: QuoteVideoFacts, name?: string): string => (isChild(f) ? childSaid(f) : parentSaid(f) ? `${parentSaid(f)}อายุ ${f.age}` : name || !f.sex ? `อายุ ${f.age}` : `${SEX_WHO[f.sex]}อายุ ${f.age}`);
+/** the insured is someone other than the listener: said even after a customer's name, which is the listener's */
+const notListener = (f: QuoteVideoFacts): boolean => isChild(f) || Boolean(parentSaid(f));
+/** the value scene's standing opener: a staged clip says the scene's own reason in its place (WrittenLines.why) */
+const VALUE_OPENER = "ที่ชอบที่สุดคือ เงินที่ออมไปไม่หายไปไหน ";
+/** Global Savings' index scene's */
+const INDEX_OPENER = "ที่ชอบที่สุดคือ ";
 
 export const planInput = (v: Extract<VideoInput, { variant: string }>): PlanCardInput => ({
   kind: "plan", planCode: productOf(v), variant: v.variant, age: v.age, sex: v.sex, sumAssured: v.sumAssured,
@@ -979,9 +1022,15 @@ function healthCoverLine(f: QuoteVideoFacts): string {
  * and the closing ends on the brief's line; a looping clip asks for the chat at the end of its
  * price scene and closes on a hanging line that runs into the opening. The longer lengths add the
  * customer's story, a comparison, two questions and how to start. The price, cover and value
- * lines are always the fixed ones: the value table's pen notes are timed to their words.
+ * figures are always the fixed sentences: the value table's pen notes are timed to their words.
+ *
+ * A staged plan (Life Protect; owner, 2026-12-20, choice ข; life-stage.ts) is told as its life stage's story: the
+ * middle scenes in the story's order, each opened by the written reason it matters to this customer, and a child's
+ * clip speaks to the parents about ลูก.
  */
-export function quoteVideoScript(f: QuoteVideoFacts, customer?: string, narrator: "F" | "M" = "F", length: VideoLength = "full", told: Told = {}): SceneScript[] {
+export function quoteVideoScript(quote: QuoteVideoFacts, customer?: string, narrator: "F" | "M" = "F", length: VideoLength = "full", told: Told = {}): SceneScript[] {
+  // the customer the agent picked may make the buyer the insured's child (life-stage.ts factsFor)
+  const f = factsFor(quote, told.brief?.audience);
   // วิดีโอเทียบ 4 แผน: its own six lines, at one length, with no brief (the form offers neither)
   if (f.allPlans) return allPlansScript(f, f.allPlans, customer, narrator);
   const short = length === "short";
@@ -989,8 +1038,13 @@ export function quoteVideoScript(f: QuoteVideoFacts, customer?: string, narrator
   // another language (owner, 2026-10-15): its own fixed lines, the 15-second clip or the whole one, no brief
   if (f.lang && f.lang !== "th") return foreignScript(f, f.lang, name, short);
   const base = short ? shortScript(f) : femaleScript(f, name);
-  const middle = base.filter((s) => s.key !== "lead" && s.key !== "contact");
+  const standing = base.filter((s) => s.key !== "lead" && s.key !== "contact");
   const w = linesOf(f, told);
+  // a staged plan's story (owner, 2026-12-20): each scene opened by why it matters, in the story's own order;
+  // else แบบปกติ in its plan's own order (owner, 2026-12-17). The short clip keeps its three.
+  const scenes = w && !short ? reasoned(standing, w.why) : standing;
+  const middle = w?.order && !short ? inOrder(scenes, w.order)
+    : told.arc && !short ? storyOrder(f.product, scenes.map((s) => s.key)).map((k) => scenes.find((s) => s.key === k)!) : scenes;
   const loop = loops(told);
   let lead = base[0].voice;
   let contact = base[base.length - 1].voice;
@@ -1015,11 +1069,27 @@ export function quoteVideoScript(f: QuoteVideoFacts, customer?: string, narrator
   return lines.map((s) => ({ key: s.key, voice: spokenBy(s.voice.replace(/\s+/g, " ").trim(), narrator) }));
 }
 
+/** each scene's reason said before its own figures; the value and index scenes' in place of their standing opener */
+function reasoned(scenes: SceneScript[], why: Partial<Record<Mid, string>> | undefined): SceneScript[] {
+  if (!why) return scenes;
+  return scenes.map((s) => {
+    const r = MIDS.includes(s.key as Mid) ? why[s.key as Mid]?.trim() : undefined;
+    return r ? { key: s.key, voice: `${r} ${s.key === "value" ? s.voice.replace(VALUE_OPENER, "") : s.key === "index" ? s.voice.replace(INDEX_OPENER, "") : s.voice}` } : s;
+  });
+}
+
+/** the middle scenes in a story's order: the riders' scenes stay behind the cover, the rest after in their own order */
+function inOrder(scenes: SceneScript[], order: Mid[]): SceneScript[] {
+  const block = (k: Mid) => (k === "cover" ? scenes.filter((s) => s.key === "cover" || s.key === "riders" || s.key === "payout" || /^rider\d$/.test(s.key)) : scenes.filter((s) => s.key === k));
+  const placed = order.flatMap(block);
+  return [...placed, ...scenes.filter((s) => !placed.includes(s))];
+}
+
 /** The plan's lead sentence without a greeting: what follows a written hook. */
 function leadFact(f: QuoteVideoFacts, name: string): string {
   if (f.product === "GROUP" && f.group) return grLeadFact(f.group);
   if (f.product === "PA" && f.pa) return `แผนนี้ ${paLeadLine(f.pa, spokenWithBaht).replace(/^อุบัติเหตุไม่เลือกวัน /, "")}`;
-  const who = name || !f.sex ? `อายุ ${f.age}` : `${SEX_WHO[f.sex]}อายุ ${f.age}`;
+  const who = whoSaid(f, name);
   if (f.product === "PENSION" && f.pension) {
     return `แผนนี้ ${name ? "" : `${who} `}${budgetLead(f, "ถ้าออม")}ตั้งแต่อายุ ${f.pension.start} รับบำนาญเดือนละ ${f.pension.monthly} บาท ไปจนถึงอายุ 95 เลยค่ะ`;
   }
@@ -1030,7 +1100,7 @@ function leadFact(f: QuoteVideoFacts, name: string): string {
     return `แผนนี้ ${name ? "" : `${who} ปี `}${budgetLead(f, "ด้วยค่าใช้จ่าย")}${plbLeadLine(f.plb)}`;
   }
   if (f.product === "GSAVING" && f.gsaving) {
-    return `แผนออมนี้ ${name ? "" : `${who} ปี `}${budgetLead(f, "ถ้าออม")}${gsLeadLine(f.gsaving)}`;
+    return `แผนออมนี้ ${isChild(f) ? `${who} ` : name ? "" : `${who} ปี `}${budgetLead(f, "ถ้าออม")}${gsLeadLine(f.gsaving)}`;
   }
   if (f.product === "TWELVEPL" && f.twelvepl) {
     return `แผนออมนี้ ${name ? "" : `${who} ปี `}${budgetLead(f, "ถ้าออม")}${tpLeadLine(f.twelvepl)}`;
@@ -1048,14 +1118,19 @@ function leadFact(f: QuoteVideoFacts, name: string): string {
     return `แผนนี้ ${name ? "" : `${who} ปี `}${budgetLead(f, "ถ้าออม")}${caLeadLine(f.cancer, spokenWithBaht)}`;
   }
   if (f.product === "IHEALTHY") {
-    return `แผน ${f.planName} ${name ? "" : `${who} `}${budgetLead(f, "ด้วยงบ")}เหมาจ่ายค่ารักษาสูงสุดถึง ${spokenWithBaht(f.lead.baht)}ต่อปีค่ะ`;
+    return `แผน ${f.planName} ${name && !notListener(f) ? "" : `${who} `}${budgetLead(f, "ด้วยงบ")}เหมาจ่ายค่ารักษาสูงสุดถึง ${spokenWithBaht(f.lead.baht)}ต่อปีค่ะ`;
   }
   const sum = spokenBaht(digits(f.insuredLine));
   if (f.product === "ISHIELD") {
     return `แผนนี้ ${who} ${budgetLead(f, "ถ้าออม")}ทำทุน ${sum} คุ้มครองโรคร้ายแรง${f.illness ? ` ${f.illness.total} โรค` : ""} จ่ายเป็นเงินก้อนตั้งแต่ระยะเริ่มต้นเลยค่ะ`;
   }
-  return `แผนนี้ ${who} ${budgetLead(f, "ถ้าออม")}ทำทุน ${sum} ถ้าเป็นอะไรไป ครอบครัวได้เงินก้อนสูงสุดถึง ${spokenWithBaht(f.lead.baht)}ค่ะ`;
+  return `แผนนี้ ${who} ${budgetLead(f, "ถ้าออม")}ทำทุน ${sum} ${lifeLead(f)}`;
 }
+
+/** Life Protect's lead figure: the family's lump sum — a child's as its own cover, the parents hear no "ถ้าเป็นอะไรไป" */
+const lifeLead = (f: QuoteVideoFacts): string => (isChild(f)
+  ? `คุ้มครองชีวิตสูงสุดถึง ${spokenWithBaht(f.lead.baht)}ค่ะ`
+  : `ถ้าเป็นอะไรไป ครอบครัวได้เงินก้อนสูงสุดถึง ${spokenWithBaht(f.lead.baht)}ค่ะ`);
 
 /**
  * The 15-second clip for a Page's Reels (owner, 2026-10-11): the hook, the price, the invitation —
@@ -1088,8 +1163,8 @@ function shortScript(f: QuoteVideoFacts): SceneScript[] {
   }
   if (f.product === "GSAVING" && f.gsaving) {
     return [
-      { key: "lead", voice: `${budgetLead(f, "ถ้าออม")}${gsLeadLine(f.gsaving)}` },
-      { key: "price", voice: `ออมแค่วันละ ${f.gsaving.perDay} บาท เพียง ${f.gsaving.payYears} ปี แถมลดหย่อนภาษีได้ค่ะ` },
+      { key: "lead", voice: `${budgetLead(f, "ถ้าออม")}${isChild(f) ? `${childSaid(f)} ` : ""}${gsLeadLine(f.gsaving)}` },
+      { key: "price", voice: `ออมแค่วันละ ${f.gsaving.perDay} บาท เพียง ${f.gsaving.payYears} ปี${f.gsaving.tax ? " แถมลดหย่อนภาษีได้" : "ก็ครบ"}ค่ะ` },
       { key: "contact", voice: ask },
     ];
   }
@@ -1152,7 +1227,8 @@ function shortScript(f: QuoteVideoFacts): SceneScript[] {
   }
   if (f.product === "IHEALTHY") {
     return [
-      { key: "lead", voice: `${budgetLead(f, "ด้วยงบ")}เหมาจ่ายค่ารักษาสูงสุดถึง ${spokenWithBaht(f.lead.baht)}ต่อปีค่ะ` },
+      // whose cover it is, where the listener is not the insured (owner, 2026-12-20)
+      { key: "lead", voice: `${budgetLead(f, "ด้วยงบ")}${notListener(f) ? `${whoSaid(f)} ` : ""}เหมาจ่ายค่ารักษาสูงสุดถึง ${spokenWithBaht(f.lead.baht)}ต่อปีค่ะ` },
       { key: "price", voice: `ปีแรก${f.spokenPrice.per} ${f.spokenPrice.amount} บาท รวม${includesSaid(f)}ค่ะ` },
       { key: "contact", voice: ask },
     ];
@@ -1161,13 +1237,16 @@ function shortScript(f: QuoteVideoFacts): SceneScript[] {
   if (f.product === "ISHIELD") {
     const total = f.illness?.total;
     return [
-      { key: "lead", voice: `${budgetLead(f, "ถ้าออม")}คุ้มครองโรคร้ายแรง${total ? ` ${total} โรค` : ""} รับเงินก้อนสูงสุด ${spokenWithBaht(f.lead.baht)} ตั้งแต่ระยะเริ่มต้นค่ะ` },
+      // a child's clip says whose cover it is: the parents are the ones listening (owner, 2026-12-20)
+      { key: "lead", voice: `${budgetLead(f, "ถ้าออม")}${isChild(f) ? `${childSaid(f)} ` : ""}คุ้มครองโรคร้ายแรง${total ? ` ${total} โรค` : ""} รับเงินก้อนสูงสุด ${spokenWithBaht(f.lead.baht)} ตั้งแต่ระยะเริ่มต้นค่ะ` },
       { key: "price", voice: `ออมแค่วันละ ${f.perDayAmount} บาท ${years} คุ้มครองถึงอายุ ${f.coverToAge} ค่ะ` },
       { key: "contact", voice: ask },
     ];
   }
   return [
-    { key: "lead", voice: `${budgetLead(f, "ถ้าออม")}${f.budget ? "" : "ถ้าเป็นอะไรไป "}ครอบครัวได้เงินก้อนสูงสุดถึง ${spokenWithBaht(f.lead.baht)}ค่ะ` },
+    { key: "lead", voice: isChild(f)
+      ? `${budgetLead(f, "ถ้าออม")}${childSaid(f)} ${lifeLead(f)}`
+      : `${budgetLead(f, "ถ้าออม")}${f.budget ? "" : "ถ้าเป็นอะไรไป "}ครอบครัวได้เงินก้อนสูงสุดถึง ${spokenWithBaht(f.lead.baht)}ค่ะ` },
     { key: "price", voice: `ออมแค่วันละ ${f.perDayAmount} บาท${f.riders ? ` รวม${f.riders.said}` : ""} ${years} คุ้มครองถึงอายุ ${f.coverToAge} ค่ะ` },
     { key: "contact", voice: ask },
   ];
@@ -1177,7 +1256,7 @@ function femaleScript(f: QuoteVideoFacts, customer?: string): SceneScript[] {
   const name = cleanCustomerName(customer);
   const hello = name ? `สวัสดีค่ะ คุณ${name}` : "สวัสดีค่ะ";
   // a plan priced by plan alone names no one (pricedByPlan): its lines never say `who`
-  const who = name || !f.sex ? `อายุ ${f.age}` : `${SEX_WHO[f.sex]}อายุ ${f.age}`;
+  const who = whoSaid(f, name);
   const closing = name
     ? `คุณ${name}สนใจ ทักมาคุยกันได้เลยนะคะ ยินดีช่วยดูแผนให้ค่ะ`
     : "สนใจ ทักมาคุยกันได้เลยนะคะ ยินดีช่วยดูแผนให้ค่ะ";
@@ -1197,7 +1276,7 @@ function femaleScript(f: QuoteVideoFacts, customer?: string): SceneScript[] {
   if (f.product === "IHEALTHY") {
     const others = (f.compare ?? []).filter((p) => !p.main);
     return [
-      { key: "lead", voice: `${hello} ขอเล่าแผนประกันสุขภาพนี้ให้ฟังสั้นๆ นะคะ ${name ? "" : `${who} `}${budgetLead(f, "ด้วยงบ")}แผน ${f.planName} เหมาจ่ายค่ารักษาสูงสุดถึง ${spokenWithBaht(f.lead.baht)}ต่อปีค่ะ`.replace(/\s+/g, " ") },
+      { key: "lead", voice: `${hello} ขอเล่าแผนประกันสุขภาพนี้ให้ฟังสั้นๆ นะคะ ${name && !notListener(f) ? "" : `${who} `}${budgetLead(f, "ด้วยงบ")}แผน ${f.planName} เหมาจ่ายค่ารักษาสูงสุดถึง ${spokenWithBaht(f.lead.baht)}ต่อปีค่ะ`.replace(/\s+/g, " ") },
       { key: "price", voice: `ปีแรกค่าใช้จ่าย${f.spokenPrice.per} ${f.spokenPrice.amount} บาท รวม${includesSaid(f, "กับ", true)}ไว้แล้วค่ะ` },
       { key: "cover", voice: healthCoverLine(f) },
       ...(others.length
@@ -1207,13 +1286,15 @@ function femaleScript(f: QuoteVideoFacts, customer?: string): SceneScript[] {
     ];
   }
 
+  // a child's ages are said as the parents say them: "ออมครบตอนลูกอายุ 28" (the pen notes wait for these words, pen.ts)
+  const at = isChild(f) ? "ลูกอายุ" : "อายุ";
   const value = f.payToEnd
     ? (f.breakEven
-      ? `ที่ชอบที่สุดคือ เงินที่ออมไปไม่หายไปไหน มูลค่าเงินสดโตขึ้นทุกปี พออายุ ${f.breakEven.age} ขอคืนได้ ${f.breakEven.cash} บาท มากกว่าที่ออมไปทั้งหมดค่ะ`
-      : "ที่ชอบที่สุดคือ เงินที่ออมไปไม่หายไปไหน มูลค่าเงินสดโตขึ้นทุกปี ขอคืนได้ตามตารางเลยค่ะ")
+      ? `${VALUE_OPENER}มูลค่าเงินสดโตขึ้นทุกปี พอ${at} ${f.breakEven.age} ขอคืนได้ ${f.breakEven.cash} บาท มากกว่าที่ออมไปทั้งหมดค่ะ`
+      : `${VALUE_OPENER}มูลค่าเงินสดโตขึ้นทุกปี ขอคืนได้ตามตารางเลยค่ะ`)
     : f.breakEven
-    ? `ที่ชอบที่สุดคือ เงินที่ออมไปไม่หายไปไหน ออมครบตอนอายุ ${f.lastPayAge} แล้วเงินก็ยังโตทุกปี พออายุ ${f.breakEven.age} ถ้าอยากได้เงินก้อนคืน ก็ขอคืนได้ ${f.breakEven.cash} บาท มากกว่าที่ออมไปทั้งหมดแล้วค่ะ`
-    : `ที่ชอบที่สุดคือ เงินที่ออมไปไม่หายไปไหน ออมครบตอนอายุ ${f.lastPayAge} แล้วเงินก็ยังโตทุกปี ถ้าอยากได้เงินก้อนคืน ก็ขอคืนได้ตามตารางเลยค่ะ`;
+    ? `${VALUE_OPENER}ออมครบตอน${at} ${f.lastPayAge} แล้วเงินก็ยังโตทุกปี พอ${at} ${f.breakEven.age} ถ้าอยากได้เงินก้อนคืน ก็ขอคืนได้ ${f.breakEven.cash} บาท มากกว่าที่ออมไปทั้งหมดแล้วค่ะ`
+    : `${VALUE_OPENER}ออมครบตอน${at} ${f.lastPayAge} แล้วเงินก็ยังโตทุกปี ถ้าอยากได้เงินก้อนคืน ก็ขอคืนได้ตามตารางเลยค่ะ`;
 
   if (f.product === "ISHIELD") {
     const row = (re: RegExp) => f.cover.find((r) => re.test(r.label));
@@ -1225,7 +1306,10 @@ function femaleScript(f: QuoteVideoFacts, customer?: string): SceneScript[] {
     const parts = [
       early && `เจอระยะเริ่มต้น${ill ? ` ${ill.early} โรค` : ""} รับก่อนเลยโรคละ ${spokenBaht(digits(early.amount))} เป็นคนละโรคก็เคลมได้อีก`,
       major && `ถ้าถึงระยะรุนแรง${ill ? ` ${ill.major} โรค` : ""} รับรวมสูงสุด ${spokenBaht(digits(major.amount))}`,
-      death && `ถ้าไม่ได้เคลมเลย เป็นอะไรไปครอบครัวได้ ${spokenBaht(digits(death.amount))}`,
+      // a child's parents hear it as the child's own cover, never "เป็นอะไรไป" (owner, 2026-12-20)
+      death && (isChild(f)
+        ? `ถ้าไม่ได้เคลมเลย คุ้มครองชีวิต ${spokenBaht(digits(death.amount))}`
+        : `ถ้าไม่ได้เคลมเลย เป็นอะไรไปครอบครัวได้ ${spokenBaht(digits(death.amount))}`),
       maturity && `อยู่ครบอายุ ${f.coverToAge} ก็รับคืน ${spokenBaht(digits(maturity.amount))}`,
     ].filter(Boolean);
     return [
@@ -1240,11 +1324,16 @@ function femaleScript(f: QuoteVideoFacts, customer?: string): SceneScript[] {
   // Life Protect
   const [first, second] = f.cover;
   const beforeAge = first?.label.match(/(\d+)/)?.[1];
+  const child = isChild(f);
   const cover = second && beforeAge
-    ? `ถ้าเป็นอะไรไปก่อนอายุ ${beforeAge} ครอบครัวได้ ${spokenBaht(digits(first.amount))} หลังจากนั้นได้ ${spokenBaht(digits(second.amount))} และดูแลยาวไปถึงอายุ ${f.coverToAge} เลยค่ะ`
-    : `ถ้าเป็นอะไรไป ครอบครัวได้ ${spokenBaht(digits(first.amount))} และดูแลยาวไปถึงอายุ ${f.coverToAge} เลยค่ะ`;
+    ? child
+      ? `ก่อนอายุ ${beforeAge} คุ้มครองชีวิต ${spokenBaht(digits(first.amount))} หลังจากนั้น ${spokenBaht(digits(second.amount))} และดูแลยาวไปถึงอายุ ${f.coverToAge} เลยค่ะ`
+      : `ถ้าเป็นอะไรไปก่อนอายุ ${beforeAge} ครอบครัวได้ ${spokenBaht(digits(first.amount))} หลังจากนั้นได้ ${spokenBaht(digits(second.amount))} และดูแลยาวไปถึงอายุ ${f.coverToAge} เลยค่ะ`
+    : child
+      ? `คุ้มครองชีวิต ${spokenBaht(digits(first.amount))} และดูแลยาวไปถึงอายุ ${f.coverToAge} เลยค่ะ`
+      : `ถ้าเป็นอะไรไป ครอบครัวได้ ${spokenBaht(digits(first.amount))} และดูแลยาวไปถึงอายุ ${f.coverToAge} เลยค่ะ`;
   return [
-    { key: "lead", voice: `${hello} ขอเล่าแผนนี้ให้ฟังสั้นๆ นะคะ ${who} ${budgetLead(f, "ถ้าออม")}ทำทุน ${spokenBaht(digits(f.insuredLine))} ถ้าเป็นอะไรไป ครอบครัวได้เงินก้อนสูงสุดถึง ${spokenWithBaht(f.lead.baht)}ค่ะ` },
+    { key: "lead", voice: `${hello} ขอเล่าแผนนี้ให้ฟังสั้นๆ นะคะ ${who} ${budgetLead(f, "ถ้าออม")}ทำทุน ${spokenBaht(digits(f.insuredLine))} ${lifeLead(f)}` },
     { key: "price", voice: lifeProtectPriceLine(f) },
     { key: "cover", voice: f.riders?.scenes.length ? cover : `${cover}${ridersCoverLine(f)}` },
     ...riderLines(f),
@@ -1411,13 +1500,14 @@ function plbScript(f: QuoteVideoFacts, p: PlbVideoFacts, hello: string, who: str
 /**
  * Global Savings 15/8's five lines (owner, 2026-10-20, storyboard https://claude.ai/artifact/BKLRMPpKEaG81BdXBKCsv9):
  * the guarantee, the level saving with its tax relief, the paybacks and the maturity (certain), and
- * the index bonus at the return the agent picked — always "ประมาณ" and "ไม่การันตี" (gsaving.ts).
+ * the index bonus at the return the agent picked — always "ประมาณ" and "ไม่การันตี" (gsaving.ts). The age the
+ * money comes at is said with the maturity (owner, 2026-12-20, ข), and tax only to a customer of working age.
  */
 function gsScript(f: QuoteVideoFacts, g: GsVideoFacts, hello: string, who: string, closing: string): SceneScript[] {
   return [
-    { key: "lead", voice: `${hello} ขอเล่าแผนออมนี้ให้ฟังสั้นๆ นะคะ ${who} ปี ${budgetLead(f, "ถ้าออม")}${gsLeadLine(g)}` },
-    { key: "price", voice: `ออมแค่วันละ ${g.perDay} บาท หรือปีละ ${gsMoney(g.premium)} บาท ออมเพียง ${g.payYears} ปีก็ครบ ยอดออมเท่าเดิมทุกปี แล้วยังนำไปลดหย่อนภาษีได้ด้วยค่ะ` },
-    { key: "cover", voice: `ระหว่างทางรับเงินคืน 1% ของทุนทุกปี ครบ ${g.term} ปีรับอีก ${bahtSaid(Math.round(g.maturity))} รวมเงินการันตี ${bahtSaid(Math.round(g.guaranteed))} ได้แน่นอนค่ะ ระหว่างนี้ยังคุ้มครองชีวิตสูงสุด ${bahtSaid(Math.round(g.deathMax))}ด้วยค่ะ` },
+    { key: "lead", voice: `${hello} ขอเล่าแผนออมนี้ให้ฟังสั้นๆ นะคะ ${who}${isChild(f) ? "" : " ปี"} ${budgetLead(f, "ถ้าออม")}${gsLeadLine(g)}` },
+    { key: "price", voice: `ออมแค่วันละ ${g.perDay} บาท หรือปีละ ${gsMoney(g.premium)} บาท ออมเพียง ${g.payYears} ปีก็ครบ ยอดออมเท่าเดิมทุกปี${g.tax ? " แล้วยังนำไปลดหย่อนภาษีได้ด้วย" : ""}ค่ะ` },
+    { key: "cover", voice: `ระหว่างทางรับเงินคืน 1% ของทุนทุกปี ครบ ${g.term} ปี ตอน${isChild(f) ? "ลูก" : ""}อายุ ${f.coverToAge} รับอีก ${bahtSaid(Math.round(g.maturity))} รวมเงินการันตี ${bahtSaid(Math.round(g.guaranteed))} ได้แน่นอนค่ะ ระหว่างนี้ยังคุ้มครองชีวิตสูงสุด ${bahtSaid(Math.round(g.deathMax))}ด้วยค่ะ` },
     { key: "index", voice: gsIndexLine(g) },
     { key: "contact", voice: closing },
   ];
@@ -1587,7 +1677,7 @@ export function sceneMotion(f: QuoteVideoFacts, key: SceneKey): SceneMotion {
  * the customer's name — a clip that carries one does not go to a Page at all. The admin edits it.
  */
 export function pageCaption(f: QuoteVideoFacts): string {
-  const who = f.sex ? `${SEX_WHO[f.sex]}อายุ ${f.age}` : "";
+  const who = f.sex ? whoSaid(f) : "";
   const ask = "ทักแชทขอใบเสนอของคุณได้เลย";
   if (f.product === "GROUP" && f.group) {
     const g = f.group;
@@ -1651,7 +1741,7 @@ export function pageCaption(f: QuoteVideoFacts): string {
     const g = f.gsaving;
     return [
       `${f.planLine} ออม ${g.payYears} ปี รับเงินการันตีรวม ${f.lead.amount} บาท`,
-      `${who} ออมปีละ ${gsMoney(g.premium)} บาท (ตกวันละ ${g.perDay} บาท) ลดหย่อนภาษีได้`,
+      `${who} ออมปีละ ${gsMoney(g.premium)} บาท (ตกวันละ ${g.perDay} บาท)${g.tax ? " ลดหย่อนภาษีได้" : ""}`,
       g.rate > 0
         ? `ถ้าดัชนีโตเฉลี่ยปีละ ${rateLabel(g.rate)} รวมรับประมาณ ${gsMoney(g.total)} บาท (โบนัสดัชนีไม่การันตี)`
         : `ดัชนีไม่โตก็ยังได้เงินการันตีเต็มจำนวน · โบนัสดัชนีไม่การันตี`,

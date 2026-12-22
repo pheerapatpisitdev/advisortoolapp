@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ADS_MOVED } from "@/lib/content/prompt";
 
 /** A round is written into the project of a Page the caller looks after, or not at all (owner, 2026-09-30). */
 
@@ -61,9 +62,9 @@ describe("a round and its Page", () => {
 });
 
 describe("a round for an ad", () => {
-  it("is refused by หาทีม and เขียนเอง before anything is written or counted — ads moved to Ads Studio", async () => {
+  it("is refused by หาทีม and เขียนเอง before anything is written or counted — the app no longer writes ads (2026-12-22)", async () => {
     project.projectPage.mockResolvedValue({ ok: true, pageId: "p1" });
-    const refused = { ok: false, error: "โฆษณาย้ายไปทำใน Ads Studio แล้ว" };
+    const refused = { ok: false, error: ADS_MOVED };
     expect(await generateRecruit({ topic: "t", count: 1, format: "ad", page: "p1" } as never)).toEqual(refused);
     expect(await generateDraft({ draft: "ร่างของฉัน", count: 1, format: "ad", page: "p1" } as never)).toEqual(refused);
     expect(runs.writeRecruit).not.toHaveBeenCalled();

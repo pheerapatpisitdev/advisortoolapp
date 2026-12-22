@@ -164,7 +164,7 @@ export function PlanBoard({ cells, planned: initialPlanned, unplanned: initialUn
           </ul>
         ) : (
           <>
-            <div className="grid grid-cols-7 gap-1">
+            <div className="grid grid-cols-7 gap-0.5 rounded-2xl bg-[var(--ct-panel)] p-1 sm:gap-1 sm:p-3">
               {WEEKDAYS.map((w) => <div key={w} className="py-1 text-center text-xs text-[var(--ct-mute)]">{w}</div>)}
               {cells.map((cell) => {
                 const list = byDay.get(cell.day) ?? [];
@@ -178,13 +178,13 @@ export function PlanBoard({ cells, planned: initialPlanned, unplanned: initialUn
                       const c = rail.find((x) => x.id === id);
                       if (c) place(c, cell.day);
                     }}
-                    className={`min-h-16 space-y-1 rounded-lg border p-1 sm:min-h-24 ${cell.inMonth ? "border-[var(--ct-line)]" : "border-transparent opacity-60"} ${cell.day === today ? "ring-1 ring-[var(--ct-accent)]" : ""}`}
+                    className={`min-h-14 min-w-0 space-y-1 rounded-lg border p-0 sm:min-h-24 sm:p-1 ${cell.inMonth ? "border-[var(--ct-line)]" : "border-transparent opacity-60"} ${cell.day === today ? "ring-1 ring-[var(--ct-accent)]" : ""}`}
                   >
                     <button
                       type="button" aria-pressed={openDay === cell.day}
                       aria-label={`${thaiDayLabel(cell.day)} · ${list.length ? `${list.length} ชิ้น` : "ว่าง"}`}
                       onClick={() => setOpenDay(openDay === cell.day ? null : cell.day)}
-                      className="flex min-h-tap w-full items-start justify-between rounded-md px-1 text-xs text-[var(--ct-mute)] hover:bg-[var(--ct-soft)]"
+                      className="flex min-h-tap w-full flex-wrap items-center justify-center gap-1 rounded-md px-0.5 aria-pressed:bg-[var(--ct-solid)] aria-pressed:text-[var(--ct-solid-ink)] sm:justify-between text-xs text-[var(--ct-mute)] aria-[pressed=false]:hover:bg-[var(--ct-soft)]"
                     >
                       <span>{Number(cell.day.slice(8))}</span>
                       {list.length > 0 && <span className="rounded-full bg-[var(--ct-soft)] px-1.5 font-medium text-[var(--ct-accent)] sm:hidden">{list.length}</span>}

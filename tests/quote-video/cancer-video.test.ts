@@ -133,7 +133,7 @@ describe("ประกันมะเร็ง in วิดีโอนำเส
     const short = quoteVideoScript(f, "", "F", "short");
     expect(short.map((l) => l.key)).toEqual(["lead", "price", "contact"]);
     expect(short[1].voice).toBe("ปีแรกออมแค่วันละ 10 บาท รวมแบบหลักไว้แล้วค่ะ");
-    expect(quoteVideoScript(f, "", "F", "max").map((l) => l.key)).toEqual(["lead", "story", "price", "critical", "cover", "family", "versus", "qa", "steps", "contact"]);
+    expect(quoteVideoScript(f, "", "F", "max").map((l) => l.key)).toEqual(["lead", "story", "price", "critical", "cover", "family", "versus", "steps", "contact"]);
     expect(extraVoice("versus", f, {})).toBe("ถ้าเก็บเงินเองปีละ 3,520 บาท ก็มีเงินแค่นั้น แต่แผนนี้ ถ้าตรวจพบมะเร็ง รับเงินก้อนสูงสุดถึง 500,000 บาทค่ะ");
     expect(extraVoice("steps", f, {})).toContain("มะเร็งหลังระยะรอคอย 60 ถึง 120 วัน");
     expect(pageCaption(f)).toContain("ประกันมะเร็ง");

@@ -9,7 +9,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const CAP = 1000;
 
-interface Call { table: string; filters: string[]; range?: [number, number]; limit?: number; count?: boolean }
+interface Call { table: string; filters: string[]; range?: [number, number]; limit?: number; count?: boolean; titles?: boolean }
+
+/** conversations whose referral kept the ad's headline */
+let titled: { ad_id: string; title: string }[] = [];
 
 let conversations: { id: string; started_at: string }[] = [];
 let failWith: { code: string; message: string } | null = null;
@@ -24,7 +27,7 @@ function query(table: string) {
   calls.push(call);
   let updateValues: Record<string, unknown> | null = null;
   const q = {
-    select: (_cols: string, opts?: { count?: string }) => { call.count = opts?.count === "exact"; return q; },
+    select: (cols: string, opts?: { count?: string }) => { call.titles = cols.includes("ad_title"); call.count = opts?.count === "exact"; return q; },
     gte: () => q,
     order: () => q,
     in: () => q,
@@ -45,6 +48,7 @@ function query(table: string) {
 
   function result() {
     if (failWith) return { data: null, error: failWith, count: null };
+    if (table === "ins_conversations" && call.titles) return { data: titled, error: null };
     if (table === "ins_conversations") {
       const [from, to] = call.range ?? [0, CAP - 1];
       // PostgREST's own ceiling, whatever range was asked for
@@ -80,6 +84,7 @@ const { conversationsSince, openQuestions, markAnswered, adNames } = await impor
 
 beforeEach(() => {
   conversations = [];
+  titled = [];
   failWith = null;
   hasAnsweredColumn = true;
   unanswered = [];
@@ -142,6 +147,13 @@ describe("advertisement names", () => {
     const names = await adNames(["120253430625160653", "999", null]);
     expect(names.get("120253430625160653")).toBe("Life Protect + DCI (new name)");
     expect(names.has("999")).toBe(false);
+  });
+
+  it("calls an advertisement with no kept name by its headline", async () => {
+    titled = [{ ad_id: "999", title: "iHealthy Ultra เหมาจ่าย" }];
+    const names = await adNames(["120253430625160653", "999"]);
+    expect(names.get("999")).toBe("iHealthy Ultra เหมาจ่าย");
+    expect(names.get("120253430625160653")).toBe("Life Protect + DCI (new name)");
   });
 
   it("asks nothing when there are no ids", async () => {

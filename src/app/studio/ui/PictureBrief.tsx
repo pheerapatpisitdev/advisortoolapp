@@ -20,7 +20,7 @@ export function PictureBrief({ value, onChange, papers = false, note, asPerson =
   value: string;
   onChange: (next: string) => void;
   papers?: boolean;
-  /** what the brief is used for, where it is not one round's (an Ads Studio campaign keeps its own) */
+  /** what the brief is used for, where it is not one round's */
   note?: string;
   /** a person from the people library is picked: "ถอดจากรูป" writes the main person as them, keeping pose and clothes */
   asPerson?: boolean;
