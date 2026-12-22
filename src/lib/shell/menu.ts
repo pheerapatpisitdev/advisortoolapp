@@ -264,16 +264,19 @@ const FHC_CUSTOMERS: MenuLink = { href: "/fhc/customers", label: "ลูกค�
 /** Admin navigation and search share the same destinations, including legacy terms. */
 export const ADMIN_SECTIONS: MenuGroup[] = [
   {
-    title: "ลูกค้าและบอท", icon: "chat",
+    // everything the owner's own Facebook Pages use, in one group (owner, 2026-12-22, แบบ ก): it was
+    // ลูกค้าและบอท + เพจและช่องทาง under ช่องทาง, and the owner could not tell what was connected
+    title: "Facebook", icon: "chat",
     links: [
-      { href: "/admin/crm", label: "ลูกค้าจากแชท", icon: "chat", hue: "#2e4a86", keywords: "crm ติดตาม" },
+      { href: "/admin/facebook", label: "ภาพรวม Facebook", icon: "plug", hue: "#2f4fa0", keywords: "เฟซบุ๊ก เชื่อมต่อ สถานะ พิกเซล pixel webhook meta" },
+      { href: "/admin/pages", label: "เพจที่เชื่อมไว้", icon: "flag", hue: "#3a3784", keywords: "เพจและช่องทาง เชื่อมต่อ facebook เฟซบุ๊ก messenger meta" },
+      { href: "/admin/crm", label: "ลูกค้าจากแชท", icon: "chat", hue: "#2e4a86", keywords: "crm ติดตาม messenger" },
       { href: "/admin/teach", label: "สอนบอท", icon: "bot", hue: "#2b5486", keywords: "ai bot คำถาม ค้างตอบ คำตอบ ต้อนรับ" },
     ],
   },
   {
     title: "ช่องทาง", icon: "megaphone",
     links: [
-      { href: "/admin/pages", label: "เพจและช่องทาง", icon: "flag", hue: "#3a3784", keywords: "เชื่อมต่อ facebook เฟซบุ๊ก messenger meta" },
       { href: "/admin/line", label: "LINE OA", icon: "send", hue: "#334084", keywords: "ไลน์" },
     ],
   },
