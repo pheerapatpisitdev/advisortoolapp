@@ -79,8 +79,8 @@ export function Charts({ byDay, byHour, byAd }: Pick<Summary, "byDay" | "byHour"
           <ul className="space-y-1.5 text-sm">
             {byAd.slice(0, 5).map((a) => (
               <li key={a.adId} className="flex items-baseline justify-between gap-3">
-                {/* the advertisement's name from the daily ads pull; its id only where the pull has
-                    never seen it, which is an advertisement from an account not connected here */}
+                {/* the advertisement's name, or its headline as Meta sent it; its id only where
+                    neither is known */}
                 <span
                   className={`truncate text-xs text-[var(--bot-ink-foot)] ${a.name ? "" : "font-mono"}`}
                   title={a.name ? `รหัสโฆษณา ${a.adId}` : undefined}

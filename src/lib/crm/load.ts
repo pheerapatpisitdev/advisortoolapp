@@ -129,10 +129,10 @@ export async function markAnswered(id: number, now = new Date()): Promise<void> 
  * What each advertisement is called, for the ids a page is about to show.
  *
  * The chart and the lead list printed the eighteen-digit id Meta assigns, which is not a thing
- * a person recognises. The daily ads pull keeps each advertisement's name beside its id, so
- * the name is looked up there; the newest day's name wins, because an advertisement can be
- * renamed. An id with no row — an advertisement from an account that is not connected — is
- * simply absent from the answer, and the caller shows the id.
+ * a person recognises. The figures kept from when the ad accounts were connected (until
+ * 2026-12-22) hold each advertisement's name beside its id; the newest day's name wins. One made
+ * since is called by its headline, which Meta sends with the customer's message and the
+ * conversation keeps. An id with neither is absent from the answer, and the caller shows the id.
  *
  * Never throws. A name is a courtesy; failing to fetch one must not take the figures with it.
  */
@@ -149,10 +149,25 @@ export async function adNames(ids: (string | null | undefined)[]): Promise<Map<s
     .limit(PAGE * 2);
   if (error) {
     console.error("อ่านชื่อโฆษณาไม่สำเร็จ:", error.message);
-    return names;
   }
   for (const r of (data ?? []) as { ad_id: string; ad_name: string | null }[]) {
     if (r.ad_name && !names.has(r.ad_id)) names.set(r.ad_id, r.ad_name);
+  }
+  const unnamed = wanted.filter((id) => !names.has(id));
+  if (!unnamed.length) return names;
+  const titles = await supabaseAdmin()
+    .from("ins_conversations")
+    .select("ad_id, title:referral->>ad_title, started_at")
+    .in("ad_id", unnamed)
+    .not("referral->>ad_title", "is", null)
+    .order("started_at", { ascending: false })
+    .limit(PAGE);
+  if (titles.error) {
+    console.error("อ่านพาดหัวโฆษณาไม่สำเร็จ:", titles.error.message);
+    return names;
+  }
+  for (const r of (titles.data ?? []) as unknown as { ad_id: string; title: string | null }[]) {
+    if (r.title && !names.has(r.ad_id)) names.set(r.ad_id, r.title);
   }
   return names;
 }

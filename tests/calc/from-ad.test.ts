@@ -67,6 +67,18 @@ describe("what the advertisement was selling", () => {
     expect(await productFromAd({ ref: "summer-sale" }, undefined)).toBeUndefined();
   });
 
+  it("is read from the headline Meta sends, for an advertisement made since the ad accounts were disconnected", async () => {
+    expect(await productFromAd({ ad_id: "new", ad_title: "iHealthy Ultra เหมาจ่าย" }, undefined))
+      .toEqual({ product: "ihealthy", from: "ad_title" });
+    expect(await productFromAd({ ad_id: "new", ad_title: "โปรโมชั่นเดือนนี้" }, undefined)).toBeUndefined();
+  });
+
+  it("lets the kept name outrank the headline", async () => {
+    adRows = [{ ad_name: "3", campaign_name: "Studio iHealthy" }];
+    expect(await productFromAd({ ad_id: "old", ad_title: "Life Protect x 2" }, undefined))
+      .toEqual({ product: "ihealthy", from: "ad_name" });
+  });
+
   it("does not break the conversation when the figures cannot be read", async () => {
     // an unknown advertisement is a conversation that opens by asking which plan, which is
     // exactly where it opened before any of this existed
