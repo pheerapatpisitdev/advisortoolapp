@@ -28,7 +28,7 @@ export const runtime = "nodejs";
 
 /**
  * Every stored picture the poster names belongs to a piece the caller may see, and its logo is one
- * they may use. A campaign claim ad (format "ad", Ads Studio) is the owner's alone: null draws,
+ * they may use. An old claim ad (format "ad", from Ads Studio) is the owner's alone: null draws,
  * a Response is the refusal.
  */
 async function mayDraw(spec: PosterSpec): Promise<Response | null> {

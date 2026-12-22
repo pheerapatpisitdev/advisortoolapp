@@ -1,7 +1,6 @@
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { monthSpend, spendSince } from "@/lib/ai/ledger";
 import { pageConnection } from "@/lib/facebook/connection";
-import { adAccounts } from "@/lib/facebook/ads-connection";
 import { SUBSCRIBED_FIELDS } from "@/lib/facebook/oauth";
 import { tablesMeta } from "@/calc/plans/tables-meta";
 import { daysUntil } from "@/calc/calendar";
@@ -57,8 +56,6 @@ export interface Overview {
 
 /** far enough ahead that new rates can be asked for without anybody hurrying */
 const EXPIRY_WARNING_DAYS = 60;
-/** one missed daily pull plus a day of grace */
-const ADS_STALE_MS = 2 * 86_400_000;
 
 /**
  * The webhook subscriptions, in the owner's words.
@@ -101,7 +98,7 @@ export async function readOverview(): Promise<Overview> {
    * same morning, and neither page could say why.
    */
   const now = new Date();
-  const [connection, open, conversations, spend, settings, ads, newestAd] = await Promise.all([
+  const [connection, open, conversations, spend, settings] = await Promise.all([
     orFailed("เพจ", () => pageConnection()),
     orFailed("คำถามค้างตอบ", () => openQuestions(1)),
     orFailed("บทสนทนา", () => conversationsSince(rangeStart("7d", now))),
@@ -109,10 +106,6 @@ export async function readOverview(): Promise<Overview> {
     orFailed("งบ AI", async () =>
       must(await supabase.from("ins_ai_settings").select("monthly_budget_thb").maybeSingle()) as
         { monthly_budget_thb: number | null } | null),
-    orFailed("บัญชีโฆษณา", () => adAccounts()),
-    orFailed("ตัวเลขโฆษณา", async () =>
-      must(await supabase.from("ins_ad_daily").select("fetched_at").order("fetched_at", { ascending: false }).limit(1).maybeSingle()) as
-        { fetched_at: string } | null),
   ]);
 
   const week = conversations === FAILED ? null : summarise(conversations, "7d", now);
@@ -189,44 +182,12 @@ export async function readOverview(): Promise<Overview> {
     });
   }
 
-  /**
-   * The advertising figures, last and gently: nothing here stops the bot answering. The two
-   * states worth a line are "never connected" and "connected but the daily pull has stopped",
-   * because the second looks exactly like the first from the ADS page's table.
-   */
-  if (ads === FAILED) {
-    attention.push({
-      id: "ads", urgency: "wait",
-      title: "ตรวจบัญชีโฆษณาไม่สำเร็จ ลองเปิดใหม่",
-      detail: "ระบบอ่านสถานะการเชื่อมบัญชีโฆษณาไม่ได้ในครั้งนี้ — ไม่ได้แปลว่าหลุดการเชื่อม",
-      href: "/admin/ads", action: "ดูหน้าโฆษณา",
-    });
-  } else if (ads.length === 0) {
-    attention.push({
-      id: "ads", urgency: "wait",
-      title: "ยังไม่ได้เชื่อมบัญชีโฆษณา",
-      detail: "หน้าโฆษณาจะบอกได้ว่าโฆษณาแต่ละชิ้นได้ลูกค้ากี่คน ตกคนละกี่บาท",
-      href: "/admin/ads", action: "ไปเชื่อม",
-    });
-  } else if (newestAd !== FAILED) {
-    const fetchedAt = newestAd?.fetched_at;
-    if (!fetchedAt || Date.now() - new Date(fetchedAt).getTime() > ADS_STALE_MS) {
-      attention.push({
-        id: "ads-stale", urgency: "wait",
-        title: fetchedAt ? "ตัวเลขโฆษณาค้างเกิน 2 วัน" : "ยังไม่เคยดึงตัวเลขโฆษณา",
-        detail: "ตัวดึงรายวันอาจติดขัด หรือการเชื่อมบัญชีโฆษณาหมดอายุ — กดดึงเองได้ที่หน้าโฆษณา",
-        href: "/admin/ads", action: "ไปดึง",
-      });
-    }
-  }
-
   /** Whatever else could not be read, said once, so a blank is never mistaken for a zero. */
   const unread = [
     conversations === FAILED && "ตัวเลขลูกค้า",
     open === FAILED && "คำถามค้างตอบ",
     spend === FAILED && "ค่า AI",
     settings === FAILED && "งบ AI",
-    newestAd === FAILED && "วันที่ดึงตัวเลขโฆษณา",
   ].filter((x): x is string => Boolean(x));
   if (unread.length > 0) {
     attention.push({

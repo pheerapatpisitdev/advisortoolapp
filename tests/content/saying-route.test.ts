@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { ADS_MOVED } from "@/lib/content/prompt";
 
 const quota = vi.hoisted(() => ({ takeRound: vi.fn(async () => ({ ok: true, paidBy: "staff" })) }));
 const run = vi.hoisted(() => ({ writeSaying: vi.fn(async () => ({ ok: true, items: [], costThb: 0, missing: 0 })) }));
@@ -32,8 +33,8 @@ describe("a คำคม round", () => {
     expect(quota.takeRound).not.toHaveBeenCalled();
   });
 
-  it("refuses an ad: a saying sells nothing, and ads moved to Ads Studio", async () => {
-    expect(await (await post({ source: "topic", topic: "life", count: 1, format: "ad" })).json()).toEqual({ ok: false, error: "โฆษณาย้ายไปทำใน Ads Studio แล้ว" });
+  it("refuses an ad: a saying sells nothing, and the app no longer writes ads (2026-12-22)", async () => {
+    expect(await (await post({ source: "topic", topic: "life", count: 1, format: "ad" })).json()).toEqual({ ok: false, error: ADS_MOVED });
     expect(quota.takeRound).not.toHaveBeenCalled();
   });
 });

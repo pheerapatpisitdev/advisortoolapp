@@ -271,11 +271,10 @@ export const ADMIN_SECTIONS: MenuGroup[] = [
     ],
   },
   {
-    title: "ช่องทางและโฆษณา", icon: "megaphone",
+    title: "ช่องทาง", icon: "megaphone",
     links: [
       { href: "/admin/pages", label: "เพจและช่องทาง", icon: "flag", hue: "#3a3784", keywords: "เชื่อมต่อ facebook เฟซบุ๊ก messenger meta" },
       { href: "/admin/line", label: "LINE OA", icon: "send", hue: "#334084", keywords: "ไลน์" },
-      { href: "/admin/ads", label: "โฆษณา", icon: "megaphone", hue: "#5b2e80", keywords: "facebook meta แคมเปญ" },
     ],
   },
   {
@@ -432,8 +431,6 @@ export function studioMenu(who?: Who | null): MenuGroup[] {
     // ถอดรูปเป็น prompt (/studio/describe) stood here 2026-10-08 to 2026-12-15 (owner chose ก): the brief field
     // of every form that draws has the same button. The page stays, opened from the history on /home, and its
     // switch stays on: switched off, it would close those buttons too (api/content-describe).
-    // puts an ad piece on Facebook as a paused ad: spends the owner's ad account, so the owner's alone (2026-10-04)
-    ...(who?.owner ? [{ href: "/studio/ads", label: "Ads Studio", icon: "megaphone" as const, hue: "#352f80", logo: "ad" as const }] : []),
   ];
   const keep: MenuLink[] = [
     // the calendar is every agent's: a Page's for the staff who post to it (owner, 2026-09-27), a

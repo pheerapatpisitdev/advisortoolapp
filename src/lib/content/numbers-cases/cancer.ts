@@ -14,7 +14,6 @@ export const cancerNumbers = definePlan<{ sex: Sex; age: number; tier: number }>
     { sex: "M", age: 35, tier: 4 },
     { sex: "F", age: 45, tier: 4 },
   ],
-  ladder: { term: "จ่ายเบี้ยถึงอายุ 99", firstYear: true, rungs: [{ tier: 1 }, { tier: 2 }, { tier: 4 }, { tier: 6 }] },
   claims: [
     "เจอมะเร็งระยะแรกก็ได้เงินก้อน",
     "นอนโรงพยาบาลรับชดเชยรายวัน",

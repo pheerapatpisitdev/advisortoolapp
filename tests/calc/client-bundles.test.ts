@@ -4,7 +4,7 @@ import { build } from "esbuild";
 import { expect, it } from "vitest";
 
 const calculators = ["EasyProtect", "IHealthy", "IShield", "LifeProtect", "LifeTreasure"];
-const studio = ["ContentStudio", "ads/WriteForm", "library/LibraryBoard", "prompt-story/PromptStoryBoard"];
+const studio = ["ContentStudio", "library/LibraryBoard", "prompt-story/PromptStoryBoard"];
 
 // Server actions are references in the browser. Only follow the imports that
 // can actually ship to the client, including shared UI and formatting helpers.

@@ -34,8 +34,8 @@ beforeEach(() => {
 });
 
 describe("the switches as stored (features.ts)", () => {
-  it("lists the nine tools, each once", () => {
-    expect(FEATURES.map((f) => f.label)).toEqual(["วิดีโอนำเสนอ", "วิดีโอโฆษณา", "คลิปเล่าเรื่อง", "คลิปตามโจทย์", "Organic Studio", "ภาพปกคลิป", "ถอดรูปเป็น prompt", "Ads Studio", "ถาม AI"]);
+  it("lists the eight tools, each once", () => {
+    expect(FEATURES.map((f) => f.label)).toEqual(["วิดีโอนำเสนอ", "วิดีโอโฆษณา", "คลิปเล่าเรื่อง", "คลิปตามโจทย์", "Organic Studio", "ภาพปกคลิป", "ถอดรูปเป็น prompt", "ถาม AI"]);
     expect(new Set(FEATURES.map((f) => f.key)).size).toBe(FEATURES.length);
   });
 

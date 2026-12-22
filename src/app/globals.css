@@ -854,7 +854,6 @@ body:has(.theme-legacy) {
 .tool-logo-og { background: #001e36; color: #31a8ff; } /* Organic Studio */
 .tool-logo-th { background: #330000; color: #ff9a00; } /* ภาพปกคลิป */
 .tool-logo-dp { background: #49021f; color: #ff3366; } /* ถอดรูปเป็น prompt */
-.tool-logo-ad { background: #2e001f; color: #ff61f6; } /* Ads Studio */
 .tool-logo-ca { background: #002b26; color: #2fe0c3; } /* ปฏิทินโพสต์ */
 .tool-logo-hk { background: #2a2400; color: #f5d000; } /* คลังสูตรประโยคเปิด */
 .tool-logo-pe { background: #0f2e1c; color: #4fd18b; } /* คลังบุคคล */

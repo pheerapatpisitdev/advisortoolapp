@@ -19,7 +19,7 @@ vi.mock("@/lib/ai/client", async () => {
 
 /** the advertisement figures Meta sends back, where an advertisement carries its own name */
 let adRows: { ad_name?: string; adset_name?: string; campaign_name?: string }[] = [];
-/** and what was said by hand about an advertisement, at /admin/ads */
+/** and what was said by hand about an advertisement */
 let paired: { product: string }[] = [];
 vi.mock("@/lib/supabase/admin", () => ({
   supabaseAdmin: () => ({

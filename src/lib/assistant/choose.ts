@@ -12,7 +12,7 @@ export type Product = "lifeprotect" | "ihealthy" | "legacy" | "ishield" | "plb";
  * whole of the customer's first message, and a ref the reader does not know fails the way
  * every silent failure does — the customer is asked which plan, exactly as if the link had
  * never been set. Three of the four already answered to their own English name; this one had
- * none, so it has one. Whatever /admin/ads offers to copy has to be a word this list knows.
+ * none, so it has one. The plan's name in an ad's headline has to be a word this list knows too (from-ad.ts).
  */
 const NAMES: [Product, RegExp][] = [
   ["plb", /protection\s*life|\bplb\b|โพรเทคชั่น\s*ไลฟ์|พีแอลบี/i],

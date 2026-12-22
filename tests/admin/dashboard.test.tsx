@@ -17,7 +17,7 @@ describe("admin menu search", () => {
   });
 
   it("prefers the page over its heading and still accepts a group name", () => {
-    expect(find("โฆษณา")).toEqual(["/admin/ads"]);
+    expect(find("line")).toEqual(["/admin/line"]);
     expect(find("ตั้งค่าระบบ")).toEqual(["/admin/switches", "/admin/connections", "/admin/ai", "/admin/telegram"]);
   });
 });

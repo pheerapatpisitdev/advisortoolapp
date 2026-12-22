@@ -10,10 +10,9 @@ import { ceilingBeforeRound } from "@/lib/content/ceiling";
 import { OutOfTime, deadline, within, type Deadline } from "@/lib/content/deadline";
 import { pickLook } from "@/lib/content/look-pick";
 import { clientIp, limiter } from "@/lib/assistant/rate-limit";
-import { AD_LIMITS, adOwnerLines, briefWithoutPremiums } from "@/lib/content/ads";
 import { briefFor } from "@/lib/content/brief";
 import { parseTemplatize, templatizeMessages } from "@/lib/content/hooks";
-import { langOf, type ContentOutput, type Lang } from "@/lib/content/output";
+import { langOf, type ContentOutput } from "@/lib/content/output";
 import { englishOutput } from "@/lib/content/lang";
 import { isLogoSpot } from "@/lib/content/logo";
 import { roundLogo } from "@/lib/content/logo-store";
@@ -35,19 +34,14 @@ import { writeSaying, type SayingWriteInput } from "@/lib/content/saying-run";
 import { writeDraft, type DraftWriteInput } from "@/lib/content/draft-run";
 import { writeRecruit, type RecruitWriteInput } from "@/lib/content/recruit-run";
 import { proofread, type Fix } from "@/lib/content/proofread";
-import { ADS_MOVED, GOALS, LENGTHS, angleText, anglesFor, MAX_FACT, MAX_READER, settleExpat, type AngleId, type Format, type GoalId, type Length } from "@/lib/content/prompt";
+import { ADS_MOVED, GOALS, LENGTHS, angleText, MAX_FACT, MAX_READER, settleExpat, type AngleId, type Format, type GoalId, type Length } from "@/lib/content/prompt";
 import {
   DEFAULT_CONTENT_CAP_THB, addHookTemplate, contentCap, deleteHookTemplate, contentSpentThisMonth, countByStatus, countHookUse, deleteContent, getContent,
   getHookTemplate, hasFormulaFrom, holdContentBudget, hookMenu, isContentStatus, listContent, listWords, recentLooks, releaseContentBudget, removeBackground,
   saveBackground, saveContent, saveOutputIf, setFixes, setStatus, recentHooks, usedHooks, type ContentItem, type ContentStatus, type Flags,
 } from "@/lib/content/store";
-import { DISCLAIMER, UnreadableReply, headlines, plan, write, writeLongAds, writeNumbersAds, writeShortAds } from "@/lib/content/write";
-import { adAge, adPick } from "@/lib/ads/headline-input";
-import { adKind, adSub, type AdKind, type KnowledgeSub } from "@/lib/ads/ad-kind";
-import { kindSteer } from "@/lib/content/ad-kinds";
-import { adFactsPlan, numbersAdFigures } from "@/lib/content/ad-figures";
-import { hasLadder, headlineFigures, headlineOwner, headlineSheet, otherPeople, premiumTable, restatedFigures, tableText, type HeadlinePick, type PremiumTable } from "@/lib/content/premium-table";
-import { NUMBERS_CLOSING, NUMBERS_CLOSING_EN, numbersBody, numbersPoster, numbersYardstick, type NumberSheet } from "@/lib/content/numbers";
+import { DISCLAIMER, UnreadableReply, headlines, plan, write } from "@/lib/content/write";
+import { NUMBERS_CLOSING, NUMBERS_CLOSING_EN, numbersBody, numbersPoster, numbersYardstick } from "@/lib/content/numbers";
 import { numberSheets, numbersReady } from "@/lib/content/numbers-plans";
 import { OVERHEAD_THB, PAINTERS, painterFor, writerOf } from "@/lib/content/models";
 import { maybeOnPage, onPage, publishView } from "@/lib/content/publish-label";
@@ -55,11 +49,8 @@ import { CLIP_HREF, forClient } from "@/lib/content/clip";
 import { CONCURRENT, clear, move, refused, withdraw } from "@/lib/content/publish-flow";
 import { MIN_AHEAD_MS } from "@/lib/facebook/publish";
 import { can, paysNothing } from "@/lib/auth/access";
-import { myPages, projectPage } from "@/lib/auth/pages";
+import { projectPage } from "@/lib/auth/pages";
 import { getViewer, requireMember, requireStaff } from "@/lib/auth/viewer";
-import { getCampaign, listCampaignPieces, type AdCampaign } from "@/lib/ads/campaign-store";
-import { contactBlock, getPageContact } from "@/lib/ads/page-contact";
-import { campaignLang } from "@/lib/ads/campaign-lang";
 import { allowanceOf, takeRound } from "@/lib/auth/quota";
 import { chargeFixed, payRound } from "@/lib/wallet/round";
 import { quoted } from "@/lib/ai/activity-alert";
@@ -70,7 +61,7 @@ import { closedFor } from "@/lib/switches/store";
 import { writeHoldThb } from "@/lib/wallet/money";
 
 /** the kind of piece a ✍️ round wrote, for the owner's Telegram */
-const TOPIC_FORMAT: Record<string, string> = { post: "โพสต์", script: "สคริปต์คลิป", ad: "แอด" };
+const TOPIC_FORMAT: Record<string, string> = { post: "โพสต์", script: "สคริปต์คลิป" };
 
 /** the words a คำคม round is written from, whichever way they were given */
 function sayingWords(source: unknown): string {
@@ -108,7 +99,7 @@ const OUT_OF_TIME = "รอบนี้ใช้เวลานานเกิ�
 
 /**
  * A round of writing's time (deadline.ts): the planner's share, and what is kept back at the end
- * to save the pieces — five posts, or six ads, one row each, and the hold given back.
+ * to save the pieces — five posts, one row each, and the hold given back.
  */
 const PLAN_MS = 50_000;
 const SAVE_MS = 20_000;
@@ -145,25 +136,6 @@ export interface GenerateInput {
   page?: string;
   /** written in English for expats in Thailand — held only for an iHealthy Ultra post (settleExpat) */
   expat?: boolean;
-  /**
-   * An ad is written into a campaign (Ads Studio): of what is sent, only this, `count` (1–4),
-   * `angle` and `custom`, `reader`, `age`, `sex` and `rung` are read — the campaign's product, Page, focus,
-   * voice and writer stand in for the rest.
-   */
-  campaignId?: string;
-  /** an ad's: the age its premium table is priced at, a whole year from 0 to 80; 30 when absent or not a number */
-  age?: number;
-  /** an ad's: whose premium the headline shows; anything but "M" is a woman's */
-  sex?: "F" | "M";
-  /** an ad's: the row of the table (an index into its rows) the headline names; the middle one when absent or off it */
-  rung?: number;
-  /**
-   * an ad's kind (spec 2026-10-06): "long" (the long ad with its premium table), "numbers",
-   * "knowledge" or "story"; anything else is "long" (adKind)
-   */
-  kind?: string;
-  /** a knowledge ad's: "myth", "faq" or "checklist"; anything else a myth (adSub) */
-  sub?: string;
 }
 
 /** who an English round talks to when the owner names nobody */
@@ -212,94 +184,25 @@ function roundResult(r: { items: ContentItem[]; failed: boolean }, planned: numb
   return { ok: true, items, costThb, missing: Math.max(0, planned - items.length) };
 }
 
-/** how many long ads one press of สร้าง writes */
-const AD_MAX = 4;
-/** an ad round's campaign, the table its figures come from, and the row and sex its headline names */
-interface AdRound {
-  campaign: AdCampaign;
-  table: PremiumTable;
-  age: number;
-  pick: Partial<HeadlinePick>;
-  /** "en" for iHealthy Ultra on an Expat Page (campaignLang, spec 2026-10-06); Thai otherwise */
-  lang: Lang;
-  /** what kind of ad the round writes (ad-kind.ts), and a knowledge ad's sub-kind */
-  kind: AdKind;
-  sub?: KnowledgeSub;
-  /** the headline's own sheet (headlineSheet): a ตัวเลขชัดๆ ad's figures; null when it cannot be priced */
-  sheet: NumberSheet | null;
-  /** an iHealthy round's headline plan, whose benefits its brief stresses (ihealthy-ad.ts); absent for any other plan */
-  adPlan?: string;
-}
-
-export async function generateContent(given: GenerateInput): Promise<GenerateResult> {
+export async function generateContent(input: GenerateInput): Promise<GenerateResult> {
   const viewer = await requireMember();
-  // switched off by the Super Admin (เปิด-ปิดฟังก์ชัน); an ad is the owner's, who is never refused
+  // switched off by the Super Admin (เปิด-ปิดฟังก์ชัน)
   const closed = await closedFor(viewer, "write");
   if (closed) return { ok: false, error: closed };
-  let input = given;
-  // an ad is the owner's, written into a campaign: what the campaign holds replaces what was sent
-  let ad: AdRound | null = null;
-  if (input.format === "ad") {
-    if (!input.campaignId) return { ok: false, error: ADS_MOVED };
-    // a claim ad is written from the papers the claim form read (/api/content-claim), never here
-    if (adKind(input.kind) === "claim") return { ok: false, error: "รีวิวเคลมสร้างจากเอกสารในฟอร์มรีวิวเคลมเท่านั้น" };
-    try {
-      await requireStaff("owner");
-    } catch (e) {
-      return { ok: false, error: e instanceof Error ? e.message : "ไม่มีสิทธิ์ใช้ส่วนนี้" };
-    }
-    let campaign;
-    try {
-      campaign = await getCampaign(input.campaignId);
-    } catch (e) {
-      console.error("campaign not read:", e);
-      return { ok: false, error: "อ่านแคมเปญไม่ได้ ลองใหม่อีกครั้งนะครับ" };
-    }
-    if (!campaign) return { ok: false, error: "ไม่พบแคมเปญนี้" };
-    // a campaign whose Page was disconnected since can be read but not written into
-    if (!(await myPages()).some((p) => p.pageId === campaign.pageId)) return { ok: false, error: "เพจนี้ไม่ได้เชื่อมกับระบบแล้ว" };
-    const age = adAge(input.age);
-    // the campaign's language is derived, never sent: iHealthy Ultra on an Expat Page is English
-    const adLang = campaignLang(campaign.planHref, campaign.pageId);
-    // a plan with no table at all is not a matter of age
-    if (!hasLadder(campaign.planHref, adLang)) return { ok: false, error: "แบบประกันนี้ยังไม่มีตารางเบี้ยสำหรับแอด" };
-    // an age the plan prices on no rung is said before anything is counted or held (review focus 1)
-    const table = premiumTable(campaign.planHref, age, undefined, adLang);
-    if (!table) return { ok: false, error: `อายุ ${age} ปี แบบนี้คิดเบี้ยไม่ได้ ลองอายุอื่น` };
-    const pick = adPick(input.sex, input.rung);
-    const kind = adKind(input.kind);
-    // the headline's sheet, settled as headlineFigures settles it: a ตัวเลขชัดๆ ad is its figures,
-    // and one that cannot be priced is refused here, before anything is counted (spec 2026-10-06)
-    const head = headlineSheet(campaign.planHref, age, pick, undefined, adLang);
-    if (kind === "numbers" && !head) return { ok: false, error: "แบบนี้คิดเบี้ยที่อายุ/เพศนี้ไม่ได้" };
-    const adPlan = adFactsPlan(campaign.planHref, head?.rung);
-    // headlineFigures and headlineOwner settle a rung off the table to the middle row
-    ad = { campaign, table, age, pick, lang: adLang, kind, sub: adSub(kind, input.sub), sheet: head?.sheet ?? null, ...(adPlan ? { adPlan } : {}) };
-    // only the count, the angle, the reader, the age and the headline's pick are read from the browser: everything
-    // else is the campaign's, its writer too. The angle settles below (settleExpat), against
-    // what an ad's menu offers, so ตัวเลขชัดๆ — a post's — becomes the AI's pick.
-    input = {
-      href: campaign.planHref, format: "ad", angle: given.angle, custom: given.custom ?? "", length: null,
-      count: Math.min(AD_MAX, Math.max(1, Math.round(Number(given.count) || 1))), reader: given.reader,
-      hookTemplateId: null, page: campaign.pageId, theme: campaign.theme ?? undefined, campaignId: campaign.id,
-      writer: campaign.writer ?? undefined,
-    };
-  }
+  // ads are no longer written here: Ads Studio was removed 2026-12-22 (owner)
+  if (input.format === "ad") return { ok: false, error: ADS_MOVED };
   // the round's time starts with the request: the planner, the writers and the saves all fit in it
   const clock = deadline();
   // the tick holds only for an iHealthy Ultra post; anything else sent with it is written in Thai
-  // an English campaign's round is English (campaignLang), its angle one the English ad menu offers;
-  // settleExpat holds the Organic tick to a post, as it always did
-  const settled = ad?.lang === "en" ? englishAd(input.href, input.angle) : settleExpat(input);
+  const settled = settleExpat(input);
   const { expat } = settled;
   const lang = expat ? "en" : "th";
-  // an iHealthy ad round's brief stresses what its headline plan's yearly limit pays for (ihealthy-ad.ts)
-  const brief = briefFor(input.href, undefined, ad?.adPlan ? { expat, adPlan: ad.adPlan } : { expat });
+  const brief = briefFor(input.href, undefined, { expat });
   if (!brief) return { ok: false, error: "ไม่พบผลิตภัณฑ์นี้" };
-  if (!["post", "script", "ad"].includes(input.format)) return { ok: false, error: "เลือกประเภทงานก่อนนะครับ" };
+  if (!["post", "script"].includes(input.format)) return { ok: false, error: "เลือกประเภทงานก่อนนะครับ" };
   // ตัวเลขชัดๆ asked where it cannot be priced is refused below, as it always was, rather than
   // quietly swapped for the AI's pick — settleExpat keeps only what the menu offers
-  const angle: AngleId = settled.angle || (input.angle === "numbers" && !ad ? "numbers" : "");
+  const angle: AngleId = settled.angle || (input.angle === "numbers" ? "numbers" : "");
   const length = input.format === "script" && LENGTHS.some((l) => l.id === input.length) ? input.length : null;
   const loop = input.format === "script" && Boolean(input.loop);
   const formula = formulaOf(input, input.format);
@@ -307,8 +210,7 @@ export async function generateContent(given: GenerateInput): Promise<GenerateRes
   const count = Math.min(MAX_PIECES, Math.max(1, Math.round(Number(input.count) || 1)));
   const reader = (input.reader ?? "").trim().slice(0, MAX_READER) || (expat ? EXPAT_READER : "");
   const goal: GoalId = GOALS.some((g) => g.id === input.goal) ? input.goal! : "";
-  // an ad is a stranger's first sight of the page: no true story in it, and no goal but a chat
-  const fact = input.format === "ad" ? "" : (input.fact ?? "").trim().slice(0, MAX_FACT);
+  const fact = (input.fact ?? "").trim().slice(0, MAX_FACT);
   // the owner's story is the one other place a number may come from
   const yardstick = fact ? `${brief.text}\n${fact}` : brief.text;
   const theme = (THEMES as readonly string[]).includes(input.theme ?? "") ? (input.theme as Theme) : null;
@@ -369,8 +271,8 @@ export async function generateContent(given: GenerateInput): Promise<GenerateRes
       ]);
       const avoid = [...new Set([...recent, ...used])];
       // no formula chosen: the planner picks one for each piece from a short menu. The library is
-      // Thai, so an English round and an ad (which has its own planner call) keep writing their own
-      const menu = !template && lang !== "en" && input.format !== "ad" && angle !== "numbers" ? await hookMenu(project.pageId) : [];
+      // Thai, so an English round keeps writing its own
+      const menu = !template && lang !== "en" && angle !== "numbers" ? await hookMenu(project.pageId) : [];
       const told = angleText(angle, custom);
 
       // ตัวเลขชัดๆ: every figure from the engine, only the headline from a model (spec 2026-09-24)
@@ -400,71 +302,6 @@ export async function generateContent(given: GenerateInput): Promise<GenerateRes
           };
         });
         return roundResult(await saveAll(rows, project.pageId), count, 0);
-      }
-
-      if (ad) {
-        const { campaign, table, age, pick, kind, sub } = ad;
-        // the planner and the writer never see the brief's premium samples to copy (2026-10-05);
-        // the numbers check below still measures against the whole brief
-        const shownBrief = briefWithoutPremiums(brief.text);
-        // whose ad it is goes to the planner too: its hooks become the openings
-        const owner = headlineOwner(table, pick);
-        const focus = (campaign.hint ?? "").trim().slice(0, MAX_CUSTOM);
-        // the Page's contacts are read before anything is paid for: a round that cannot place
-        // them fails whole rather than writing ads that send nobody anywhere. The campaign's
-        // earlier headlines only steer the planner, so a read of them that fails is left out.
-        const [earlier, pageContact] = await Promise.all([
-          listCampaignPieces(campaign.id).catch((e) => {
-            console.error("campaign pieces not read for the planner:", e);
-            return [] as ContentItem[];
-          }),
-          getPageContact(campaign.pageId),
-        ]);
-        // the campaign's earlier headlines first, so the planner's cut of the list keeps them
-        const heads = earlier.flatMap((p) => (p.output.hooks[0] ? [p.output.hooks[0]] : []));
-        // a shorter kind tells the planner what it plans for; the long ad's planner is told as it always was
-        const steer = kind === "long" ? "" : kindSteer(kind, sub, lang);
-        const planned = await plan(
-          { brief: shownBrief, count, angle: [[focus, told].filter(Boolean).join(" — "), adOwnerLines(owner.line, lang), steer].filter(Boolean).join("\n"), avoid: [...heads, ...avoid], template: null, reader, goal: "", fact: "", lang },
-          { budgetMs: clock.budget(PLAN_MS, WRITE_TRY_MS + SAVE_MS) },
-        );
-        const contact = contactBlock(pageContact, lang);
-        const ctx = { table: tableText(table), headline: headlineFigures(table, pick), owner: owner.line, contact, reader, focus, voice: (campaign.brandVoice ?? "").trim() };
-        // every figure the ad carries is the code's: kept on the piece, an edit is checked against
-        // them again (review focus 2) — the contacts too, whose Line ID and m.me link have digits
-        // an iHealthy ad's benefit amounts are in its round's brief only: kept with its figures, an edit is checked against them too
-        const facts = ad.adPlan ? brief.text.split("\n").filter((l) => /^- /.test(l) && /\d/.test(l)).join("\n") : "";
-        // the kind's own figures: the long ad's table and headline; a ตัวเลขชัดๆ ad's sheet; the others' none but the contacts
-        const numbers = kind === "numbers" && ad.sheet ? numbersAdFigures(ad.sheet, theme, lang) : null;
-        const figures = kind === "long"
-          ? `${ctx.table}\n${ctx.headline}\n${contact}${facts ? `\n${facts}` : ""}`
-          : [numbers?.figures ?? "", contact, facts].filter(Boolean).join("\n");
-        const writeArgs = { brief: shownBrief, plans: planned.plans, ctx, prefer: writeWith, clock, saveMs: SAVE_MS, lang: lang as Lang };
-        // a ตัวเลขชัดๆ round's headlines come from the numbers headline call, written alongside the openings
-        const [written, numberHeads] = await Promise.all([
-          kind === "long" ? writeLongAds(writeArgs)
-            : numbers ? writeNumbersAds({ ...writeArgs, body: numbers.body, poster: { ...numbers.poster, ...(logo ? { logo } : {}) } })
-              : writeShortAds({ ...writeArgs, kind: kind === "story" ? "story" : "knowledge", ...(sub ? { sub } : {}) }),
-          numbers && ad.sheet ? headlines(planned.plans.map(() => ad.sheet!), { budgetMs: clock.budget(PLAN_MS, SAVE_MS), lang, max: AD_LIMITS.headline }) : Promise.resolve(null),
-        ]);
-        const planShare = (planned.costThb + (numberHeads?.costThb ?? 0)) / written.pieces.length;
-        const rows = written.pieces.map((w, i) => {
-          const said = numberHeads ? { ...w.output, hooks: [numberHeads.lines[i].headline] } : w.output;
-          const kindOf = w.output.ad?.kind ? { kind: w.output.ad.kind, ...(w.output.ad.sub ? { sub: w.output.ad.sub } : {}) } : {};
-          // an English ad is marked and carries the English regulator line, as an English post (lang.ts)
-          const output: ContentOutput = inTongue({ ...said, ad: { angle: w.output.ad?.angle ?? "", tone: "", reader, age, sex: owner.sex, head: owner.heading, ...kindOf }, figures });
-          const checked = flagsFor(output, lang, `${brief.text}\n${figures}`, words, null);
-          // the model's own words against the brief alone, and no premium of the table restated
-          // in them: the whole-text check above lets anything the code placed through
-          // …and no person of another sex or age than the one the headline prices
-          const restated = [...restatedFigures(w.modelText ?? "", brief.text, table), ...otherPeople(w.modelText ?? "", owner.sex, age, lang)];
-          return {
-            planHref: brief.product.href, format: "ad" as const, angle, length: null, output: dressed(output),
-            flags: { ...checked, numbers: [...new Set([...checked.numbers, ...restated])] },
-            rateVersion: brief.rateVersion, model: w.model, costThb: w.costThb + planShare, hookTemplateId: null, campaignId: campaign.id,
-          };
-        });
-        return roundResult(await saveAll(rows, project.pageId), count, written.budgetHit);
       }
 
       // the planner leaves the writers one try's time and the saves theirs; the writers take what
@@ -502,15 +339,6 @@ export async function generateContent(given: GenerateInput): Promise<GenerateRes
       if (hold) await releaseContentBudget(hold);
     }
   }, topic);
-}
-
-/**
- * An English campaign's round settled: English, and the angle only if the English ad menu
- * (anglesFor("ad", href, true)) offers it — anything else is the AI's pick, as settleExpat does.
- */
-function englishAd(href: string, angle: string): { expat: boolean; angle: AngleId } {
-  const offered = anglesFor("ad", href, true).some((a) => a.id === angle);
-  return { expat: true, angle: angle === "custom" || offered ? (angle as AngleId) : "" };
 }
 
 /** หาทีม: a round from a picked topic (src/lib/content/recruit.ts), under the plan form's hourly limit. */
@@ -702,7 +530,7 @@ export async function setContentStatus(id: string, status: ContentStatus): Promi
     await setStatus(id, status);
     // the card moves now; the formula is a model call of a few seconds, made once the answer
     // has gone back — awaited here, every ✓ใช้จริง waited on it and held the page's other actions
-    // an ad's headline is written for Ads Studio, not as an organic hook: it stays out of the library
+    // an old ad's headline (Ads Studio, removed 2026-12-22) is no organic hook: it stays out of the library
     const isAd = item.format === "ad" || Boolean(item.campaignId);
     // the library is everyone's menu, so only the team's ✓ใช้จริง adds to it (owner, 2026-10-11:
     // any member's hook went in unreviewed, and could not be taken out)

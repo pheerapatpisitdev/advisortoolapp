@@ -48,14 +48,14 @@ export interface HistItem {
 
 /** the rows as the reader hands them over; plan names already looked up */
 export interface HistSources {
-  pieces: { id: string; createdAt: string; format: string; planName: string; hook: string; campaignId: string | null }[];
+  pieces: { id: string; createdAt: string; format: string; planName: string; hook: string }[];
   /** ins_audit rows of putting pieces on a Page: post, schedule, reschedule, unschedule */
   posts: { id: string; at: string; action: string; pieceId: string | null; pageName: string | null; hook: string; when: string | null }[];
   videos: { id: string; createdAt: string; product: string | null; fhc: boolean; motion: boolean; customer: string; status: string; /** an ad clip (boardOf), วิดีโอโฆษณา */ ad?: boolean; /** a คลิปตามโจทย์'s brief */ brief?: string }[];
   customers: { id: string; createdAt: string; name: string; gaps: Gap[]; survey?: boolean }[];
   thumbnails: { id: string; createdAt: string }[];
   readings: { id: string; createdAt: string; summary: string }[];
-  sends: { id: string; createdAt: string; campaignId: string | null; campaignName: string | null; pageName: string | null; objective: string; budgetMinor: number; currency: string; error: string | null }[];
+  sends: { id: string; createdAt: string; campaignName: string | null; pageName: string | null; objective: string; budgetMinor: number; currency: string; error: string | null }[];
   entries: (Pick<WalletEntry, "id" | "kind" | "amountSatang" | "round" | "note" | "createdAt">)[];
 }
 
@@ -104,8 +104,9 @@ export function buildHistory(s: HistSources): HistItem[] {
       key: `piece-${p.id}`, kind: "studio", word: KIND_WORD.studio, at: p.createdAt,
       title: `${FORMAT_WORD[p.format] ?? "เขียนชิ้นงาน"} · ${p.planName}`,
       note: quoted(p.hook),
-      href: ad ? (p.campaignId ? `/studio/ads/${p.campaignId}` : "/studio/ads") : `/studio/write?open=${p.id}`,
-      action: "เปิด",
+      // Ads Studio was removed 2026-12-22 (owner): an old ad stays in the list, with nowhere to open
+      href: ad ? null : `/studio/write?open=${p.id}`,
+      action: ad ? null : "เปิด",
     });
   }
 
@@ -169,8 +170,8 @@ export function buildHistory(s: HistSources): HistItem[] {
       key: `send-${a.id}`, kind: "ads", word: KIND_WORD.ads, at: a.createdAt,
       title: `ยิงแอด ${a.objective === "leads" ? "ฟอร์มลูกค้า" : "Messenger"}${a.campaignName ? ` · ${a.campaignName}` : ""}`,
       note: [a.pageName, `${money(a.budgetMinor, a.currency)}/วัน`, a.error ? "ไม่สำเร็จ" : ""].filter(Boolean).join(" · "),
-      href: a.campaignId ? `/studio/ads/${a.campaignId}` : "/studio/ads",
-      action: "ผล",
+      href: null,
+      action: null,
     });
   }
 

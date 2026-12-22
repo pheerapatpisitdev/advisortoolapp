@@ -46,21 +46,6 @@ export interface PricedPlan {
   caseCount: number;
   /** case i priced today with these claim lines, or null when the engine cannot price it */
   price: (i: number, claims: string[], today: Date) => NumberSheet | null;
-  /** the rungs of the ad's premium table; absent when the plan has none */
-  ladder?: {
-    /** the term as the table says it, before lifelong() */
-    term: string;
-    /** the premium rises with age, so the table says เบี้ยปีแรก */
-    firstYear: boolean;
-    /**
-     * what every price in the table includes, when the plan is sold as a package whose sheets
-     * do not say so themselves; printed once, in brackets, under the table's head line
-     */
-    note?: string;
-    rungs: number;
-    /** rung r for this sex and age, priced with the plan's own claims, or null when the engine will not sell it */
-    price: (rung: number, sex: "M" | "F", age: number, today: Date) => NumberSheet | null;
-  };
 }
 
 /** A plan's cases and pricing, typed in its own file and erased to a PricedPlan here. */
@@ -70,26 +55,12 @@ export function definePlan<C>(p: {
   /** fixed wording the owner approved, used as written */
   claims: string[];
   price: (c: C, claims: string[], today: Date) => NumberSheet | null;
-  /** the rungs of the premium table (four; Life Protect's six): the case fields besides sex and age */
-  ladder?: { term: string; firstYear: boolean; note?: string; rungs: Omit<C, "sex" | "age">[] };
 }): PricedPlan {
-  const { ladder } = p;
   return {
     product: p.product,
     claims: p.claims,
     caseCount: p.cases.length,
     price: (i, claims, today) => p.price(p.cases[i], claims, today),
-    ...(ladder
-      ? {
-          ladder: {
-            term: ladder.term,
-            firstYear: ladder.firstYear,
-            ...(ladder.note ? { note: ladder.note } : {}),
-            rungs: ladder.rungs.length,
-            price: (rung, sex, age, today) => p.price({ ...ladder.rungs[rung], sex, age } as C, p.claims, today),
-          },
-        }
-      : {}),
   };
 }
 
@@ -143,12 +114,7 @@ export const FALLBACK_HEADLINES = [
   "ความคุ้มครองก้อนใหญ่ ในเบี้ยที่จ่ายไหว",
   "เช็กให้ชัด ก่อนตัดสินใจ",
 ];
-/**
- * A ตัวเลขชัดๆ ad's fallbacks (Ads Studio, spec 2026-10-06): its headline is Meta's, which shows 27
- * characters (AD_LIMITS.headline), so every one of these fits that.
- */
-export const FALLBACK_AD_HEADLINES = ["ตัวเลขจริง ไม่ต้องเดา", "เช็กตัวเลขก่อนตัดสินใจ", "ดูตัวเลขให้ชัดก่อน"];
-export const FALLBACK_AD_HEADLINES_EN = ["Real numbers, no guessing", "Check the numbers first", "See the real figures"];
+/** the same for an English round */
 export const FALLBACK_HEADLINES_EN = [
   "Real numbers, no guessing",
   "Big medical cover, a premium you can plan for",
@@ -160,8 +126,7 @@ const FALLBACK_PICTURE_EN = "A Western (European) adult living in Thailand revie
 const THAI = /[\u0E00-\u0E7F]/;
 
 /** One call for the whole round: a headline and a picture line per sheet, from the cheap model. */
-/** `max`: the headline's length in characters — 60 for an Organic post, 27 for an ad's Meta headline */
-export function headlineMessages(sheets: NumberSheet[], lang: Lang = "th", max = 60): ChatMessage[] {
+export function headlineMessages(sheets: NumberSheet[], lang: Lang = "th"): ChatMessage[] {
   const list = sheets.map((s, i) => `ชิ้นที่ ${i + 1}: ${s.product} · ${s.who} · ${s.claims.join(" · ")}`).join("\n");
   return [
     {
@@ -170,7 +135,7 @@ export function headlineMessages(sheets: NumberSheet[], lang: Lang = "th", max =
         // an English round is not opened by asking for a Thai headline (final review, 2026-10-02)
         lang === "en" ? "You write English Facebook post headlines for a life insurance agent in Thailand." : "คุณเขียนพาดหัวโพสต์เฟซบุ๊กภาษาไทยให้ตัวแทนประกันชีวิต",
         "ใต้พาดหัว ระบบจะวางตัวเลขเบี้ยและทุนให้เอง พาดหัวมีหน้าที่ทำให้คนหยุดอ่านตัวเลข",
-        `กติกา: ห้ามมีตัวเลขใดๆ ทั้งเลขอารบิกและเลขไทย · ยาวไม่เกิน ${max} ตัวอักษร · ห้ามสัญญาเกินข้อมูลที่ให้ · ห้ามใช้คำว่าถูกที่สุด ดีที่สุด การันตี · ห้ามอ้างว่าคุ้มครองครบ ครบจบ หรือทุกอย่าง — ทุกแบบมีข้อยกเว้น`,
+        `กติกา: ห้ามมีตัวเลขใดๆ ทั้งเลขอารบิกและเลขไทย · ยาวไม่เกิน 60 ตัวอักษร · ห้ามสัญญาเกินข้อมูลที่ให้ · ห้ามใช้คำว่าถูกที่สุด ดีที่สุด การันตี · ห้ามอ้างว่าคุ้มครองครบ ครบจบ หรือทุกอย่าง — ทุกแบบมีข้อยกเว้น`,
         "imagePrompt: คำบรรยายภาพประกอบเป็นภาษาอังกฤษ 1–2 ประโยค คนไทย แสงธรรมชาติ ห้ามมีตัวหนังสือในภาพ",
         "theme: โทนสีโปสเตอร์หนึ่งจากรายการนี้ ให้เข้ากับแบบประกันและคนในชิ้นนั้น:",
         ...THEMES.map((t) => `  ${t} — ${THEME_MOOD[t]}`),
@@ -182,26 +147,19 @@ export function headlineMessages(sheets: NumberSheet[], lang: Lang = "th", max =
 }
 
 /** Always `count` lines: a headline the guard lets through, or a fallback in its place. */
-/**
- * `max`: an ad's 27 (AD_LIMITS.headline) — a headline longer than that is given up for an ad
- * fallback that fits; without it, Organic's rules as they always were.
- */
-export function parseHeadlines(reply: string, count: number, lang: Lang = "th", max?: number): { headline: string; imagePrompt: string; theme?: Theme }[] {
+export function parseHeadlines(reply: string, count: number, lang: Lang = "th"): { headline: string; imagePrompt: string; theme?: Theme }[] {
   const raw = parseJsonReply<{ pieces?: unknown }>(reply);
   const list = Array.isArray(raw?.pieces) ? (raw.pieces as { headline?: unknown; imagePrompt?: unknown; theme?: unknown }[]) : [];
   return Array.from({ length: count }, (_, i) => {
     const p = list[i] ?? {};
-    const fallbacks = max !== undefined
-      ? (lang === "en" ? FALLBACK_AD_HEADLINES_EN : FALLBACK_AD_HEADLINES)
-      : lang === "en" ? FALLBACK_HEADLINES_EN : FALLBACK_HEADLINES;
+    const fallbacks = lang === "en" ? FALLBACK_HEADLINES_EN : FALLBACK_HEADLINES;
     const fallback = fallbacks[i % fallbacks.length];
     const picture = typeof p.imagePrompt === "string" && p.imagePrompt.trim() ? p.imagePrompt.trim() : lang === "en" ? FALLBACK_PICTURE_EN : FALLBACK_PICTURE;
     const said = typeof p.headline === "string" ? p.headline : "";
     // a theme the model made up is no theme; the caller falls back to its own
     const theme = (THEMES as readonly unknown[]).includes(p.theme) ? (p.theme as Theme) : undefined;
     // an English headline with Thai in it goes the way of one with a digit
-    const tooLong = max !== undefined && [...said.trim()].length > max;
-    const headline = (lang === "en" && THAI.test(said)) || tooLong ? fallback : safeHeadline(said, fallback);
+    const headline = lang === "en" && THAI.test(said) ? fallback : safeHeadline(said, fallback);
     return { headline, imagePrompt: picture, ...(theme ? { theme } : {}) };
   });
 }

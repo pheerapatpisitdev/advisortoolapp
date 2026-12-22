@@ -43,7 +43,7 @@ export async function writeRecruit(input: RecruitWriteInput, pageId: string | nu
   const topic = topicOf(input.topic, input.custom ?? "");
   if (!topic) return { ok: false, error: "เลือกหัวข้อ หรือพิมพ์หัวข้อเองก่อนนะครับ" };
   const count = Math.min(MAX_RECRUIT_PIECES, Math.max(1, Math.round(Number(input.count) || 1)));
-  // an ad is written in Ads Studio, never here (the actions refuse one before a round): post or script
+  // ads are no longer written (the actions refuse one before a round): post or script
   const format: Format = input.format === "script" ? "script" : "post";
   const length: Length | null = format === "script" ? (LENGTHS.find((l) => l.id === input.length)?.id ?? "60") : null;
   const loop = format === "script" && Boolean(input.loop);
