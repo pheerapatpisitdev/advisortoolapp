@@ -39,7 +39,7 @@ const SIZE_WORD: Record<string, string> = { portrait: "แนวตั้ง 9:1
 /**
  * How a finished clip looks, in the words of the board's หน้าตาวิดีโอ, for its own 🎞️ line in the owner's
  * alerts (owner chose ข, 2026-12-22, mockup https://claude.ai/artifact/NNaUhwnfGFTj9FvNptBNZx): ปกติ,
- * แอนิเมชัน or Motion, its length, its size, and รูปลูกค้า when the clip carries the customer's photo
+ * แอนิเมชัน, ไวท์บอร์ด or Motion, its length, its size, and รูปลูกค้า when the clip carries the customer's photo
  * (never the photo or the name). A คลิปตามโจทย์ says its own look; a คลิปเล่าเรื่อง its size alone.
  */
 export function clipLook(input: unknown): string {
@@ -55,10 +55,10 @@ export function clipLook(input: unknown): string {
   }
   // วิดีโอนำเสนอ and วิดีโอโฆษณา: a สูตรคลิป Motion clip is named by its recipe and runs its own length, as the board shows it
   const recipe = i.style === "motion" ? readRecipe(i.recipe) : undefined;
-  const look = i.style === "motion" ? "Motion" : i.style === "chat" ? "แชท" : i.art === "stick" ? "แอนิเมชัน" : "ปกติ";
+  const look = i.style === "motion" ? "Motion" : i.style === "chat" ? "แชท" : i.art === "stick" ? "แอนิเมชัน" : i.art === "whiteboard" ? "ไวท์บอร์ด" : "ปกติ";
   const all4 = i.product === "IHEALTHY" && i.allPlans ? "เทียบ 4 แผน" : "";
   const length = recipe ? RECIPE_NAMES[recipe] : LENGTH_WORD[str(i.length)] ?? LENGTH_WORD.full;
-  // แอนิเมชัน draws no photo (customerPhotoLink, make.ts)
-  const photo = i.customerPhoto === true && i.art !== "stick" ? "รูปลูกค้า" : "";
+  // แอนิเมชัน and ไวท์บอร์ด draw no photo (the board offers it only without art)
+  const photo = i.customerPhoto === true && !i.art ? "รูปลูกค้า" : "";
   return [look, all4, length, size, photo].filter(Boolean).join(" · ");
 }

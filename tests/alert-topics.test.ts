@@ -133,6 +133,7 @@ describe("how a clip looks (owner chose ข, 2026-12-22)", () => {
     const { clipLook } = await import("@/lib/quote-video/topic");
     expect(clipLook({ product: "IHEALTHY", style: "classic", length: "full", size: "portrait" })).toBe("ปกติ · เต็ม · แนวตั้ง 9:16");
     expect(clipLook({ product: "LIFEPROTECT", style: "classic", art: "stick", length: "long" })).toBe("แอนิเมชัน · 90 วิ · แนวตั้ง 9:16");
+    expect(clipLook({ product: "PENSION", style: "classic", art: "whiteboard", length: "full", customerPhoto: true })).toBe("ไวท์บอร์ด · เต็ม · แนวตั้ง 9:16");
     expect(clipLook({ product: "IHEALTHY", style: "motion", allPlans: "year", length: "full", size: "landscape" })).toBe("Motion · เทียบ 4 แผน · เต็ม · แนวนอน 16:9");
     expect(clipLook({ product: "LIFEPROTECT", style: "motion", recipe: "life", length: "full" })).toBe("Motion · เส้นชีวิต · แนวตั้ง 9:16");
     expect(clipLook({ product: "ISHIELD", style: "classic", length: "short", size: "square", ad: { hook: "x" } })).toBe("ปกติ · สั้น · จัตุรัส 1:1");
