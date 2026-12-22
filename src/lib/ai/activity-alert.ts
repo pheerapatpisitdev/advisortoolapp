@@ -77,11 +77,15 @@ export function quoted(text: string | null | undefined, max = TOPIC_MAX): string
  */
 export function activityText(
   name: string, a: { icon: string; did: string }, at: Date, topic?: string | null, costThb?: number | null, charge?: RoundCharge | null,
+  look?: string | null,
 ): string {
   const about = topicLine(topic, TOPIC_MAX * 2);
   const cost = Number(costThb);
   const lines = [`${a.icon} ${name} ${a.did} · ${bangkokTime(at)} น.`];
   if (about) lines.push(`📌 ${about}`);
+  // how a clip looks, on its own line (owner chose ข, 2026-12-22: "ไม่ระบุรูปแบบของวิดีโอ")
+  const shown = topicLine(look, TOPIC_MAX * 2);
+  if (shown) lines.push(`🎞️ ${shown}`);
   // what the AI behind it cost, the round's ledger lines summed (owner, 2026-12-16: "บอกค่าใช้จ่ายด้วย")
   if (Number.isFinite(cost) && cost > 0) lines.push(`💰 ค่า AI ${bahtText(cost)}`);
   // and what the person paid for it (owner, 2026-12-16: "เพิ่มด้วย")
@@ -132,7 +136,7 @@ export async function tellActivity(who: Who, task: string, a: { icon: string; di
     const { displayNames } = await import("@/lib/auth/viewer");
     return await alertActivity(async () => {
       const names = await displayNames([who.agentId]).catch(() => ({} as Record<string, string>));
-      return activityText(names[who.agentId] ?? "ผู้ใช้", a, at, who.topic, who.spentThb, who.charge);
+      return activityText(names[who.agentId] ?? "ผู้ใช้", a, at, who.topic, who.spentThb, who.charge, who.look);
     });
   } catch (e) {
     console.error(`[activity] ${task} of ${who.agentId} not told:`, e);

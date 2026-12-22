@@ -1,6 +1,8 @@
 import { quoted } from "@/lib/ai/activity-alert";
+import { PICTURE_STYLES } from "@/lib/prompt-story/types";
 import { VIDEO_PLAN } from "@/lib/stats/usage";
 import { boardOf } from "./board";
+import { readRecipe, RECIPE_NAMES } from "./recipe-keys";
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const field = (o: unknown, key: string): unknown =>
@@ -28,4 +30,35 @@ export function clipTopic(input: unknown): string {
     default:
       return [`วิดีโอนำเสนอ ${plan}`.trim(), quoted(str(field(i.lines, "hook")))].filter(Boolean).join(" · ");
   }
+}
+
+/** the lengths and sizes as the board's หน้าตาวิดีโอ names them (QuoteVideoBoard.tsx) */
+const LENGTH_WORD: Record<string, string> = { short: "สั้น", full: "เต็ม", long: "90 วิ", max: "2 นาที" };
+const SIZE_WORD: Record<string, string> = { portrait: "แนวตั้ง 9:16", square: "จัตุรัส 1:1", landscape: "แนวนอน 16:9" };
+
+/**
+ * How a finished clip looks, in the words of the board's หน้าตาวิดีโอ, for its own 🎞️ line in the owner's
+ * alerts (owner chose ข, 2026-12-22, mockup https://claude.ai/artifact/NNaUhwnfGFTj9FvNptBNZx): ปกติ,
+ * แอนิเมชัน or Motion, its length, its size, and รูปลูกค้า when the clip carries the customer's photo
+ * (never the photo or the name). A คลิปตามโจทย์ says its own look; a คลิปเล่าเรื่อง its size alone.
+ */
+export function clipLook(input: unknown): string {
+  const i = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
+  const size = SIZE_WORD[str(i.size)] ?? SIZE_WORD.portrait;
+  if (i.fhc) return ["Motion", size].join(" · ");
+  const board = boardOf(i);
+  if (board === "story") return size;
+  if (board === "prompt") {
+    const look = i.design === "motion" ? "โมชันกราฟิก" : i.design === "stage" ? "ละครตัวเส้น"
+      : PICTURE_STYLES.find((s) => s.id === i.style)?.name ?? "";
+    return [look, size].filter(Boolean).join(" · ");
+  }
+  // วิดีโอนำเสนอ and วิดีโอโฆษณา: a สูตรคลิป Motion clip is named by its recipe and runs its own length, as the board shows it
+  const recipe = i.style === "motion" ? readRecipe(i.recipe) : undefined;
+  const look = i.style === "motion" ? "Motion" : i.style === "chat" ? "แชท" : i.art === "stick" ? "แอนิเมชัน" : "ปกติ";
+  const all4 = i.product === "IHEALTHY" && i.allPlans ? "เทียบ 4 แผน" : "";
+  const length = recipe ? RECIPE_NAMES[recipe] : LENGTH_WORD[str(i.length)] ?? LENGTH_WORD.full;
+  // แอนิเมชัน draws no photo (customerPhotoLink, make.ts)
+  const photo = i.customerPhoto === true && i.art !== "stick" ? "รูปลูกค้า" : "";
+  return [look, all4, length, size, photo].filter(Boolean).join(" · ");
 }

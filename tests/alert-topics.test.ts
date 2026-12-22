@@ -127,3 +127,47 @@ describe("what the person paid", () => {
     expect(clipCharge({ paid_by: "wallet", charged_satang: 1075 }, null)).toEqual([null]);
   });
 });
+
+describe("how a clip looks (owner chose ข, 2026-12-22)", () => {
+  it("says a วิดีโอนำเสนอ's look, length and size in the board's words", async () => {
+    const { clipLook } = await import("@/lib/quote-video/topic");
+    expect(clipLook({ product: "IHEALTHY", style: "classic", length: "full", size: "portrait" })).toBe("ปกติ · เต็ม · แนวตั้ง 9:16");
+    expect(clipLook({ product: "LIFEPROTECT", style: "classic", art: "stick", length: "long" })).toBe("แอนิเมชัน · 90 วิ · แนวตั้ง 9:16");
+    expect(clipLook({ product: "IHEALTHY", style: "motion", allPlans: "year", length: "full", size: "landscape" })).toBe("Motion · เทียบ 4 แผน · เต็ม · แนวนอน 16:9");
+    expect(clipLook({ product: "LIFEPROTECT", style: "motion", recipe: "life", length: "full" })).toBe("Motion · เส้นชีวิต · แนวตั้ง 9:16");
+    expect(clipLook({ product: "ISHIELD", style: "classic", length: "short", size: "square", ad: { hook: "x" } })).toBe("ปกติ · สั้น · จัตุรัส 1:1");
+  });
+
+  it("names the customer's photo, never shows it, and leaves it out of แอนิเมชัน", async () => {
+    const { clipLook } = await import("@/lib/quote-video/topic");
+    expect(clipLook({ product: "IHEALTHY", style: "classic", length: "full", customerPhoto: true, customer_name: "สมหญิง" })).toBe("ปกติ · เต็ม · แนวตั้ง 9:16 · รูปลูกค้า");
+    expect(clipLook({ product: "IHEALTHY", style: "classic", art: "stick", length: "full", customerPhoto: true })).not.toContain("รูปลูกค้า");
+  });
+
+  it("says a คลิปตามโจทย์'s own look, a เล่าเรื่อง's size and an FHC's", async () => {
+    const { clipLook } = await import("@/lib/quote-video/topic");
+    expect(clipLook({ product: "FREESTORY", style: "board", design: "stage", size: "portrait" })).toBe("ละครตัวเส้น · แนวตั้ง 9:16");
+    expect(clipLook({ product: "FREESTORY", style: "neon" })).toBe("นีออน · แนวตั้ง 9:16");
+    expect(clipLook({ product: "STORY", style: "story", size: "square" })).toBe("จัตุรัส 1:1");
+    expect(clipLook({ product: "FHC", fhc: { any: 1 } })).toBe("Motion · แนวตั้ง 9:16");
+    expect(clipLook(null)).toBe("ปกติ · เต็ม · แนวตั้ง 9:16");
+  });
+
+  it("goes on its own line under 📌 in the done alert, and under the clip in the failed one", async () => {
+    const { activityText } = await import("@/lib/ai/activity-alert");
+    const { clipFailedText } = await import("@/lib/quote-video/fail-alert");
+    const at = new Date("2026-12-22T05:22:00Z");
+    expect(activityText("กันตรัตน์", { icon: "🎬", did: "สร้างวิดีโอเสร็จ" }, at, "วิดีโอนำเสนอ iHealthy Ultra", 1.08, { satang: 500 }, "ปกติ · เต็ม · แนวตั้ง 9:16"))
+      .toBe("🎬 กันตรัตน์ สร้างวิดีโอเสร็จ · 12:22 น.\n📌 วิดีโอนำเสนอ iHealthy Ultra\n🎞️ ปกติ · เต็ม · แนวตั้ง 9:16\n💰 ค่า AI ฿1.08\n💳 หักจากตัวแทน ฿5.00");
+    const failed = clipFailedText({ what: "วิดีโอนำเสนอ · Life Protect", look: "Motion · เส้นชีวิต · แนวตั้ง 9:16", who: "x", at: "2026-12-22T05:22:00Z", reason: "r", paidBy: null, heldSatang: null, link: "l" });
+    expect(failed.split("\n").slice(1, 3)).toEqual(["วิดีโอนำเสนอ · Life Protect", "🎞️ Motion · เส้นชีวิต · แนวตั้ง 9:16"]);
+  });
+
+  it("is carried by the round to the message", async () => {
+    const look = await asWho("agent-1", async () => {
+      nameRound("วิดีโอนำเสนอ iShield", { look: "ปกติ · เต็ม · แนวตั้ง 9:16" });
+      return currentWho()?.look;
+    });
+    expect(look).toBe("ปกติ · เต็ม · แนวตั้ง 9:16");
+  });
+});

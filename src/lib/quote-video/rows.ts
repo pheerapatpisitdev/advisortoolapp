@@ -14,7 +14,7 @@ import { tellMakerClipDone, tellMakerClipFailed, tellOwnerClipFailed } from "./f
 import type { Board } from "./board";
 import type { FhcVideoInput } from "./fhc";
 import { failReason, renderThbFor, secondsBetween, type ClipEngine, type CostParts } from "./run-record";
-import { clipTopic } from "./topic";
+import { clipLook, clipTopic } from "./topic";
 import type { VideoInput } from "./script";
 import type { StoryVideoInput } from "./story";
 import { voiceDay, voiceFullText } from "./voice-quota";
@@ -286,7 +286,7 @@ export async function finishVideo(row: VideoRow, state: "done" | "failed", outPa
     // the render's line and the clip's settling are one round: the owner's message goes when it
     // ends, with what the clip took from the wallet too (owner, 2026-12-16)
     await asWho(row.agent_id, async () => {
-      nameRound(clipTopic(row.input), { spentBefore: Number(row.cost_thb ?? 0) });
+      nameRound(clipTopic(row.input), { spentBefore: Number(row.cost_thb ?? 0), look: clipLook(row.input) });
       await recordUsage("cloudrun", VIDEO_TASK_RENDER, 0, 0, renderThb);
       // a free คลิปตามโจทย์ holds its pictures too; a clip cut again was settled at its first finish
       if (row.hold_id && row.charged_satang == null) {

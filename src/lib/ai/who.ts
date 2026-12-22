@@ -16,6 +16,8 @@ export interface Who {
   askId: string;
   /** what the round is about, in a few words, for the owner's Telegram (nameRound); never written to the ledger */
   topic?: string;
+  /** how the piece looks (a clip's ปกติ · เต็ม · แนวตั้ง 9:16, clipLook), its own 🎞️ line in that message */
+  look?: string;
   /** baht the round's AI has cost so far: recordUsage adds each call (src/lib/ai/ledger.ts) */
   spentThb?: number;
   /** what the person paid for the round, once it is settled (noteCharge); absent when not known */
@@ -53,11 +55,13 @@ export const currentWho = (): Who | undefined => who.getStore();
  * the message (src/lib/ai/activity-alert.ts). Outside a round, or with nothing to say, it does nothing.
  * Never put a customer's name in it.
  */
-export function nameRound(topic: string | null | undefined, opts: { spentBefore?: number | null } = {}): void {
+export function nameRound(topic: string | null | undefined, opts: { spentBefore?: number | null; look?: string | null } = {}): void {
   const store = who.getStore();
   if (!store) return;
   const t = typeof topic === "string" ? topic.trim() : "";
   if (t) store.topic = t;
+  const look = typeof opts.look === "string" ? opts.look.trim() : "";
+  if (look) store.look = look;
   // what the work cost before this round, written down elsewhere (a clip's script, voice and
   // pictures, on its row): counted in, so the message gives the whole price of the piece
   const before = Number(opts.spentBefore);

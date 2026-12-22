@@ -11,6 +11,7 @@ import { isFhcInput } from "./fhc";
 import { readRecipe, RECIPE_NAMES } from "./recipe-keys";
 import type { Product } from "./script";
 import { isStoryInput } from "./story";
+import { clipLook } from "./topic";
 
 /**
  * The owner's LINE told the moment a clip fails (owner chose ก ก, 2026-10-19; mockup
@@ -21,7 +22,7 @@ import { isStoryInput } from "./story";
 const NAMES: Record<Product, string> = { LIFEPROTECT: "Life Protect", ISHIELD: "iShield", IHEALTHY: "iHealthy Ultra", PENSION: "บำนาญ 95", LEGACY: "มรดก", PLB: "Protection Life", GSAVING: "Global Savings 15/8", TWELVEPL: "12PL", EASYPROTECT: "Easy Protect 6", LIFETREASURE: "Life Treasure", CI123: "CI 123", CANCER: "ประกันมะเร็ง", PA: "PA อุบัติเหตุ", GROUP: "ประกันกลุ่ม" };
 
 /** the tool and the clip, as the owner knows them on the board */
-export function clipWhat(input: unknown): string {
+export function clipWhat(input: unknown, opts: { look?: boolean } = {}): string {
   const v = (input && typeof input === "object" ? input : {}) as { product?: string; style?: string; topic?: string; title?: string; recipe?: unknown; plan?: unknown; ad?: unknown };
   if (isFhcInput(v)) return "วิดีโอนำเสนอ · สรุป FHC";
   if (isStoryInput(v)) return `คลิปเล่าเรื่อง · ${topicOf(String(v.topic ?? ""))?.name ?? "ไม่ทราบตอน"}`;
@@ -31,7 +32,8 @@ export function clipWhat(input: unknown): string {
   const plan = v.product === "GSAVING" && v.plan === "25/5" ? "Global Savings 25/5" : NAMES[(v.product ?? "LIFEPROTECT") as Product] ?? v.product;
   // a สูตรคลิป Motion clip is named by its recipe, as the board names it (owner, 2026-11-11, ก ก ก)
   const recipe = v.style === "motion" ? readRecipe(v.recipe) : undefined;
-  const look = recipe ? ` (Motion · ${RECIPE_NAMES[recipe]})` : v.style === "motion" ? " (Motion)" : v.style === "chat" ? " (แชท)" : "";
+  // the owner's alert says the look on its own 🎞️ line instead (clipLook)
+  const look = opts.look === false ? "" : recipe ? ` (Motion · ${RECIPE_NAMES[recipe]})` : v.style === "motion" ? " (Motion)" : v.style === "chat" ? " (แชท)" : "";
   return `วิดีโอนำเสนอ · ${plan}${look}`;
 }
 
@@ -40,6 +42,8 @@ const baht = (satang: number) => `฿${(satang / 100).toLocaleString("en-US", { 
 export interface FailedClip {
   /** the tool and the clip (clipWhat) */
   what: string;
+  /** how the clip looks (clipLook), its own 🎞️ line; none on alerts that never had it */
+  look?: string;
   /** "คุณวิภาวรรณ (ตัวแทน 015872)" */
   who: string;
   at: string;
@@ -70,6 +74,7 @@ export function clipFailedText(c: FailedClip): string {
   return [
     c.recut ? "⚠️ แก้ฉากไม่สำเร็จ" : "⚠️ คลิปไม่สำเร็จ",
     c.what,
+    ...(c.look ? [`🎞️ ${c.look}`] : []),
     c.who,
     `${when(c.at)} น.`,
     `เหตุ: ${c.reason}`,
@@ -110,7 +115,8 @@ export async function tellOwnerClipFailed(row: {
   try {
     const who = await whoMade(row.agent_id).catch(() => row.agent_id);
     await alertClipFailed(clipFailedText({
-      what: clipWhat(row.input),
+      what: clipWhat(row.input, { look: false }),
+      look: clipLook(row.input),
       who,
       at: new Date().toISOString(),
       reason: row.fail_reason || row.error || "ไม่ทราบสาเหตุ",
