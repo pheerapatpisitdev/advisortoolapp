@@ -9,7 +9,12 @@ export interface Rounds {
   limit: number;
   /** null while the owner has the wallet off (src/lib/wallet/store.ts walletView) */
   wallet?: { satang: number; multiplier: number } | null;
+  /** an agent given ใช้ฟรี (owner, 2026-12-20): nothing is counted or charged */
+  free?: true;
 }
+
+/** what every make button says to an agent given ใช้ฟรี */
+export const FREE_USE = "บัญชีนี้ใช้ฟรี";
 
 /**
  * `paid`: what a wallet round is really charged (owner, 2026-10-18): the writing's cost times the
@@ -17,6 +22,7 @@ export interface Rounds {
  * times the multiplier. Without it the estimate is taken times the multiplier, as before.
  */
 export function roundsNote(rounds: Rounds, estimate: string | number, paid?: { writeThb: number; picturesSatang: number }): { text: string; topUp: boolean } {
+  if (rounds.free) return { text: FREE_USE, topUp: false };
   const left = Math.max(0, rounds.limit - rounds.used);
   if (rounds.limit === 0 && !rounds.wallet) return { text: `ราว ฿${estimate} · ตอนนี้ยังใช้เครดิตและกระเป๋าเงินไม่ได้`, topUp: false };
   if (left > 0 || !rounds.wallet) {

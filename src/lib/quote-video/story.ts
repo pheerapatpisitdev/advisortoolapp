@@ -62,8 +62,10 @@ export interface StoryVideoInput {
   topic: StoryTopic;
   narrator?: "F" | "M";
   voice?: string;
-  /** one of Gemini's 30 voices by name (owner, 2026-10-17); none = the narrator's own, Kore or Orus */
+  /** one of Gemini's 30 voices by name (owner, 2026-10-17); none = the narrator's own */
   gemini?: string;
+  /** one of Paxa Labs' voices by id (owner, 2026-12-20; src/lib/voice/paxa.ts); none = the voice order on ตั้งค่า AI decides */
+  paxa?: string;
   style: "story";
   length: "full";
   size?: VideoSize;
@@ -97,7 +99,7 @@ export interface StoryVideoInput {
    * the hand-drawn faces as cut paper on a wooden table, moved 12 poses a second. It took การ์ตูนหน้าคน's
    * place on the form; a row with no art is an older clip, still drawn as it was.
    */
-  art?: "minimal" | "info" | "paper" | InfoArt | "line";
+  art?: "minimal" | "info" | "paper" | InfoArt | "line" | "motion";
   ground?: FigureGround;
   cast?: { hero: FigureLook; narrator: FigureLook };
   /** ตั้งค่าส่วนตัว (owner, 2026-11-14; src/lib/pay-prefs.ts): the instalments the agent switched off; absent = none */

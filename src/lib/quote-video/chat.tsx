@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { CHAT_COLORS as K } from "@/lib/card-theme";
 import type { QuoteVideoFacts } from "./script";
+import { creditOf } from "@/lib/quote-video/credit";
 
 /**
  * แชทถาม-ตอบ (owner, 2026-10-20, style 1 on https://claude.ai/artifact/1L8biGvcnTLQffH2xKhAGt, "ตามที่แนะนำ"):
@@ -16,7 +17,7 @@ export interface ChatClip {
   facts: QuoteVideoFacts;
   /** the insured, who asks: their sex sets ครับ or คะ */
   sex: "M" | "F";
-  contact: { name: string; phone: string; line?: string; photo?: string };
+  contact: { name: string; phone: string; line?: string; photo?: string; credit?: string };
   scenes: ChatScene[];
 }
 
@@ -40,12 +41,17 @@ export function chatQuestion(key: string, f: QuoteVideoFacts, sex: "M" | "F"): s
     case "critical": return `ถ้าป่วยโรคร้ายแรงล่ะ${q}`;
     case "terms": return `มีระยะเวลาให้เลือกไหม${q}`;
     case "index": return `ผลตอบแทนเป็นยังไงบ้าง${q}`;
+    case "family": return `ถ้าเป็นอะไรไปก่อน ครอบครัวได้เท่าไหร่${q}`;
+    case "total": return f.easyprotect || f.lifetreasure ? `จ่ายไปเท่าไหร่ แล้วครอบครัวได้เท่าไหร่${q}` : `สรุปแล้วจ่ายเท่าไหร่ ได้คืนเท่าไหร่${q}`;
     case "compare": return `เทียบกับแผนอื่นเป็นยังไง${q}`;
     case "contact": return `สนใจ${k} ขอรายละเอียดเพิ่มหน่อย${k}`;
     case "qa": return `ขอถามอีกข้อได้ไหม${q}`;
     case "versus": return `ต่างจากเก็บเงินเองยังไง${q}`;
     case "steps": return `ถ้าตกลงทำ ต้องทำยังไงบ้าง${q}`;
-    default: return `เล่าเพิ่มอีกหน่อยได้ไหม${q}`;
+    // Life Protect's riders (owner, 2026-11-21)
+    case "riders": return `มีสัญญาเพิ่มเติมอะไรบ้าง${q}`;
+    case "payout": return `สรุปแล้วเกิดอะไรขึ้น ได้เท่าไหร่บ้าง${q}`;
+    default: return key.startsWith("rider") ? `แล้วตัวนี้คุ้มครองอะไร${q}` : `เล่าเพิ่มอีกหน่อยได้ไหม${q}`;
   }
 }
 
@@ -83,7 +89,7 @@ function sceneCard(key: string, c: ChatClip, u: number): ReactNode | null {
     case "lead":
       return card(u, planName(f), <>
         <div style={{ display: "flex", fontSize: Math.round(30 * u) }}>{f.lead.label}</div>
-        <div style={{ display: "flex", fontSize: Math.round(64 * u), fontWeight: 700, color: K.cardHead }}>{`${f.lead.amount} บาท`}</div>
+        <div style={{ display: "flex", fontSize: Math.round(64 * u), fontWeight: 700, color: K.cardHead }}>{`${f.lead.amount} ${f.lead.unit ?? "บาท"}`}</div>
       </>);
     case "price":
       return card(u, f.priceTitle, <>
@@ -189,7 +195,7 @@ export function chatFrame(c: ChatClip, T: number, w: number, h: number): ReactNo
           {typing ? <div style={{ display: "flex", flexShrink: 0, marginTop: Math.round(18 * u), alignSelf: "flex-start", background: K.theirs, borderRadius: Math.round(30 * u), padding: `${Math.round(22 * u)}px ${Math.round(24 * u)}px` }}>{[0, 1, 2].map(dot)}</div> : null}
         </div>
       </div>
-      <div style={{ display: "flex", position: "absolute", left: 0, width: w, bottom: Math.round((h > w ? 34 : 14) * (Math.min(w, h) / 1080)), justifyContent: "center", fontSize: Math.round(26 * (Math.min(w, h) / 1080)), color: K.mute }}>Application by www.advisortool.app</div>
+      {creditOf(c.contact) ? <div style={{ display: "flex", position: "absolute", left: 0, width: w, bottom: Math.round((h > w ? 34 : 14) * (Math.min(w, h) / 1080)), justifyContent: "center", fontSize: Math.round(26 * (Math.min(w, h) / 1080)), color: K.mute }}>{creditOf(c.contact)}</div> : null}
     </div>
   );
 }

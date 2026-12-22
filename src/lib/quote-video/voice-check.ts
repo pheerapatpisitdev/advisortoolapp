@@ -1,18 +1,20 @@
-import { elevenVoice, type ElevenChoice } from "@/lib/voice/elevenlabs";
+import type { SpeechLang } from "@/lib/ai/tts";
+import { paxaSpeaks } from "@/lib/voice/paxa";
+import type { PickedVoice } from "@/lib/voice/picked";
 import { voiceFullUntil } from "./make";
-import { cloudUsable, fallbackReader, geminiUsable } from "./speak";
+import { cloudUsable, fallbackReader, geminiUsable, paxaReady, paxaUsable } from "./speak";
 import { bangkokClock, voiceFullNotice } from "./voice-quota";
 
 /** The voice a clip form asked for, before anything is held: shared by every clip's action. */
 
-/** the ElevenLabs voice asked for: one of the library's, nothing else */
-export const voiceAsked = (id: unknown): ElevenChoice | undefined => (typeof id === "string" && id ? elevenVoice(id) : undefined);
-
-/** a Gemini-voiced clip is not started while the voice is used up: it would only fail */
-export async function voiceRefusal(voice: string | undefined, thai = true): Promise<string | null> {
+/** a clip no voice can read now is not started: it would only fail */
+export async function voiceRefusal(asked: Pick<PickedVoice, "voice" | "paxa">, lang: SpeechLang = "th"): Promise<string | null> {
   // an ElevenLabs voice that cannot speak no longer stops the clip: it is read in Google's voice of
   // the same sex instead, without the +฿2 (owner, 2026-10-20, ก ก ก — speakClip)
-  if (voice) return null;
+  if (asked.voice) return null;
+  const thai = lang === "th";
+  // Paxa Labs reads it: the member's own pick, or where the order has it (owner, 2026-12-20)
+  if (asked.paxa && paxaSpeaks(lang) ? await paxaReady() : await paxaUsable(lang)) return null;
   // the Gemini voice on Cloud reads whatever the API's day cap leaves (owner, 2026-10-20)
   if (await cloudUsable()) return null;
   // Gemini cannot read it, but a Thai clip goes on to อ้อม / สมชาย (owner, 2026-10-17)

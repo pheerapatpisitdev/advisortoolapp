@@ -147,10 +147,14 @@ const r3 = (n: number) => Math.round(n * 1000) / 1000;
  * Every scene's length and frames, from how long each voice line runs. A scene lasts its voice
  * plus LEAD and TAIL; the value scene at least long enough for its table's moves and pen notes.
  */
-export function planScenes<K extends AnySceneKey>(lines: ({ key: K; voice: string; voiceSec: number } & SceneMotion)[]): ScenePlan<K>[] {
+export function planScenes<K extends AnySceneKey>(lines: ({ key: K; voice: string; voiceSec: number; said?: { from: number; to: number }[] } & SceneMotion)[]): ScenePlan<K>[] {
   let start = 0;
-  return lines.map(({ key, voice, voiceSec, ...motion }, i) => {
-    const words = wordTimes(voice, voiceSec);
+  return lines.map(({ key, voice, voiceSec, said, ...motion }, i) => {
+    // when each word is said: heard in the voice where it was read (voice-timing.ts, owner 2026-12-17), by letters otherwise
+    const guessed = wordTimes(voice, voiceSec);
+    const words = said && said.length === guessed.length
+      ? guessed.map((w, k) => ({ word: w.word, from: r3(LEAD + said[k].from), to: r3(LEAD + said[k].to) }))
+      : guessed;
     let dur = LEAD + voiceSec + (motion.tail ?? TAIL);
     let ring: Anim | undefined;
     const pens: Anim[] = (motion.table?.draws ?? []).map((d) => ({ at: d.at, dur: d.dur, steps: Math.max(4, Math.round(d.dur * PEN_FPS)) }));

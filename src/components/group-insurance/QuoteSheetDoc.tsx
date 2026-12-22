@@ -2,20 +2,6 @@
 import type { QuoteSheet } from "@/lib/group-insurance/sheet";
 import { useLang } from "./lang";
 
-/**
- * The quotation as it comes off the printer.
- *
- * Laid out at 794px — A4 at 96dpi — so that what the agent approves on screen is what the
- * paper gets, and re-pointed at the paper's own width by the `@media print` block in
- * `theme.css`, because a fixed 794px inside 794px of paper with margins spills a second,
- * nearly empty sheet.
- *
- * Its colours are written inline rather than taken from the `--gi-*` tokens. That is the one
- * deliberate exception in this route: a browser drops backgrounds when it prints unless it
- * is told otherwise, and a custom property that failed to resolve in the print context would
- * leave a navy heading row as white text on white paper — a quotation handed to a customer
- * with its headings blank. Inline hex cannot fail that way.
- */
 /** "7,000-175,000" as its two ends; null for a single figure or a dash */
 function rangeOf(value: string): [string, string] | null {
   const m = /^([\d,]+)-([\d,]+)$/.exec(value);
@@ -41,6 +27,20 @@ function Figure({ value }: { value: string }) {
   );
 }
 
+/**
+ * The quotation as it comes off the printer.
+ *
+ * Laid out at 794px — A4 at 96dpi — so that what the agent approves on screen is what the
+ * paper gets, and re-pointed at the paper's own width by the `@media print` block in
+ * `theme.css`, because a fixed 794px inside 794px of paper with margins spills a second,
+ * nearly empty sheet.
+ *
+ * Its colours are written inline rather than taken from the `--gi-*` tokens. That is the one
+ * deliberate exception in this route: a browser drops backgrounds when it prints unless it
+ * is told otherwise, and a custom property that failed to resolve in the print context would
+ * leave a navy heading row as white text on white paper — a quotation handed to a customer
+ * with its headings blank. Inline hex cannot fail that way.
+ */
 export function QuoteSheetDoc({
   sheet, customerName, quoteNo, quoteDate,
 }: {
@@ -67,6 +67,7 @@ export function QuoteSheetDoc({
     padding: "7px 10px", textAlign: "right", fontWeight: 700, color: "#15181d", fontSize: 12,
     whiteSpace: "nowrap", borderLeft: "1px solid #e2e4e8", fontVariantNumeric: "tabular-nums",
   };
+  const rowMark: React.CSSProperties = { backgroundColor: "#fff08a", color: "#15181d", borderRadius: 2, paddingInline: 2 };
 
   const premiumRows: { label: string; value: (c: (typeof columns)[number]) => string; accent?: string; strong?: boolean }[] = [
     { label: sheet.mainLabel, value: (c) => fmt(c.mainPremium) },
@@ -172,13 +173,13 @@ export function QuoteSheetDoc({
         </thead>
         <tbody>
           {sheet.benefits.map((row, i) => (
-            <tr key={row.label} style={{ background: i % 2 === 0 ? "#ffffff" : "#f7f7f8", borderTop: "1px solid #e2e4e8" }}>
+            <tr key={row.key} style={{ background: i % 2 === 0 ? "#ffffff" : "#f7f7f8", borderTop: "1px solid #e2e4e8" }}>
               <th scope="row" style={{ ...labelCell, fontWeight: 400 }}>
-                {row.label}
+                {row.marks ? <mark style={rowMark}>{row.label}</mark> : row.label}
               </th>
               {row.values.map((v, j) => (
-                <td key={j} style={rangeOf(v) ? { ...numCell, whiteSpace: "normal" } : numCell}>
-                  <Figure value={v} />
+                <td key={columns[j].no} style={rangeOf(v) ? { ...numCell, whiteSpace: "normal" } : numCell}>
+                  {row.marks?.[j] ? <mark style={rowMark}><Figure value={v} /></mark> : <Figure value={v} />}
                 </td>
               ))}
             </tr>

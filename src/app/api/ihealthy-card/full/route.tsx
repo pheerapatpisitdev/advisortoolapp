@@ -1,6 +1,14 @@
 import type { NextRequest } from "next/server";
+import { includedOn } from "@/lib/ihealthy-bill";
+import { brochureSheet } from "@/lib/ihealthy-brochure";
+import { calculatorNotes } from "@/lib/ihealthy-brochure-rows";
+import { iHealthyFacts, planLabel } from "@/lib/ihealthy-facts";
 import { iHealthyFullCard } from "@/lib/ihealthy-full-card";
-import { SEND_WORDS } from "@/lib/ihealthy-send-words";
+import { initialFrom } from "@/lib/ihealthy-link";
+import { ONLY_KEY, onlyFrom, pricedAlone } from "@/lib/ihealthy-only";
+import { iHealthyTable } from "@/lib/ihealthy-table";
+import { translateFacts } from "@/lib/ihealthy-translate";
+import { WORDS } from "@/lib/ihealthy-words";
 import { wholeTablePicture } from "../whole-table";
 
 export const runtime = "nodejs";
@@ -9,15 +17,32 @@ export const revalidate = 86400;
 
 /**
  * The whole benefit table as one picture: every category, all six plans, and what each plan
- * costs (owner, 2026-10-25, mockup https://claude.ai/artifact/6Wk2LKxWA5hqojpF2LfnHt).
+ * costs (owner, 2026-10-25, mockup https://claude.ai/artifact/6Wk2LKxWA5hqojpF2LfnHt), in the
+ * company brochure's look since 2026-12-16 (src/lib/ihealthy-brochure.ts).
  *
  * A customer asked for it. The quote card under the send panel carries the five rows a phone
  * shows; this one carries the twenty-eight the page does, so the customer can keep the full
- * comparison without the page. The plan being quoted is lit, as on the card, and its yearly
- * ceiling and instalments are marked.
+ * comparison without the page. Only the plans the age can buy; with `only=`, that plan's alone.
  */
 export async function GET(req: NextRequest) {
-  return wholeTablePicture(
-    req, (query) => iHealthyFullCard(query), (card) => `${card.planLine} · ${SEND_WORDS[card.lang].fullTable}`,
-  );
+  return wholeTablePicture(req, (asked) => {
+    const query = pricedAlone(asked);
+    const card = iHealthyFullCard(query);
+    const w = WORDS[card.lang];
+    const table = iHealthyTable();
+    const v = initialFrom(table, Object.fromEntries(query));
+    const facts = translateFacts(iHealthyFacts(), card.lang);
+    const keep = card.columns.flatMap((c, i) => ((onlyFrom(query.get(ONLY_KEY)) ? c.selected : c.sold) ? [i] : []));
+    const plans = keep.flatMap((i) => facts.plans.filter((p) => planLabel(p.code) === card.columns[i].name));
+    const priced = card.premiumRows.length > 0;
+    return brochureSheet(card, {
+      keep,
+      heading: `${w.premiumHeading} (${w.baht})`,
+      notes: calculatorNotes(table, {
+        w, lang: card.lang, base: v.base, coverage: v.coverage, plans, death: card.death,
+        participationNote: facts.terms.participationNote, copayPercent: facts.copayPercent, priced, included: includedOn(query, w, card.lang),
+        monthlyRefused: card.premiumRows.some((r) => r.label === w.mode.monthly && keep.some((i) => r.cells[i].text === "-")),
+      }),
+    });
+  });
 }

@@ -243,8 +243,8 @@ say "เครื่องนี้มีค่าลับที่เว็บ
 say "ขั้นนี้ส่งค่าพวกนั้นขึ้น Cloudflare ตรง ๆ โดยไม่แสดงบนจอ"
 note "Stripe ในเครื่องนี้เป็นกุญแจโหมดทดสอบ: เว็บทดสอบจะเติมเงินด้วยบัตรทดสอบเท่านั้น"
 note "ถ้าถามว่า 'สร้าง Worker ชื่อ advisortool ใหม่ไหม' ให้ตอบ y"
-LOCAL_KEYS="ADMIN_PIN ADMIN_SESSION_SECRET FB_ADS_LOGIN_CONFIG_ID FB_ADS_MANAGE_CONFIG_ID FB_APP_ID FB_LOGIN_CONFIG_ID LINE_CHANNEL_ACCESS_TOKEN LINE_CHANNEL_SECRET META_TH_VERIFIED_IDENTITY_ID STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET SUPABASE_SERVICE_ROLE_KEY NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_LIFF_ID"
-if confirm "ส่งค่าลับ 14 ตัวจาก .env.local ขึ้น Cloudflare ไหม"; then
+LOCAL_KEYS="ADMIN_PIN ADMIN_SESSION_SECRET FB_APP_ID FB_LOGIN_CONFIG_ID LINE_CHANNEL_ACCESS_TOKEN LINE_CHANNEL_SECRET STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET SUPABASE_SERVICE_ROLE_KEY NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_LIFF_ID"
+if confirm "ส่งค่าลับ 11 ตัวจาก .env.local ขึ้น Cloudflare ไหม"; then
   umask 077
   BULK=$(mktemp)
   python3 - "$BULK" $LOCAL_KEYS <<'PY'

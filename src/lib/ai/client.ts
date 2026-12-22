@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { after } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { inWalletRound, meterCost } from "@/lib/wallet/round";
 import { walletChargedThb } from "@/lib/wallet/store";
@@ -6,7 +7,11 @@ import { monthSpend, recordUsage, spendSince } from "./ledger";
 import { IMAGE_CALLERS, TAKES_REFERENCES, withAspect, type Aspect, type DrawnImage, type ReferenceImage } from "./images";
 import { CALLERS, EMBEDDERS, JUDGE, type JudgeAnswer, type JudgeQuestion } from "./providers";
 import { ELEVENLABS, listVoices } from "@/lib/voice/elevenlabs";
+import { PAXA } from "@/lib/voice/paxa";
+import { paxaAccount } from "@/lib/voice/paxa-speak";
 import { laneIds, laneOf, parseLanes, type SavedLanes } from "./lanes";
+import { isRetiredError, resolveName } from "./retired";
+import { madeSwaps, readSwaps, replaceRetired, saveSwap, swapMap, unrecordedKnown, withReplacements } from "./swaps";
 import type { ChatMessage, ChatResult, ModelRow, Tier } from "./types";
 
 const USD_TO_THB = 36;
@@ -26,6 +31,8 @@ interface Config {
   budgetThb: number | null;
   /** ลำดับหลักและสำรอง as saved on ตั้งค่า AI; a lane not saved is its defaults (src/lib/ai/lanes.ts) */
   lanes: SavedLanes;
+  /** retired model → its replacement (src/lib/ai/swaps.ts); applied to a lane's names when it is read */
+  swaps: Record<string, string>;
 }
 
 function passphrase(): string {
@@ -42,7 +49,7 @@ async function loadConfig(): Promise<Config> {
   const supabase = supabaseAdmin();
   // Model names and prices come from the shared reference table (read only); which of them
   // this app may use, and the keys themselves, live in this app's own tables.
-  const [keys, models, prefs, settings, switches, lanes] = await Promise.all([
+  const [keys, models, prefs, settings, switches, lanes, swapRows] = await Promise.all([
     supabase.rpc("ins_get_api_keys", { p_passphrase: passphrase() }),
     supabase.from("model_configs").select("id, provider, kind, model_name, enabled, price, params"),
     supabase.from("ins_model_prefs").select("model_id, enabled"),
@@ -50,17 +57,22 @@ async function loadConfig(): Promise<Config> {
     supabase.from("ins_api_keys").select("provider, enabled"),
     // read on its own: before the column's migration it answers an error, and the defaults stand
     supabase.from("ins_ai_settings").select("lanes").maybeSingle(),
+    // null before the swap table's migration: the published swaps still apply, nothing is saved
+    readSwaps().catch(() => null),
   ]);
   const disabled = new Set((prefs.data ?? []).filter((p) => !p.enabled).map((p) => p.model_id));
   const off = new Set(((switches?.data ?? []) as { provider: string; enabled: boolean | null }[])
     .filter((k) => k.enabled === false).map((k) => k.provider));
+  const base = ((models.data ?? []) as ModelRow[]).map((m) => ({ ...m, enabled: m.enabled && !disabled.has(m.id) }));
+  const swaps = swapMap(swapRows);
   const config: Config = {
     keys: Object.fromEntries(((keys.data ?? []) as { provider: string; api_key: string }[])
       .filter((k) => k.api_key).map((k) => [k.provider, k.api_key])),
     off,
-    models: ((models.data ?? []) as ModelRow[]).map((m) => ({ ...m, enabled: m.enabled && !disabled.has(m.id) })),
+    models: withReplacements(base, swaps),
     budgetThb: settings.data?.monthly_budget_thb ?? null,
     lanes: lanes?.error ? {} : parseLanes((lanes?.data as { lanes?: unknown } | null)?.lanes),
+    swaps,
   };
   /**
    * A read that came back with no keys is a failure, not a configuration: every model needs
@@ -72,8 +84,19 @@ async function loadConfig(): Promise<Config> {
     if (keys.error) console.error("ai keys unreadable:", keys.error.message);
     return config;
   }
+  // a published retirement in force but not yet in the swap table: written once, and the owner told once
+  if (swapRows) {
+    await Promise.all(unrecordedKnown(base, swapRows)
+      .map((k) => saveSwap(k.provider, k.old, k.to, "ผู้ให้บริการประกาศเลิกใช้รุ่นนี้แล้ว")));
+  }
   cached = { at: Date.now(), config };
   return config;
+}
+
+/** the swaps as they stand this moment: the table's as last read, and any this server made since */
+function nameNow(config: Config): (name: string | undefined) => string | undefined {
+  const swaps = { ...config.swaps, ...madeSwaps() };
+  return (name) => (name ? resolveName(name, swaps) : name);
 }
 
 /** Forces the next call to re-read keys and settings; used after the admin page saves. */
@@ -124,7 +147,22 @@ async function assertWithinBudget(config: Config) {
     console.error(`monthly_budget_thb is not a number (${String(config.budgetThb)}); treating it as no limit`);
     return;
   }
-  if ((await spentThisMonth()) >= budget) throw new BudgetExceeded();
+  const spent = await spentThisMonth();
+  if (spent >= budget) {
+    // the owner's Telegram is told once, the moment the first call is refused (owner, 2026-12-15):
+    // after the refusal, as the request's tail, so a customer's "out of budget" answer never waits on
+    // it; imported here so the alert's LINE and Telegram code is not loaded by every AI caller
+    const tell = () => import("./cost-alerts")
+      .then(async (m) => m.alertIfBudgetReached(spent, budget, await spendSince()))
+      .catch((e) => console.error("[ai-cost] budget alert not sent:", e));
+    try {
+      after(tell);
+    } catch {
+      // outside a request (a script, a test): sent without being waited for; the 30-minute check catches a miss
+      void tell();
+    }
+    throw new BudgetExceeded();
+  }
 }
 
 /** Records what a call cost. Never records the customer's words, only counts and money. */
@@ -290,11 +328,13 @@ export async function chat({ tier, task, messages, maxTokens = 700, json, mediaR
   await assertWithinBudget(config);
   const tried: string[] = [];
   const keys = liveKeys(config);
+  // a retired model's name is read as its replacement's (src/lib/ai/swaps.ts)
+  const as = nameNow(config);
   const chain = only
-    ? config.models.filter((m) => m.kind === "text" && m.enabled && m.model_name === only && keys[m.provider])
+    ? config.models.filter((m) => m.kind === "text" && m.enabled && m.model_name === as(only) && keys[m.provider])
     : prefer && within
-      ? laneChain(config.models, [prefer, ...within], keys, false)
-      : laneChain(config.models, [prefer, ...laneIds(config.lanes, laneOf(task, tier))], keys);
+      ? laneChain(config.models, [as(prefer), ...within.map(as)], keys, false)
+      : laneChain(config.models, [as(prefer), ...laneIds(config.lanes, laneOf(task, tier)).map(as)], keys);
   if (only && chain.length === 0) throw new Error(`โมเดล ${only} ใช้ไม่ได้ในตอนนี้`);
   /**
    * A reply that stopped at maxTokens, kept in case nobody does better. Cut-off words were
@@ -304,7 +344,8 @@ export async function chat({ tier, task, messages, maxTokens = 700, json, mediaR
    * as they are, as before — never JSON, which a repair would quietly shorten.
    */
   let cutShort: ChatResult | undefined;
-  for (const model of chain) {
+  for (let i = 0; i < chain.length; i++) {
+    const model = chain[i];
     const call = CALLERS[model.provider];
     if (!call) continue;
     // a turn out of time stops here rather than asking the next provider for nobody
@@ -331,7 +372,21 @@ export async function chat({ tier, task, messages, maxTokens = 700, json, mediaR
       }
       return result;
     } catch (e) {
-      tried.push(`${model.model_name}: ${e instanceof Error ? e.message : e}`);
+      const message = e instanceof Error ? e.message : String(e);
+      tried.push(`${model.model_name}: ${message}`);
+      /**
+       * The company says this model is gone (gpt-5-mini, 2026-12-11): find its replacement, save the
+       * swap for every later call, and ask the replacement next in this same call. Not for `only`,
+       * where a reply from another model would make a side-by-side comparison a lie.
+       */
+      if (!only && isRetiredError(message)) {
+        const next = await replaceRetired(model, config.keys[model.provider], message);
+        const row = next ? withReplacements(config.models, { [model.model_name]: next }).find((m) => m.kind === "text" && m.model_name === next) : undefined;
+        if (row && row.enabled && keys[row.provider] && !chain.some((m) => m.model_name === row.model_name)) {
+          if (!config.models.includes(row)) config.models.push(row);
+          chain.splice(i + 1, 0, row);
+        }
+      }
     }
   }
   if (cutShort && !json) {
@@ -499,7 +554,7 @@ const CHECK_MAX_TOKENS = 64;
  */
 function scrub(message: string): string {
   return message
-    .replace(/\b(sk|xai|gsk)-[A-Za-z0-9_-]{8,}/g, "[คีย์]")
+    .replace(/\b(?:(?:sk|xai|gsk)-|pxa_)[A-Za-z0-9_-]{8,}/g, "[คีย์]")
     .replace(/\b[A-Za-z0-9_-]{32,}\b/g, "[คีย์]")
     .slice(0, 200);
 }
@@ -567,6 +622,23 @@ async function checkElevenLabs(apiKey: string): Promise<ProviderCheck> {
   }
 }
 
+/** Paxa Labs speaks too: it is asked for its balance, which costs nothing. An empty one is a failure, as no clip can be read on it. */
+async function checkPaxa(apiKey: string): Promise<ProviderCheck> {
+  const provider = PAXA;
+  const began = Date.now();
+  try {
+    const { left, plan } = await paxaAccount(apiKey, { signal: AbortSignal.timeout(CHECK_TIMEOUT_MS) });
+    if (left < 1) return { provider, state: "failed", ms: Date.now() - began, error: "402: เครดิต Paxa หมด ต้องเติม (insufficient credits)" };
+    return { provider, state: "ok", ms: Date.now() - began, note: `เหลือ ${Math.floor(left).toLocaleString("th-TH")} เครดิต${plan === "free" ? " · แพ็กฟรี ใช้ทดลองเท่านั้น" : ""}` };
+  } catch (e) {
+    const raw = e instanceof Error ? e.message : String(e);
+    return {
+      provider, state: "failed", ms: Date.now() - began,
+      error: scrub(raw.includes("timeout") || raw.includes("abort") ? `ไม่ตอบภายใน ${CHECK_TIMEOUT_MS / 1000} วินาที` : raw),
+    };
+  }
+}
+
 export async function testProviders(providers: string[]): Promise<ProviderCheck[]> {
   const config = await loadConfig();
   return Promise.all(providers.map(async (provider): Promise<ProviderCheck> => {
@@ -574,26 +646,46 @@ export async function testProviders(providers: string[]): Promise<ProviderCheck[
     if (!apiKey) return { provider, state: "no-key", ms: 0 };
     if (provider === JUDGE.provider) return checkJudge(apiKey);
     if (provider === ELEVENLABS) return checkElevenLabs(apiKey);
+    if (provider === PAXA) return checkPaxa(apiKey);
     if (provider === GCP) return checkGcp(apiKey);
 
     // an enabled model first, because that is what the bot would actually reach for; a
     // disabled one still proves the key, which is the question being asked
-    const models = config.models.filter((m) => m.provider === provider && m.kind === "text");
+    // a retired model is not asked; its replacement stands in its place (src/lib/ai/swaps.ts)
+    const as = nameNow(config);
+    const models = config.models.filter((m) => m.provider === provider && m.kind === "text" && as(m.model_name) === m.model_name);
     const model = models.find((m) => m.enabled) ?? models[0];
     const call = CALLERS[provider];
     if (!model || !call) return { provider, state: "no-model", ms: 0 };
 
+    const ping = (name: string) => call({
+      apiKey, model: name,
+      messages: [{ role: "user", content: "ping" }],
+      maxTokens: CHECK_MAX_TOKENS,
+      signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
+    });
     const began = Date.now();
     try {
-      await call({
-        apiKey, model: model.model_name,
-        messages: [{ role: "user", content: "ping" }],
-        maxTokens: CHECK_MAX_TOKENS,
-        signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
-      });
+      await ping(model.model_name);
       return { provider, state: "ok", ms: Date.now() - began, model: model.model_name };
     } catch (e) {
       const raw = e instanceof Error ? e.message : String(e);
+      /**
+       * A retired model is not a dead key: on 2026-12-11 this check called OpenAI down for three days
+       * because the model it asked, gpt-5-mini, had been shut. Its replacement is found and asked.
+       */
+      if (isRetiredError(raw)) {
+        const next = await replaceRetired(model, apiKey, raw);
+        if (next) {
+          try {
+            await ping(next);
+            return { provider, state: "ok", ms: Date.now() - began, model: next, note: `เปลี่ยนจาก ${model.model_name} ที่เลิกใช้แล้ว` };
+          } catch (e2) {
+            const raw2 = e2 instanceof Error ? e2.message : String(e2);
+            return { provider, state: "failed", ms: Date.now() - began, model: next, error: scrub(raw2) };
+          }
+        }
+      }
       return {
         provider, state: "failed", ms: Date.now() - began, model: model.model_name,
         error: scrub(raw.includes("timeout") || raw.includes("abort") ? `ไม่ตอบภายใน ${CHECK_TIMEOUT_MS / 1000} วินาที` : raw),

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanMessage, cleanSwitches, closedHrefs, DEFAULT_CLOSED, FEATURES, isFeature, MESSAGE_MAX } from "@/lib/switches/features";
+import { cleanMessage, cleanSwitches, closedHrefs, DEFAULT_CLOSED, FEATURES, isFeature, MESSAGE_MAX, SHOWN_FEATURES } from "@/lib/switches/features";
 
 // the one settings row, as the store reads and writes it
 const db = vi.hoisted(() => ({ row: null as Record<string, unknown> | null, fail: false, written: [] as Record<string, unknown>[] }));
@@ -34,8 +34,8 @@ beforeEach(() => {
 });
 
 describe("the switches as stored (features.ts)", () => {
-  it("lists the eight tools of the mockup, each once", () => {
-    expect(FEATURES.map((f) => f.label)).toEqual(["วิดีโอนำเสนอ", "คลิปเล่าเรื่อง", "คลิปตามโจทย์", "Organic Studio", "ภาพปกคลิป", "ถอดรูปเป็น prompt", "Ads Studio", "ถาม AI"]);
+  it("lists the eight tools, each once", () => {
+    expect(FEATURES.map((f) => f.label)).toEqual(["วิดีโอนำเสนอ", "วิดีโอโฆษณา", "คลิปเล่าเรื่อง", "คลิปตามโจทย์", "Organic Studio", "ภาพปกคลิป", "ถอดรูปเป็น prompt", "ถาม AI"]);
     expect(new Set(FEATURES.map((f) => f.key)).size).toBe(FEATURES.length);
   });
 
@@ -58,6 +58,7 @@ describe("the switches as stored (features.ts)", () => {
   it("marks the menu items of the tools that are off", () => {
     const s = cleanSwitches({ "quote-video": { off: true }, ask: { off: true }, write: { off: false } });
     expect(closedHrefs(s)).toEqual(["/studio/quote-video", "/ask"]);
+    expect(closedHrefs(cleanSwitches({ "ad-video": { off: true } }))).toEqual(["/studio/ad-video"]);
     expect(isFeature("ask")).toBe(true);
     expect(isFeature("voice")).toBe(false);
   });
@@ -105,10 +106,17 @@ describe("who is refused (store.ts)", () => {
   });
 });
 
-describe("the rows /admin/switches shows (owner chose 7ก, 2026-10-18)", () => {
-  it("leaves Ads Studio off: the owner alone uses it, and no switch stops the owner", async () => {
-    const { SHOWN_FEATURES, FEATURES } = await import("@/lib/switches/features");
-    expect(SHOWN_FEATURES.map((f) => f.key)).not.toContain("ads");
-    expect(SHOWN_FEATURES).toHaveLength(FEATURES.length - 1);
+describe("the rows /admin/switches shows", () => {
+  it("lists the active tools, with the current audience for คลิปตามโจทย์", () => {
+    expect(SHOWN_FEATURES.map((f) => f.key)).toEqual(["quote-video", "prompt-story", "write", "thumbnail", "describe", "ask"]);
+    expect(SHOWN_FEATURES.find((f) => f.key === "prompt-story")).toMatchObject({
+      note: "ตัวแทนและสมาชิกทั่วไปที่มีสิทธิ์ใช้งาน",
+    });
+  });
+
+  it("keeps the saved switches working on existing links to the hidden clip tools", async () => {
+    db.row = { feature_switches: { "ad-video": { off: true, message: "ปิดโฆษณา" }, "story-clip": { off: true, message: "ปิดคลิป" } } };
+    expect(await closedFor(agent, "ad-video")).toBe("ปิดโฆษณา");
+    expect(await closedFor(agent, "story-clip")).toBe("ปิดคลิป");
   });
 });

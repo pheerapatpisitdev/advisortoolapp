@@ -61,9 +61,9 @@ export async function rebuildMenusAction(): Promise<Result> {
   await requireStaff("backoffice");
   try {
     const r = await rebuildMenus();
-    await audit("line-menus", null, { deleted: r.deleted });
+    await audit("line-menus", null, { deleted: r.deleted, agents: r.agents });
     revalidatePath("/admin/line");
-    return { ok: true, note: "สร้างเมนูใหม่แล้ว" };
+    return { ok: true, note: `สร้างเมนูใหม่แล้ว · ตัวแทนที่เชื่อมแล้ว ${r.agents} คนเห็นเมนูตัวแทน` };
   } catch (e) {
     console.error("[line] menus not rebuilt:", e);
     return { ok: false, error: `สร้างเมนูไม่สำเร็จ: ${e instanceof Error ? e.message.slice(0, 200) : String(e)}` };
@@ -94,6 +94,7 @@ export async function unlinkAction(): Promise<Result> {
   }
   await audit("line-owner-unlink", null);
   revalidatePath("/admin/line");
+  revalidatePath("/admin/telegram");
   return { ok: true };
 }
 
@@ -107,6 +108,7 @@ export async function notifyNewMemberAction(on: boolean): Promise<Result> {
   }
   await audit("line-notify-new-member", null, { on });
   revalidatePath("/admin/line");
+  revalidatePath("/admin/telegram");
   return { ok: true };
 }
 
@@ -120,6 +122,7 @@ export async function notifyAiDownAction(on: boolean): Promise<Result> {
   }
   await audit("line-notify-ai-down", null, { on });
   revalidatePath("/admin/line");
+  revalidatePath("/admin/telegram");
   return { ok: true };
 }
 
@@ -133,6 +136,7 @@ export async function notifyClipFailedAction(on: boolean): Promise<Result> {
   }
   await audit("line-notify-clip-failed", null, { on });
   revalidatePath("/admin/line");
+  revalidatePath("/admin/telegram");
   return { ok: true };
 }
 
@@ -152,7 +156,7 @@ export async function notifySigninDownAction(on: boolean): Promise<Result> {
 export async function testAlertAction(): Promise<Result> {
   await requireStaff("backoffice");
   try {
-    return (await sendTestAlert()) ? { ok: true, note: "ส่งแล้ว ดูใน LINE ของคุณ" } : { ok: false, error: "ยังไม่ได้ผูก LINE" };
+    return (await sendTestAlert()) ? { ok: true, note: "ส่งแล้ว ดูใน Telegram หรือ LINE ที่ผูกไว้" } : { ok: false, error: "ยังไม่ได้ผูก Telegram หรือ LINE" };
   } catch (e) {
     console.error("[line] test alert not sent:", e);
     return { ok: false, error: `ส่งไม่สำเร็จ: ${e instanceof Error ? e.message.slice(0, 200) : String(e)}` };

@@ -102,7 +102,7 @@ describe("มรดกเพื่อครอบครัว in วิดีโ
   it("tells the longer clips with มรดก's facts only", () => {
     const f = quoteVideoFacts(PAGE)!;
     const max = quoteVideoScript(f, "", "F", "max");
-    expect(max.map((l) => l.key)).toEqual(["lead", "story", "price", "cover", "critical", "versus", "qa", "steps", "contact"]);
+    expect(max.map((l) => l.key)).toEqual(["lead", "story", "price", "cover", "critical", "versus", "steps", "contact"]);
     expect(extraVoice("versus", f, {})).toContain("1,150,000 บาทค่ะ");
     for (const q of productQas("LEGACY")) expect(`${q.q} ${q.a}`).not.toMatch(NEVER);
     // every fixed line for a brief passes the same checks a written one must

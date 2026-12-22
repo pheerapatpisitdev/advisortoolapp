@@ -3,78 +3,83 @@ import { limiter } from "@/lib/assistant/rate-limit";
 import { mayPromptStory } from "@/lib/prompt-story/access";
 import { asWho } from "@/lib/ai/who";
 import { runLater } from "@/lib/later";
+import { NOT_PRICED, startQuoteClip } from "@/lib/quote-video/start";
+import { PHOTO_CONSENT, readCustomerPhoto } from "@/lib/quote-video/customer-photo";
 import { clipProduce } from "@/lib/quote-video/jobs";
 import { myPages } from "@/lib/auth/pages";
-import { can } from "@/lib/auth/access";
+import { can, paysNothing } from "@/lib/auth/access";
 import { requireMember, requireStaff } from "@/lib/auth/viewer";
 import { elevenVoice } from "@/lib/voice/elevenlabs";
 import { GEMINI_DEFAULT, geminiVoice } from "@/lib/voice/gemini";
-import { RIDERS_NOT_SOLD, cleanBudget, resolveBudget } from "@/lib/quote-video/budget";
+import { paxaVoice } from "@/lib/voice/paxa";
+import { pickedVoice } from "@/lib/voice/picked";
 import { NAMED, sendToCalendar } from "@/lib/quote-video/calendar";
-import { iHealthyTable } from "@/lib/ihealthy-table";
+import { REEL_MAX_SEC } from "@/lib/content/clip";
 import { iHealthyCard } from "@/lib/ihealthy-card";
-import { cleanSetup, setupQuery } from "@/lib/quote-video/ihealthy-setup";
-import { isAllPlansMode } from "@/lib/quote-video/ihealthy-all-plans";
+import { setupQuery } from "@/lib/quote-video/ihealthy-setup";
 import { WORDS as IH_WORDS } from "@/lib/ihealthy-words";
-import { iShieldTable } from "@/lib/ishield-table";
 import { getContact } from "@/lib/quote-video/contact";
-import { voiceAsked, voiceRefusal } from "@/lib/quote-video/voice-check";
-import { cloudUsable, elevenReady, fallbackReader, geminiUsable } from "@/lib/quote-video/speak";
+import { voiceRefusal } from "@/lib/quote-video/voice-check";
+import { cloudUsable, elevenReady, fallbackReader, geminiUsable, paxaUsable } from "@/lib/quote-video/speak";
 import { promptStoryCaption } from "@/lib/prompt-story/caption";
-import { isPromptStory, promptPicturePrice } from "@/lib/prompt-story/types";
+import { isPromptStory, paints, promptPicturePrice } from "@/lib/prompt-story/types";
+import { formatBaht } from "@/lib/wallet/money";
 import { priceBaht } from "@/lib/wallet/prices";
 import { walletPrices } from "@/lib/wallet/store";
 import { boardOf, type Board } from "@/lib/quote-video/board";
 import { paidLine } from "@/lib/quote-video/paid-line";
-import { clipStates } from "@/lib/quote-video/rows";
-import { clipEstimates, clipSize, langOfInput, costView, createVideo, videoPrice, deleteVideo, listVideos, savePost, videoLink, videoOf, voiceFullUntil, type CostView, type VideoRow, type VideoStatus } from "@/lib/quote-video/make";
+import { boardClipDays, clipStates } from "@/lib/quote-video/rows";
+import { CANCELLED, cancelVideo, clipEstimates, clipSize, costView, createVideo, pressId, videoPrice, deleteVideo, listVideos, savePost, videoLink, videoOf, voiceFullUntil, type CostView, type VideoRow, type VideoStatus } from "@/lib/quote-video/make";
 import { clipKind, DEFAULT_ESTIMATES, readNote, type ProgressState } from "@/lib/quote-video/progress";
-import { bangkokClock, googleInPlace, VOICE_FULL } from "@/lib/quote-video/voice-quota";
+import { bangkokClock, readInPlace, VOICE_FULL } from "@/lib/quote-video/voice-quota";
 import { sizeOf, type VideoSize } from "@/lib/quote-video/timeline";
-import { cleanCustomerName, pageCaption, planInput, productOf, quoteVideoFacts, riderShort, type Product, type VideoInput } from "@/lib/quote-video/script";
-import { readRiders, writeRiders, type CardRiders } from "@/lib/card-link";
-import { currentRiders, lifeProtectPriced } from "@/lib/lifeprotect-card";
+import { cleanCustomerName, pageCaption, personOf, planInput, productOf, quoteVideoFacts, riderShort, type Product, type VideoInput } from "@/lib/quote-video/script";
+import { paPlanOf } from "@/lib/quote-video/pa";
+import { GROUP_KIND_SHORT, groupPlanWord } from "@/lib/quote-video/group";
 import { quoteCard } from "@/lib/quote-card";
 import { fhcVideoFacts, isFhcInput, type FhcVideoInput } from "@/lib/quote-video/fhc";
 import { checkedStory, isStoryInput, planName, STORY_TOPICS, storyCaption, previewHealth, storyFigure, storyPension, type StoryVideoInput } from "@/lib/quote-video/story";
 import { getCustomer, listCustomers } from "@/lib/fhc/customers";
 import { MONTHLY_FACTOR_FIRST } from "@/calc/pension/engine";
-import { checkedPension } from "@/lib/quote-video/pension";
-import { checkedLegacy } from "@/lib/quote-video/legacy";
-import { checkedPlb } from "@/lib/quote-video/plb";
-import { checkedGsaving, gsPlanName, gsPlanOf, rateLabel } from "@/lib/quote-video/gsaving";
+import { gsPlanName, gsPlanOf, rateLabel } from "@/lib/quote-video/gsaving";
 import { GAP_WORD } from "@/lib/fhc/gaps";
-import { cleanBrief, storiesFor, writes, writtenProblems, type WrittenLines } from "@/lib/quote-video/brief";
+import { formStories, writes, type Audience, type WrittenLines } from "@/lib/quote-video/brief";
+import { factsFor, parentSaid, stageAudiences, stageNote, stageOf } from "@/lib/quote-video/life-stage";
 import { readVideoLang } from "@/lib/quote-video/video-words";
 import { LANG_NAME } from "@/lib/ihealthy-lang";
-import { readLength } from "@/lib/quote-video/told";
-import { DEFAULT_THEME, readTheme, THEME_LABELS, type ThemeKey } from "@/lib/quote-video/theme-keys";
-import { FESTIVALS, festivalOn, readFestival, type FestivalKey } from "@/lib/quote-video/festival";
-import { MY_COLORS, type MyColor } from "@/lib/card-theme";
-import { writeLines } from "@/lib/quote-video/writer";
+import { arcOf, readLength } from "@/lib/quote-video/told";
+import { DEFAULT_THEME, readTheme, THEME_LABELS } from "@/lib/quote-video/theme-keys";
+import { FESTIVALS, readFestival } from "@/lib/quote-video/festival";
+import { writeStory } from "@/lib/quote-video/team";
 import { quoteVideoScript, type SceneScript } from "@/lib/quote-video/script";
-import { readRecipe, RECIPE_NAMES, recipeInput, recipeOf, recipeScript, recipesFor, type RecipeKey } from "@/lib/quote-video/recipes";
+import { readRecipe, RECIPE_NAMES, recipeOf, recipeScript, recipesFor, type RecipeKey } from "@/lib/quote-video/recipes";
+import { adBasis, adCaption, adPlanOf } from "@/lib/ad-video/caption";
 import { linesBasis, quoteBasis, readPostText, writePost, type PostBasis, type PostText } from "@/lib/quote-video/post-text";
 import { POST_TRIES, readTone, readVoice } from "@/lib/quote-video/post-tones";
 import { closedFor } from "@/lib/switches/store";
-import { hiddenFor, prefsFor } from "@/lib/pay-prefs-store";
-import { hiddenModes } from "@/lib/pay-prefs";
-import type { PayMode } from "@/calc/types";
+import { hiddenFor } from "@/lib/pay-prefs-store";
+import { checked, lookOf, payAndPen, presentationLook, TERMS } from "@/lib/quote-video/check-input";
+import { TWELVEPL_PLAN } from "@/lib/twelvepl-table";
+import { CANCER_TIERS } from "@/lib/cancer-cta";
+
+/** a group clip on the board: "สุขภาพกลุ่ม แผน 3 + OPD 3 · 20 คน", the groups counted where there are several */
+function groupWhat(v: Extract<VideoInput, { product: "GROUP" }>): string {
+  const groups = Array.isArray(v.groups) ? v.groups : [];
+  const total = groups.reduce((n, g) => n + (Number(g.count) || 0), 0);
+  const first = groups[0];
+  return `${GROUP_KIND_SHORT[v.kind] ?? "ประกันกลุ่ม"}${first ? ` ${groupPlanWord(v.kind, first)}` : ""} · ${groups.length > 1 ? `${groups.length} กลุ่ม ` : ""}${total.toLocaleString("en-US")} คน`;
+}
 
 /** วิดีโอนำเสนอ (owner, 2026-10-11): every agent's — a member's free clips or a UnitClub agent's starter credit, then the Studio wallet. */
 
-/** the paying terms each product's clip offers, as its page names them */
-const TERMS: Record<"LIFEPROTECT" | "ISHIELD", { variant: string; years: number }[]> = {
-  LIFEPROTECT: [{ variant: "WLF09H", years: 9 }, { variant: "WLF19H", years: 19 }, { variant: "WLF99H", years: 99 }],
-  ISHIELD: [{ variant: "WLCI05", years: 5 }, { variant: "WLCI10", years: 10 }, { variant: "WLCI15", years: 15 }, { variant: "WLCI20", years: 20 }],
-};
-const SUM_STEP = 50_000;
-const NAMES: Record<Product, string> = { LIFEPROTECT: "Life Protect", ISHIELD: "iShield", IHEALTHY: "iHealthy Ultra", PENSION: "บำนาญ 95", LEGACY: "มรดก", PLB: "Protection Life", GSAVING: "Global Savings 15/8" };
+const NAMES: Record<Product, string> = { LIFEPROTECT: "Life Protect", ISHIELD: "iShield", IHEALTHY: "iHealthy Ultra", PENSION: "บำนาญ 95", LEGACY: "มรดก", PLB: "Protection Life", GSAVING: "Global Savings 15/8", TWELVEPL: "12PL", EASYPROTECT: "Easy Protect 6", LIFETREASURE: "Life Treasure", CI123: "CI 123", CANCER: "ประกันมะเร็ง", PA: "PA อุบัติเหตุ", GROUP: "ประกันกลุ่ม" };
 
 export interface Preview {
   lead: { label: string; amount: string }; mark: string; prices: { label: string; amount: string; main: boolean }[];
-  /** the stories this quote backs, for โจทย์การเล่า (brief.ts storiesFor) */
-  stories: { key: string; name: string }[];
+  /** the stories this quote backs, for โจทย์การเล่า (brief.ts formStories) */
+  stories: { key: string; name: string; needs?: Audience }[];
+  /** the insured's life stage, where the plan is told by one (life-stage.ts): what step 4 says and offers */
+  stage?: { note: string; keys: Audience[]; locked?: string; forParent?: { note: string; said: string } };
   /** the สูตรคลิป this quote can be told as, for การเล่า (owner, 2026-11-12, ก ก): none where none fits */
   recipes: RecipeKey[];
   /** what the form asked for settled into: the sum, or iHealthy's plan (a budget works these out); บำนาญ 95's monthly pension too; มรดก's tier */
@@ -103,14 +108,20 @@ export interface VideoItem {
   named: boolean;
   /** an FHC summary: one customer's money, never on a Page */
   personal: boolean;
-  /** only a portrait clip goes on a Page (as a Reel) */
+  /** only a portrait clip goes on the Page calendar */
   size: VideoSize;
   /** failed because Gemini's voice was used up for the day */
   voiceFull: boolean;
   /** Google read it in place of the ElevenLabs voice asked for (owner, 2026-10-20) */
   voiceSwap?: string | null;
-  /** longer than a Reel may be (90 s): it goes to the customer, not to a Page */
+  /** longer than the Reels API accepts: the calendar sends it through the Page Video API */
   overReel?: boolean;
+  /** being made for the first time: ยกเลิกการสร้าง is offered (a redraw of a finished clip is not) */
+  cancellable?: true;
+  /** what ยกเลิกการสร้าง gives back, for its question ("คืนเงิน ฿30 ที่กันไว้เข้ากระเป๋า"); none for the owner's */
+  refund?: string;
+  /** cancelled by its maker: ยกเลิกแล้ว, its money back (error says how much) */
+  cancelled?: true;
   /** a clip still being made: how far, as read now (progress.ts); null once done or failed */
   progress?: ProgressState | null;
   /** the words the AI wrote to go with it, and the writes left (post-text.ts) */
@@ -124,132 +135,29 @@ const clipPost = (raw: unknown): ClipPost | null => {
   const p = readPostText(raw);
   return p ? { text: p.text, tone: p.tone, voice: p.voice, kind: p.kind, left: Math.max(0, POST_TRIES - p.tries) } : null;
 };
-export type Made = { ok: true; id: string } | { ok: false; error: string; needContact?: boolean };
-
-function sumLimits(product: "LIFEPROTECT" | "ISHIELD") {
-  if (product === "ISHIELD") {
-    const t = iShieldTable();
-    return { min: t.saMin, max: t.saMax };
-  }
-  return { min: 500_000, max: 50_000_000 };
-}
+/** `duplicate`: the same clip is still being made — the form asks before making another (owner chose 2ก, 2026-11-28) */
+export type Made = { ok: true; id: string } | { ok: false; error: string; needContact?: boolean; duplicate?: true };
 
 /** how a clip's voice reads in the list of clips; a voice no longer listed reads as ElevenLabs */
 const voiceLabel = (id: string) => (elevenVoice(id) ? `เสียง ${elevenVoice(id)!.name}` : "เสียง ElevenLabs");
 /** " · เสียง X" for the voice a clip asked for */
-const voiceWord = (input: { voice?: string; gemini?: string }) => {
+const voiceWord = (input: { voice?: string; paxa?: string; gemini?: string }) => {
   if (input.voice) return ` · ${voiceLabel(input.voice)}`;
+  const paxa = paxaVoice(input.paxa);
+  if (paxa) return ` · เสียง ${paxa.name}`;
   // one of Gemini's 30 by name (owner, 2026-10-17); Kore and Orus were never named
   const gemini = geminiVoice(input.gemini);
   return gemini && gemini.name !== GEMINI_DEFAULT[gemini.sex] ? ` · เสียง ${gemini.name}` : "";
 };
 
-/** the agent's ตั้งค่าส่วนตัว as checked() takes it: the instalments hidden, then whether tables carry pen notes */
-async function payAndPen(agentId: string): Promise<[PayMode[], boolean]> {
-  const p = await prefsFor(agentId);
-  return [hiddenModes(p), p.pen];
-}
-
-/** What was sent, made into an input the engine is asked about — or the words for what is wrong. */
-/**
- * `hide`: the instalments the signed-in agent switched off (ตั้งค่าส่วนตัว, owner 2026-11-14), read on the
- * server and kept on the clip, never taken from the form; a re-render says the same. `pen`: whether its table
- * carries the pen notes (แสดงคำอธิบายในตาราง), the same way.
- */
-function checked(v: VideoInput, hide: PayMode[] = [], pen = true): VideoInput | string {
-  // from a budget: the form is checked with a stand-in sum, then the budget works out the real one
-  // วิดีโอเทียบ 4 แผน shows the page's own prices: no budget, Motion Graphic only, portrait, the whole length, no brief
-  const all = v.product === "IHEALTHY" && isAllPlansMode(v.allPlans);
-  const budget = v.budget && !all ? cleanBudget(v.budget) : undefined;
-  if (typeof budget === "string") return budget;
-  // the stand-in sum is checked without riders: whether they can be bought is the budget's own question, sum by sum
-  const asked = !budget || v.product === "IHEALTHY" ? v
-    : v.product === "LEGACY" ? { ...v, tier: 1 }
-    // Protection Life's stand-in must be one of its page's steps
-    : v.product === "PLB" ? { ...v, sumAssured: 300_000 } : { ...v, sumAssured: 500_000, riders: undefined };
-  const checkedAsked = checkedQuote(asked);
-  if (typeof checkedAsked === "string") return checkedAsked;
-  // Life Protect's riders picked on the form are part of what the budget pays for (owner, 2026-11-18, 1ก)
-  const budgetRiders = budget && productOf(v) === "LIFEPROTECT" && "riders" in v ? currentRiders(cleanRiders(v.riders)) : undefined;
-  const worked = budget
-    ? resolveBudget(budgetRiders ? { ...checkedAsked, riders: budgetRiders } as VideoInput : checkedAsked, budget)
-    : checkedAsked;
-  if (typeof worked === "string") return worked;
-  // the table notes, read on the server like `hide`; only an agent who switched them off is marked
-  const c: VideoInput = { ...worked, ...(hide.length ? { hide } : {}), ...(pen ? {} : { pen: false }) };
-  // another language (owner, 2026-10-15): Gemini's narrator, fixed lines, the 15-second clip or the whole one
-  const foreign = c.product === "IHEALTHY" && readVideoLang(c.lang) !== "th";
-  // an ElevenLabs voice sets the endings itself: a man's voice says ครับ
-  const eleven = foreign ? undefined : elevenVoice(v.voice);
-  // one of Gemini's 30 voices (owner, 2026-10-17), in every language; its sex sets the endings
-  const gemini = eleven ? undefined : geminiVoice(v.gemini);
-  const narrator = eleven ? eleven.sex : gemini ? gemini.sex : v.narrator === "M" ? "M" : "F";
-  // แชทถาม-ตอบ (owner, 2026-10-20): its customer asks in Thai, so a clip in another language is แบบปกติ
-  const style = all || v.style === "motion" ? "motion" : v.style === "chat" && !foreign ? "chat" : "classic";
-  // a Motion Graphic clip's look (owner, 2026-10-17); น้ำเงินทอง is kept as no theme at all
-  const look = lookOf(style === "motion" ? v.theme : undefined, v.myColor);
-  const askedLength = readLength(v.length);
-  const length = all || (foreign && askedLength !== "short") ? "full" : askedLength;
-  // every clip in every shape (owner, 2026-10-13); the 4-plan clip is drawn upright only
-  const size = all ? "portrait" : sizeOf(v);
-  // โจทย์การเล่า: the brief, and the lines the agent saw (and may have edited) — checked again here
-  const facts = quoteVideoFacts(c);
-  const brief = facts && !foreign && !all ? cleanBrief(v.brief, facts) : undefined;
-  // a recipe clip speaks its own fixed lines and drops the brief's (recipeInput, below): the form sends them with it,
-  // so they are not checked, and never refuse a clip that will not say them (final review, 2026-11-12)
-  const recipe = facts ? recipeOf({ style, size, recipe: v.recipe }, facts) : undefined;
-  let lines: WrittenLines | undefined;
-  if (facts && !recipe && writes(brief) && v.lines) {
-    const l = cleanLines(v.lines);
-    const bad = writtenProblems(l, facts, { loop: Boolean(brief.loop), story: length === "long" || length === "max", note: brief.note });
-    const first = Object.entries(bad)[0];
-    if (first) return `${FIELD_WORD[first[0]] ?? "ประโยค"}: ${first[1]}`;
-    lines = l;
-  }
-  const made: VideoInput = { ...c, narrator, ...(eleven ? { voice: eleven.id } : {}), ...(gemini ? { gemini: gemini.name } : {}), style, ...look, ...(style === "motion" && v.mascot === true ? { mascot: true } : {}), ...(style === "motion" && v.carry === true ? { carry: true } : {}), length, size, ...(brief ? { brief } : {}), ...(lines ? { lines } : {}), ...(v.noMusic === true ? { noMusic: true } : {}) };
-  // สูตรคลิป Motion (owner, 2026-11-11, ก ก ก): kept only where it fits this quote, else the standing Motion clip is made (spec, Errors)
-  return recipeInput(made, v.recipe, facts);
-}
-
-/**
- * A clip's look as it is kept: none for ไวท์บอร์ด, the default (theme-keys.ts); ธีมเทศกาล with the festival on today
- * (festival.ts), or the default when the festival's days ended while the form stood open.
- */
-function lookOf(asked: unknown, color?: unknown): { theme?: ThemeKey; festival?: FestivalKey; myColor?: MyColor } {
-  const theme = readTheme(asked);
-  // สีของฉัน left the form (owner, 2026-11-17): readTheme reads it as the default, so this stays for nothing older
-  if (theme === "mine") return MY_COLORS.includes(color as MyColor) ? { theme, myColor: color as MyColor } : {};
-  if (theme === "festival") {
-    const on = festivalOn();
-    return on ? { theme, festival: on.key } : {};
-  }
-  return theme !== DEFAULT_THEME ? { theme } : {};
-}
-
-/** the look a clip's title names: ธีมเทศกาล by its festival; none for the default or a look taken away */
+/** the look a clip's title names: a clip made in ธีมเทศกาล before it left (2026-11-20) by its festival; none for the default or a look taken away */
 function lookName(input: { theme?: unknown; festival?: unknown }): string | null {
-  const theme = readTheme(input.theme);
-  if (theme === "festival") {
+  if (input.theme === "festival") {
     const festival = readFestival(input.festival);
     return festival ? `ธีม${FESTIVALS[festival].name}` : null;
   }
+  const theme = readTheme(input.theme);
   return theme !== DEFAULT_THEME ? THEME_LABELS[theme].name : null;
-}
-
-/** what each written field is called on the board, for a refusal */
-const FIELD_WORD: Record<string, string> = { hook: "ประโยคเปิด", headline: "พาดหัว", close: "ประโยคปิด", loopClose: "ประโยควนลูป", story: "เรื่องของลูกค้า", points: "ข้อความบนจอ" };
-
-/** lines as the board sent them back, each a string or a list of strings */
-function cleanLines(raw: WrittenLines): WrittenLines {
-  const t = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "");
-  const list = (v: unknown) => (Array.isArray(v) ? v.map(t).filter(Boolean).slice(0, 3) : []);
-  const kinds = ["question", "shock", "myth", "story", "list"] as const;
-  return {
-    kind: kinds.includes(raw?.kind as (typeof kinds)[number]) ? raw.kind : "question",
-    hook: t(raw?.hook), headline: list(raw?.headline),
-    ...(raw?.close ? { close: t(raw.close) } : {}), ...(raw?.loopClose ? { loopClose: t(raw.loopClose) } : {}),
-    ...(raw?.story ? { story: t(raw.story) } : {}), ...(raw?.points ? { points: list(raw.points) } : {}),
-  };
 }
 
 export interface ScriptPreview {
@@ -272,7 +180,7 @@ export async function previewScript(v: VideoInput, customer: string, seed = 0, r
   const closed = await closedFor(viewer, "quote-video");
   if (closed) return { error: closed };
   // lines sent back without a rewrite are the agent's own edits: checked, then spoken as they are
-  const c = checked(rewrite ? { ...v, lines: undefined } : v, ...(await payAndPen(viewer.agentId)));
+  const c = checked(presentationLook(rewrite ? { ...v, lines: undefined } : v), ...(await payAndPen(viewer.agentId)));
   if (typeof c === "string") return { error: c };
   // an AI rewrite is a model call the owner pays for: sixty an hour each, once the form is right (owner, 2026-10-18)
   if (rewrite && !previewsPerHour(`script:${viewer.agentId}`)) return { error: "ดูตัวอย่างบทครบ 60 ครั้งในชั่วโมงนี้แล้ว รอสักพักแล้วลองใหม่นะครับ" };
@@ -283,59 +191,13 @@ export async function previewScript(v: VideoInput, customer: string, seed = 0, r
   if (recipe) return { script: recipeScript(recipe, f, c.narrator === "M" ? "M" : "F"), written: false };
   const length = readLength(c.length);
   const name = length === "short" ? "" : cleanCustomerName(customer);
-  if (!writes(c.brief)) return { script: quoteVideoScript(f, name, c.narrator, length, {}), written: false };
+  if (!writes(c.brief)) return { script: quoteVideoScript(f, name, c.narrator, length, arcOf(c)), written: false };
   const brief = c.brief;
-  if (!rewrite && c.lines) return { lines: c.lines, script: quoteVideoScript(f, name, c.narrator, length, { brief, lines: c.lines }), written: true };
-  const got = await asWho(viewer.agentId, () => writeLines(f, brief, length, Number.isInteger(seed) ? seed : 0));
-  return { lines: got.lines, script: quoteVideoScript(f, name, c.narrator, length, { brief, lines: got.lines }), written: got.written };
+  if (!rewrite && c.lines) return { lines: c.lines, script: quoteVideoScript(f, name, c.narrator, length, { brief, lines: c.lines, ...arcOf(c) }), written: true };
+  const got = await asWho(viewer.agentId, () => writeStory(f, brief, length, Number.isInteger(seed) ? seed : 0));
+  return { lines: got.lines, script: quoteVideoScript(f, name, c.narrator, length, { brief, lines: got.lines, ...arcOf(c) }), written: got.written };
 }
 
-function checkedQuote(v: VideoInput): VideoInput | string {
-  if (v.sex !== "M" && v.sex !== "F") return "เลือกเพศ";
-  if (!Number.isInteger(v.age) || v.age < 0 || v.age > 99) return "ใส่อายุให้ถูกต้อง";
-  if (v.product === "IHEALTHY") {
-    const codes = new Set(iHealthyTable().plans.map((p) => p.code));
-    // วิดีโอเทียบ 4 แผน (owner chose ข, 2026-11-11): the iHealthy Ultra Package page, no plan of its own
-    if (isAllPlansMode(v.allPlans)) {
-      const lang = readVideoLang(v.lang);
-      return { product: "IHEALTHY", sex: v.sex, age: v.age, plan: codes.has(v.plan) ? v.plan : "GOLD", compare: [], allPlans: v.allPlans, ...(lang !== "th" ? { lang } : {}) };
-    }
-    if (!codes.has(v.plan)) return "เลือกแผน";
-    const compare = [...new Set((Array.isArray(v.compare) ? v.compare : []).filter((c) => codes.has(c) && c !== v.plan))].slice(0, 2);
-    const setup = cleanSetup(v.setup);
-    const lang = readVideoLang(v.lang);
-    return { product: "IHEALTHY", sex: v.sex, age: v.age, plan: v.plan, compare, ...(setup ? { setup } : {}), ...(lang !== "th" ? { lang } : {}) };
-  }
-  if (v.product === "PENSION") return checkedPension(v);
-  if (v.product === "LEGACY") return checkedLegacy(v);
-  if (v.product === "PLB") return checkedPlb(v);
-  if (v.product === "GSAVING") return checkedGsaving(v);
-  const product = productOf(v);
-  if (product !== "LIFEPROTECT" && product !== "ISHIELD") return "เลือกแบบประกัน";
-  const term = TERMS[product].find((x) => x.variant === v.variant);
-  if (!term) return "เลือกระยะชำระเบี้ย";
-  const { min, max } = sumLimits(product);
-  if (!Number.isInteger(v.sumAssured) || v.sumAssured < min || v.sumAssured > max || v.sumAssured % SUM_STEP) {
-    return `ทุนประกัน ${min.toLocaleString("en-US")} – ${max.toLocaleString("en-US")} บาท ทีละ 50,000`;
-  }
-  // a waiver no longer sold (พีบี, 2026-11-02) comes off rather than refusing the clip
-  const riders = product === "LIFEPROTECT" && "riders" in v ? currentRiders(cleanRiders(v.riders)) : undefined;
-  if (riders) {
-    const plan = { product, variant: v.variant, sex: v.sex, age: v.age, sumAssured: v.sumAssured };
-    // the page's riders on an age or sum they are not sold at: said, rather than a clip without them
-    if (!lifeProtectPriced({ ...planInput(plan), riders }, new Date()) && lifeProtectPriced(planInput(plan), new Date())) return RIDERS_NOT_SOLD;
-  }
-  return { product, variant: v.variant, sex: v.sex, age: v.age, sumAssured: v.sumAssured, ...(riders ? { riders } : {}) };
-}
-
-
-/** riders as the board sent them back: through a link's own writing and reading, so only a shape our links have survives */
-function cleanRiders(raw: unknown): CardRiders | undefined {
-  if (!raw || typeof raw !== "object") return undefined;
-  const q = new URLSearchParams();
-  try { writeRiders(q, raw as CardRiders); } catch { return undefined; }
-  return readRiders((k) => q.get(k)) ?? undefined;
-}
 
 export interface VoiceQuota { until: string | null; clock: string | null; fallback: boolean }
 
@@ -347,7 +209,7 @@ export interface VoiceQuota { until: string | null; clock: string | null; fallba
 export async function voiceQuota(): Promise<VoiceQuota | null> {
   await requireMember();
   // the Gemini voice on Cloud has no day cap: nothing to warn about (owner, 2026-10-20)
-  if (await cloudUsable()) return null;
+  if ((await cloudUsable()) || (await paxaUsable())) return null;
   const [until, on] = await Promise.all([
     voiceFullUntil().catch((e) => {
       console.error("voice quota not read:", e instanceof Error ? e.message : "unknown error");
@@ -402,24 +264,23 @@ export async function fhcChoices(also?: string): Promise<FhcChoice[]> {
  * วิดีโอสรุป FHC (owner, 2026-10-12): one saved customer's check as a clip. The figures are copied
  * from the check as it was saved; the name goes in only when the agent leaves it ticked.
  */
-export async function makeFhcVideo(customerId: string, withName: boolean, v: { narrator?: "F" | "M"; voice?: string; gemini?: string; size?: VideoSize; theme?: string; myColor?: string; mascot?: boolean; noMusic?: boolean }): Promise<Made> {
+export async function makeFhcVideo(customerId: string, withName: boolean, v: { narrator?: "F" | "M"; voice?: string; paxa?: string; gemini?: string; size?: VideoSize; theme?: string; myColor?: string; mascot?: boolean; noMusic?: boolean }, press?: string, dupOk?: boolean): Promise<Made> {
   const viewer = await requireMember();
   const closed = await closedFor(viewer, "quote-video");
   if (closed) return { ok: false, error: closed };
   if (typeof customerId !== "string") return { ok: false, error: "เลือกลูกค้า" };
   const c = await getCustomer(viewer, customerId, can(viewer, "owner")).catch(() => null);
   if (!c || c.kind !== "fhc") return { ok: false, error: "ไม่พบลูกค้าคนนี้ในรายชื่อ FHC ของคุณ" };
-  const eleven = voiceAsked(v?.voice);
-  const gemini = eleven ? undefined : geminiVoice(v?.gemini);
+  const voice = pickedVoice(v);
   const contact = await getContact(viewer.agentId);
   if (!(contact.name || viewer.name).trim() || !contact.phone) {
     return { ok: false, needContact: true, error: "ใส่ชื่อและเบอร์ในบัญชีของฉันก่อน ลูกค้าจะเห็นตอนท้ายวิดีโอนะครับ" };
   }
-  const full = await voiceRefusal(eleven?.id);
+  const full = await voiceRefusal(voice);
   if (full) return { ok: false, error: full };
   const input: FhcVideoInput = {
     product: "FHC", customerId: c.id, age: c.age, sex: c.sex,
-    narrator: eleven ? eleven.sex : gemini ? gemini.sex : v?.narrator === "M" ? "M" : "F", ...(eleven ? { voice: eleven.id } : {}), ...(gemini ? { gemini: gemini.name } : {}),
+    ...voice,
     style: "motion", length: "full", size: sizeOf(v ?? {}), fhc: fhcVideoFacts(c),
     // the Motion Graphic look, as วิดีโอนำเสนอ's (owner, 2026-10-17); น้ำเงินทอง is no field at all
     ...lookOf(v?.theme, v?.myColor),
@@ -428,10 +289,10 @@ export async function makeFhcVideo(customerId: string, withName: boolean, v: { n
     ...(v?.noMusic === true ? { noMusic: true } : {}),
   };
   try {
-    const made = await createVideo(viewer, input, withName === true ? cleanCustomerName(c.name) : "");
-    if ("refusal" in made) return { ok: false, error: made.refusal };
+    const made = await createVideo(viewer, input, withName === true ? cleanCustomerName(c.name) : "", pressId(press), { dupOk: dupOk === true });
+    if ("refusal" in made) return { ok: false, error: made.refusal, ...(made.duplicate ? { duplicate: true as const } : {}) };
     const { id } = made;
-    runLater(clipProduce, { id, agentName: viewer.name.trim() }, { agentId: viewer.agentId });
+    if (!made.again) runLater(clipProduce, { id, agentName: viewer.name.trim() }, { agentId: viewer.agentId });
     return { ok: true, id };
   } catch (e) {
     console.error("fhc video not started:", e instanceof Error ? e.message : "unknown error");
@@ -465,29 +326,27 @@ export async function previewStoryHealth(v: { plan?: string; sex?: string; age?:
  * คลิปเล่าเรื่อง (owner, 2026-10-15): a cartoon story clip. The premium it shows, if any, is
  * worked out again here from the plan's table, never taken from the form.
  */
-export async function makeStoryVideo(v: Omit<Partial<StoryVideoInput>, "figure" | "ladder" | "pension" | "health" | "home" | "money"> & { figure?: unknown; ladder?: unknown; pension?: unknown; health?: unknown; home?: unknown; money?: unknown }, customer: string): Promise<Made> {
+export async function makeStoryVideo(v: Omit<Partial<StoryVideoInput>, "figure" | "ladder" | "pension" | "health" | "home" | "money"> & { figure?: unknown; ladder?: unknown; pension?: unknown; health?: unknown; home?: unknown; money?: unknown }, customer: string, press?: string, dupOk?: boolean): Promise<Made> {
   const viewer = await requireMember();
   const closed = await closedFor(viewer, "story-clip");
   if (closed) return { ok: false, error: closed };
-  const eleven = voiceAsked(v?.voice);
-  const gemini = eleven ? undefined : geminiVoice(v?.gemini);
-  const asked = checkedStory(v ?? {}, eleven ? eleven.sex : gemini ? gemini.sex : v?.narrator === "M" ? "M" : "F", eleven?.id);
+  const voice = pickedVoice(v);
+  const asked = checkedStory(v ?? {}, voice.narrator, voice.voice);
   if (typeof asked === "string") return { ok: false, error: asked };
   // ตั้งค่าส่วนตัว (owner, 2026-11-14): what the agent hid goes with the clip (story-objection.ts, story-knowledge.ts)
   const hide = await hiddenFor(viewer.agentId);
-  const kept: StoryVideoInput = hide.length ? { ...asked, hide } : asked;
-  const input: StoryVideoInput = gemini ? { ...kept, gemini: gemini.name } : kept;
+  const input: StoryVideoInput = { ...asked, ...voice, ...(hide.length ? { hide } : {}) };
   const contact = await getContact(viewer.agentId);
   if (!(contact.name || viewer.name).trim() || !contact.phone) {
     return { ok: false, needContact: true, error: "ใส่ชื่อและเบอร์ในบัญชีของฉันก่อน ลูกค้าจะเห็นตอนท้ายวิดีโอนะครับ" };
   }
-  const full = await voiceRefusal(input.voice);
+  const full = await voiceRefusal(voice);
   if (full) return { ok: false, error: full };
   try {
-    const made = await createVideo(viewer, input, cleanCustomerName(customer));
-    if ("refusal" in made) return { ok: false, error: made.refusal };
+    const made = await createVideo(viewer, input, cleanCustomerName(customer), pressId(press), { dupOk: dupOk === true });
+    if ("refusal" in made) return { ok: false, error: made.refusal, ...(made.duplicate ? { duplicate: true as const } : {}) };
     const { id } = made;
-    runLater(clipProduce, { id, agentName: viewer.name.trim() }, { agentId: viewer.agentId });
+    if (!made.again) runLater(clipProduce, { id, agentName: viewer.name.trim() }, { agentId: viewer.agentId });
     return { ok: true, id };
   } catch (e) {
     console.error("story video not started:", e instanceof Error ? e.message : "unknown error");
@@ -495,30 +354,33 @@ export async function makeStoryVideo(v: Omit<Partial<StoryVideoInput>, "figure" 
   }
 }
 
-/** a Page's calendar posts Reels, and a Reel is portrait (owner, 2026-10-11) */
+/** Studio's Page calendar accepts portrait clips. */
 const NOT_PORTRAIT = "ลงปฏิทินเพจได้เฉพาะคลิปแนวตั้ง";
 const LENGTH_WORD = { short: " (สั้น 15 วิ)", full: "", long: " (ยาว 90 วิ)", max: " (2 นาที)" } as const;
-/** a Facebook Reel's longest (owner, 2026-10-13, plan §7): a 2-minute clip goes to the customer directly */
-const REEL_MAX_SEC = 90;
-const TOO_LONG = "คลิปยาวเกิน 90 วินาที ลงเพจเป็น Reels ไม่ได้ ส่งให้ลูกค้าโดยตรงได้";
 const SIZE_WORD: Record<VideoSize, string> = { portrait: "", square: " · จัตุรัส", landscape: " · แนวนอน" };
 
-const NOT_PRICED = "แผนนี้คิดราคาไม่ได้ในอายุนี้ ลองเปลี่ยนอายุ ทุน หรือแผน";
 
 export async function previewQuote(v: VideoInput): Promise<Preview | { error: string }> {
   const viewer = await requireMember();
-  const c = checked(v, ...(await payAndPen(viewer.agentId)));
+  const c = checked(presentationLook(v), ...(await payAndPen(viewer.agentId)));
   if (typeof c === "string") return { error: c };
   const f = quoteVideoFacts(c);
   if (!f) return { error: NOT_PRICED };
+  const stage = stageOf(f);
+  // "ลูกทำให้พ่อแม่", where the stage offers it: what the form says once it is pressed
+  const parent = factsFor(f, "forparent");
+  const said = parentSaid(parent);
   return {
     lead: { label: f.lead.label, amount: f.lead.amount }, mark: f.leadMark, prices: f.prices,
-    stories: storiesFor(f).map((x) => ({ key: x.key, name: x.name })),
+    stories: formStories(f).map((x) => ({ key: x.key, name: x.name, ...(x.needs ? { needs: x.needs } : {}) })),
+    ...(stage ? { stage: { note: stageNote(f, stage), ...stageAudiences(stage), ...(said ? { forParent: { note: stageNote(parent, stage), said } } : {}) } } : {}),
     recipes: recipesFor(f),
     resolved: c.product === "IHEALTHY" ? { plan: c.plan }
       : c.product === "PENSION" ? { sum: c.sumAssured, monthly: f.lead.baht }
       : c.product === "LEGACY" ? { tier: c.tier }
-      : c.product === "GSAVING" ? { sum: f.gsaving?.sa, premium: c.premium } : { sum: c.sumAssured },
+      : c.product === "GSAVING" ? { sum: f.gsaving?.sa, premium: c.premium }
+      // PA is picked, never worked out from a budget: nothing to carry back
+      : c.product === "PA" || c.product === "GROUP" ? {} : { sum: c.sumAssured },
     ...(c.product === "IHEALTHY" && c.setup ? { setup: setupWords(c) } : {}),
     ...("riders" in c && c.riders ? { riders: riderWords(c) } : {}),
     ...(await walletPrices().then((p) => ({ clipSatang: videoPrice(c, p) })).catch(() => ({}))),
@@ -526,8 +388,10 @@ export async function previewQuote(v: VideoInput): Promise<Preview | { error: st
 }
 
 /** the riders a Life Protect clip is priced with, as the card's split names them */
-function riderWords(c: Extract<VideoInput, { variant: string }>): string {
-  const split = quoteCard(planInput(c))?.summary?.split;
+function riderWords(c: Extract<VideoInput, { variant: string }> | Extract<VideoInput, { product: "TWELVEPL" }>): string {
+  const split = quoteCard(c.product === "TWELVEPL"
+    ? { kind: "plan", planCode: TWELVEPL_PLAN, variant: TWELVEPL_PLAN, age: c.age, sex: c.sex, sumAssured: c.sumAssured, ...(c.riders ? { riders: c.riders } : {}) }
+    : planInput(c))?.summary?.split;
   return split ? split.rows.slice(1).map((r) => riderShort(r.label)).join(" · ") : "";
 }
 
@@ -538,35 +402,50 @@ function setupWords(c: Extract<VideoInput, { product: "IHEALTHY" }>): { line: st
   return { line: card.insuredLine, riders: attached.length ? attached.join(" · ") : "ไม่มี" };
 }
 
-export async function makeVideo(v: VideoInput, customer: string): Promise<Made> {
+export async function makeVideo(v: VideoInput, customer: string, press?: string, dupOk?: boolean, photo?: { jpeg: string; consent: boolean; ai?: boolean }): Promise<Made> {
   const viewer = await requireMember();
-  const closed = await closedFor(viewer, "quote-video");
-  if (closed) return { ok: false, error: closed };
-  const c = checked(v, ...(await payAndPen(viewer.agentId)));
-  if (typeof c === "string") return { ok: false, error: c };
-  if (!quoteVideoFacts(c)) return { ok: false, error: NOT_PRICED };
-  const contact = await getContact(viewer.agentId);
-  if (!(contact.name || viewer.name).trim() || !contact.phone) {
-    return { ok: false, needContact: true, error: "ใส่ชื่อและเบอร์ในบัญชีของฉันก่อน ลูกค้าจะเห็นตอนท้ายวิดีโอนะครับ" };
+  // รูปลูกค้า (customer-photo.ts): sent only with the agent's word that the customer agreed
+  let bytes: Buffer | undefined;
+  if (photo) {
+    if (photo.consent !== true) return { ok: false, error: PHOTO_CONSENT };
+    const read = readCustomerPhoto(photo.jpeg);
+    if (typeof read === "string") return { ok: false, error: read };
+    bytes = read;
   }
-  const full = await voiceRefusal(c.voice, langOfInput(c) === "th");
-  if (full) return { ok: false, error: full };
-  try {
-    const made = await createVideo(viewer, c, c.length === "short" ? "" : cleanCustomerName(customer));
-    if ("refusal" in made) return { ok: false, error: made.refusal };
-    const { id } = made;
-    // the making outlives this answer: the board polls the row
-    runLater(clipProduce, { id, agentName: viewer.name.trim() }, { agentId: viewer.agentId });
-    return { ok: true, id };
-  } catch (e) {
-    console.error("quote video not started:", e instanceof Error ? e.message : "unknown error");
-    return { ok: false, error: "เริ่มทำวิดีโอไม่สำเร็จ ลองใหม่อีกครั้งนะครับ" };
-  }
+  // the steps a clip ordered in the LINE chat starts by too (src/lib/quote-video/start.ts)
+  return startQuoteClip(viewer, v, customer, { press, ask: { dupOk: dupOk === true }, ...(bytes ? { photo: bytes, photoAi: photo?.ai === true } : {}) });
 }
 
 const SEX = { M: "ชาย", F: "หญิง" } as const;
 const planWord = (code: string) => code.charAt(0) + code.slice(1).toLowerCase();
 const sumWords = (n: number) => (n % 1_000_000 === 0 ? `${n / 1_000_000} ล้าน` : n.toLocaleString("en-US"));
+
+/**
+ * ยกเลิกการสร้าง (owner chose 1ก, 2026-11-28, mockup https://claude.ai/artifact/8cHRwStETT11itXLMhTy8h): one of the
+ * asker's own clips stopped at any step, its hold or free clip given back (cancelVideo). A clip that finished first
+ * stays finished and paid.
+ */
+export async function stopVideo(id: string): Promise<{ ok: true } | { ok: false; error: string; done?: true }> {
+  const viewer = await requireMember();
+  if (typeof id !== "string" || !/^[0-9a-f-]{36}$/.test(id)) return { ok: false, error: "ไม่พบวิดีโอนี้" };
+  try {
+    const r = await cancelVideo(viewer.agentId, id, formatBaht);
+    if (r === "done") return { ok: false, done: true, error: "คลิปเสร็จก่อนยกเลิกได้ทัน หักเงินตามปกติ ลบได้ถ้าไม่ใช้" };
+    if (r === "missing") return { ok: false, error: "คลิปนี้ไม่ได้กำลังสร้างอยู่แล้ว" };
+    return { ok: true };
+  } catch (e) {
+    console.error("quote video not cancelled:", e instanceof Error ? e.message : "unknown error");
+    return { ok: false, error: "ยกเลิกไม่สำเร็จ ลองใหม่อีกครั้งนะครับ" };
+  }
+}
+
+/** what cancelling a clip being made gives back, in the words of ยกเลิกการสร้าง's question; null when nothing was taken */
+function refundWords(v: Pick<VideoRow, "paid_by" | "held_satang">): string | null {
+  const held = Number(v.held_satang ?? 0);
+  if (v.paid_by === "wallet" && held > 0) return `คืนเงิน ${formatBaht(held)} ที่กันไว้เข้ากระเป๋า`;
+  if (v.paid_by === "free") return held > 0 ? `คืนสิทธิ์คลิปฟรี 1 ครั้งและค่าภาพ ${formatBaht(held)}` : "คืนสิทธิ์คลิปฟรี 1 ครั้ง";
+  return null;
+}
 
 /** deletes one of the asker's own clips */
 export async function removeVideo(id: string): Promise<{ ok: true } | { ok: false; error: string }> {
@@ -599,6 +478,9 @@ export async function calendarCaption(id: string): Promise<{ ok: true; caption: 
   if (post?.kind === "post") return { ok: true, caption: post.text };
   if (isStoryInput(row.input)) return { ok: true, caption: storyCaption(row.input) };
   if (isPromptStory(row.input)) return { ok: true, caption: promptStoryCaption(row.input) };
+  // an ad clip's post says what the clip says, then the disclaimer (owner, 2026-11-22)
+  const adPlan = adPlanOf(row.input);
+  if (adPlan) return { ok: true, caption: adCaption(adPlan) };
   const f = quoteVideoFacts(row.input);
   return { ok: true, caption: f ? pageCaption(f) : "" };
 }
@@ -612,7 +494,6 @@ export async function addToCalendar(id: string, pageId: string, caption: string)
   if (row.customer_name) return { ok: false, error: NAMED };
   if (isFhcInput(row.input)) return { ok: false, error: FHC_PRIVATE };
   if (clipSize(row.input) !== "portrait") return { ok: false, error: NOT_PORTRAIT };
-  if (Number(row.duration_sec ?? 0) > REEL_MAX_SEC) return { ok: false, error: TOO_LONG };
   try {
     await sendToCalendar(row, pageId, typeof caption === "string" ? caption : "");
     return { ok: true, pageId };
@@ -658,20 +539,42 @@ export async function clipsMaking(ids: string[]): Promise<{ id: string; status: 
   return list.map((v) => ({ id: v.id, status: v.status, progress: progressAt(v, est, now) }));
 }
 
+/** how many clips a board lists at first, and how many more each แสดงเพิ่ม brings */
+const SHELF_STEP = 30;
+const SHELF_MAX = 600;
+
+/**
+ * Every clip a board holds for the agent, only its state and when it was made (owner, 2026-11-27,
+ * 1ก ข): the tabs and the day buttons count all of them, though the list shows only the newest.
+ */
+export async function myClipDays(board: Board = "quote"): Promise<ClipDay[]> {
+  const viewer = await requireMember();
+  return (await boardClipDays(viewer.agentId, board)).map((v) => ({ id: v.id, status: v.status, createdAt: v.created_at }));
+}
+export interface ClipDay { id: string; status: VideoStatus; createdAt: string }
+
 /**
  * The agent's clips for one board: วิดีโอนำเสนอ's quotes and FHC summaries, or คลิปเล่าเรื่อง's
  * stories (owner, 2026-10-15), or คลิปตามโจทย์'s — each board lists its own.
  */
-export async function myVideos(board: Board = "quote"): Promise<VideoItem[]> {
+export async function myVideos(board: Board = "quote", size: number = SHELF_STEP): Promise<VideoItem[]> {
   const viewer = await requireMember();
-  const list = (await listVideos(viewer.agentId, 60)).filter((v) => boardOf(v.input) === board).slice(0, 30);
+  // แสดงเพิ่ม asks for 30 more each time (owner, 2026-11-27); never more than the shelf may hold
+  const want = Math.min(SHELF_MAX, Math.max(SHELF_STEP, Math.floor(Number(size) || SHELF_STEP)));
+  const list = (await listVideos(viewer.agentId, want, board)).filter((v) => boardOf(v.input) === board);
   const making = (v: VideoRow) => v.status === "drawing" || v.status === "rendering";
   const est = list.some(making) ? await clipEstimates().catch(() => DEFAULT_ESTIMATES) : DEFAULT_ESTIMATES;
   const now = Date.now();
-  const owner = can(viewer, "owner");
+  // the owner, or an agent given ใช้ฟรี (2026-12-20): a redraw is named no price
+  const free = paysNothing(viewer);
   const mayRedraw = mayPromptStory(viewer);
-  const prices = !owner && list.some((v) => v.status === "done" && isPromptStory(v.input)) ? await walletPrices().catch(() => null) : null;
+  const prices = !free && list.some((v) => v.status === "done" && isPromptStory(v.input)) ? await walletPrices().catch(() => null) : null;
   const progressOf = (v: VideoRow) => progressAt(v, est, now);
+  // ยกเลิกการสร้าง (owner chose 1ก, 2026-11-28): a clip being made for the first time may be cancelled; one cancelled says so
+  const endOf = (v: VideoRow) => ({
+    ...(making(v) && !v.video_path ? { cancellable: true as const, ...(refundWords(v) ? { refund: refundWords(v)! } : {}) } : {}),
+    ...(v.status === "failed" && v.fail_reason === CANCELLED ? { cancelled: true as const } : {}),
+  });
   return Promise.all(list.map(async (v) => {
     const done = v.status === "done" && v.video_path;
     const links = async (file: string) => ({
@@ -687,7 +590,7 @@ export async function myVideos(board: Board = "quote"): Promise<VideoItem[]> {
       return {
         id: v.id, named: true, personal: true, size: clipSize(input), createdAt: v.created_at,
         title: v.customer_name ? `คุณ${v.customer_name} · ${who}` : who,
-        status: v.status, error: v.error, voiceFull: isVoiceFull(v), voiceSwap: voiceSwapOf(v), progress: progressOf(v), fileName: file, ...(await links(file)), paid: paidLine(v), post: clipPost(v.post_text),
+        status: v.status, error: v.error, voiceFull: isVoiceFull(v), voiceSwap: voiceSwapOf(v), progress: progressOf(v), ...endOf(v), fileName: file, ...(await links(file)), paid: paidLine(v), post: clipPost(v.post_text),
       };
     }
     if (isStoryInput(v.input)) {
@@ -699,7 +602,7 @@ export async function myVideos(board: Board = "quote"): Promise<VideoItem[]> {
       return {
         id: v.id, named: Boolean(v.customer_name), personal: false, size: clipSize(input), createdAt: v.created_at,
         title: v.customer_name ? `คุณ${v.customer_name} · ${who}` : who,
-        status: v.status, error: v.error, voiceFull: isVoiceFull(v), voiceSwap: voiceSwapOf(v), progress: progressOf(v),
+        status: v.status, error: v.error, voiceFull: isVoiceFull(v), voiceSwap: voiceSwapOf(v), progress: progressOf(v), ...endOf(v),
         overReel: Number(v.duration_sec ?? 0) > REEL_MAX_SEC, fileName: file, ...(await links(file)), paid: paidLine(v), post: clipPost(v.post_text),
       };
     }
@@ -710,10 +613,10 @@ export async function myVideos(board: Board = "quote"): Promise<VideoItem[]> {
       return {
         id: v.id, named: Boolean(v.customer_name), personal: false, size: clipSize(input), createdAt: v.created_at,
         title: v.customer_name ? `คุณ${v.customer_name} · ${who}` : who,
-        status: v.status, error: v.error, voiceFull: isVoiceFull(v), voiceSwap: voiceSwapOf(v), progress: progressOf(v),
+        status: v.status, error: v.error, voiceFull: isVoiceFull(v), voiceSwap: voiceSwapOf(v), progress: progressOf(v), ...endOf(v),
         overReel: Number(v.duration_sec ?? 0) > REEL_MAX_SEC, fileName: file, ...(await links(file)), paid: paidLine(v), post: clipPost(v.post_text),
         // only who may make a คลิปตามโจทย์ may draw a scene again (redrawPicture refuses the rest, owner 2026-10-18)
-        ...(v.status === "done" && mayRedraw && (owner || prices) ? { redraw: { scenes: input.scenes.length, price: owner || !prices ? null : priceBaht(promptPicturePrice(input, prices)), devices: input.scenes.flatMap((x, i) => (x.device || x.asset ? [i] : [])) } } : {}),
+        ...(v.status === "done" && mayRedraw && (free || prices) ? { redraw: { scenes: input.scenes.length, price: free || !prices ? null : priceBaht(promptPicturePrice(input, prices)), devices: input.scenes.flatMap((x, i) => (!paints(x, input.design) ? [i] : [])) } } : {}),
       };
     }
     const input = v.input;
@@ -730,16 +633,36 @@ export async function myVideos(board: Board = "quote"): Promise<VideoItem[]> {
         ? `${sumWords(input.sumAssured)} · ${input.variant.slice(3).replace(/^0/, "")} ปี`
         : input.product === "GSAVING"
         ? `ออมปีละ ${input.premium.toLocaleString("en-US")} · ดัชนี ${rateLabel(input.rate)}`
+        : input.product === "EASYPROTECT"
+        ? `${sumWords(input.sumAssured)} · 6 ปี`
+        : input.product === "LIFETREASURE"
+        ? `${sumWords(input.sumAssured)} · ${Number(input.variant.slice(4, 6))} ปี`
+        : input.product === "CI123"
+        ? `ทุน ${sumWords(input.sumAssured)}`
+        : input.product === "CANCER"
+        ? `ทุน ${sumWords(input.sumAssured)} · วันละ ${(CANCER_TIERS.find((x) => x.cpr === input.sumAssured)?.hic ?? 0).toLocaleString("en-US")}`
+        : input.product === "TWELVEPL"
+        ? `${sumWords(input.sumAssured)} · 12 ปี${input.riders ? " · + สัญญาเพิ่มเติม" : ""}`
+        : input.product === "PA"
+        ? `${paPlanOf(input.plan)?.plan.name ?? input.plan} · อาชีพชั้น ${input.cls}`
+        // ประกันกลุ่ม: the kind, the first group's plan, everyone's head count
+        : input.product === "GROUP"
+        ? groupWhat(input)
         : `${sumWords(input.sumAssured)} · ${TERMS[product as "LIFEPROTECT" | "ISHIELD"].find((x) => x.variant === input.variant)?.years ?? "?"} ปี`.replace("99 ปี", "ถึงอายุ 99");
     // a สูตรคลิป Motion clip is named by its recipe, so an agent who got one by chance can ask for it again; its
     // length is the recipe's own, not the 15-second clip it is stored as. Named only where the row is still made
     // with it (recipeOf, as make.ts reads it), so the title never names a recipe the clip does not tell
     const facts = input.style === "motion" && readRecipe(input.recipe) ? quoteVideoFacts(input) : undefined;
     const recipe = facts ? recipeOf(input, facts) : undefined;
-    const who = recipe
-      ? `${clipName} (Motion · ${RECIPE_NAMES[recipe]})${voiceWord(input)} · ${SEX[input.sex]} ${input.age} · ${what}`
-      : `${clipName}${input.style === "motion" ? ` (Motion${lookName(input) ? ` · ${lookName(input)}` : ""})` : input.style === "chat" ? " (แชท)" : ""}${SIZE_WORD[clipSize(input)]}${LENGTH_WORD[readLength(input.length)]}${input.brief?.loop ? " ↻" : ""}${voiceWord(input)} · ${SEX[input.sex]} ${input.age} · ${what}`;
-    const file = `${clipName.replace(/[\s/]+/g, "")}-${v.customer_name || `${SEX[input.sex]}${input.age}`}.mp4`;
+    // the insured, where the price is a person's; PA's is its plan and class, already in `what` (script.ts personOf)
+    const person = personOf(input);
+    // วิดีโอโฆษณา (owner chose ก ×6, 2026-11-22): named as its own kind, always the 15-second portrait Motion clip
+    const who = input.ad
+      ? `วิดีโอโฆษณา · ${clipName}${voiceWord(input)}${person ? ` · ${SEX[person.sex]} ${person.age}` : ""} · ${what}`
+      : recipe
+      ? `${clipName} (Motion · ${RECIPE_NAMES[recipe]})${voiceWord(input)}${person ? ` · ${SEX[person.sex]} ${person.age}` : ""} · ${what}`
+      : `${clipName}${input.style === "motion" ? ` (Motion${lookName(input) ? ` · ${lookName(input)}` : ""})` : input.style === "chat" ? " (แชท)" : ""}${SIZE_WORD[clipSize(input)]}${LENGTH_WORD[readLength(input.length)]}${input.brief?.loop ? " ↻" : ""}${voiceWord(input)}${person ? ` · ${SEX[person.sex]} ${person.age}` : ""} · ${what}`;
+    const file = `${clipName.replace(/[\s/]+/g, "")}-${v.customer_name || (person ? `${SEX[person.sex]}${person.age}` : what.replace(/[\s·]+/g, ""))}.mp4`;
     return {
       id: v.id,
       named: Boolean(v.customer_name),
@@ -748,7 +671,7 @@ export async function myVideos(board: Board = "quote"): Promise<VideoItem[]> {
       status: v.status,
       error: v.error,
       voiceFull: isVoiceFull(v), voiceSwap: voiceSwapOf(v),
-      progress: progressOf(v),
+      progress: progressOf(v), ...endOf(v),
       overReel: Number(v.duration_sec ?? 0) > REEL_MAX_SEC,
       personal: false,
       size: clipSize(input),
@@ -788,6 +711,8 @@ function postBasis(row: VideoRow): PostBasis | null {
   }
   const f = quoteVideoFacts(input);
   if (!f) return null;
+  const adPlan = adPlanOf(input);
+  if (adPlan) return adBasis(f, adPlan);
   const lang = input.product === "IHEALTHY" && readVideoLang(input.lang) !== "th" ? LANG_NAME[readVideoLang(input.lang)] : undefined;
   return quoteBasis(f, row.customer_name, lang);
 }
@@ -837,7 +762,10 @@ export async function keepPostText(id: string, text: unknown): Promise<{ ok: tru
 
 const voiceSwapOf = (v: VideoRow): string | null => {
   const google = v.cost_parts?.googleVoice;
-  return google ? googleInPlace(elevenVoice((v.input as { voice?: string }).voice)?.name ?? "ElevenLabs", google) : null;
+  const by = v.cost_parts?.readBy ?? (google ? `Google (${google})` : null);
+  if (!by) return null;
+  const { voice, paxa } = v.input as { voice?: string; paxa?: string };
+  return readInPlace((paxa && !voice ? paxaVoice(paxa)?.name : elevenVoice(voice)?.name) ?? (voice ? "ElevenLabs" : "Paxa"), by, Boolean(voice) || !paxa);
 };
 const isVoiceFull = (v: VideoRow) => v.status === "failed" && Boolean(v.error?.startsWith(VOICE_FULL));
 

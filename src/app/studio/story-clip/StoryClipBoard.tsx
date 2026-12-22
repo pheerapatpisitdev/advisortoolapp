@@ -18,12 +18,15 @@ import type { ElevenChoice } from "@/lib/voice/elevenlabs";
 import { priceBaht, type Prices } from "@/lib/wallet/prices";
 import { makeStoryVideo, myCost, myVideos, previewStoryFigure, previewStoryHealth, previewStoryPension, voiceQuota, type VideoItem, type VoiceQuota } from "../quote-video/actions";
 import { useClipWatch } from "../quote-video/useClipWatch";
+import { DuplicateAsk, pressWords, STARTED_TONE, usePress } from "../quote-video/usePress";
 import { ChevronDownIcon } from "../ui/icons";
 import { ClipList } from "../quote-video/ClipList";
 import { costLine, SizePicker, Step } from "../quote-video/QuoteVideoBoard";
-import { geminiOf, VoicePicker } from "../quote-video/VoicePicker";
+import { geminiOf, paxaOf, VoicePicker } from "../quote-video/VoicePicker";
+import { NO_PAXA, paxaVoice, type PaxaOffer } from "@/lib/voice/paxa";
 import { GEMINI_DEFAULT, geminiVoice } from "@/lib/voice/gemini";
 import { startLook, type StoryStart } from "@/lib/scene-library/links";
+import { shelfSize } from "../quote-video/shelf";
 
 /**
  * คลิปเล่าเรื่อง's form (owner, 2026-10-15, mockup https://claude.ai/artifact/FmDZmdTf6Mwgb2Dza8hQtM):
@@ -76,8 +79,8 @@ const CAST_KEY = "story-cast";
  * `gemini`: one of Gemini's 30 voices by name, or "" for the narrator's own (owner, 2026-10-17);
  * `art`: the hand-drawn faces, or มินิมอล's whole people on one of three grounds (owner, 2026-10-20)
  */
-interface Look { size: VideoSize; palette: "reveal" | "color"; narrator: "F" | "M"; voice: string; gemini: string; art: "paper" | "minimal" | InfoArt | "line"; ground: FigureGround }
-const DEFAULT_LOOK: Look = { size: "portrait", palette: "reveal", narrator: "F", voice: "", gemini: "", art: "paper", ground: "warm" };
+interface Look { size: VideoSize; palette: "reveal" | "color"; narrator: "F" | "M"; voice: string; paxa: string; gemini: string; art: "paper" | "minimal" | InfoArt | "line"; ground: FigureGround }
+const DEFAULT_LOOK: Look = { size: "portrait", palette: "reveal", narrator: "F", voice: "", paxa: "", gemini: "", art: "paper", ground: "warm" };
 /** มินิมอล's two the agent dresses: the hero as a woman and as a man (the step-2 choice picks one), and the agent */
 interface Cast { hero: Record<"M" | "F", FigureLook>; narrator: FigureLook }
 const DEFAULT_FORM_CAST: Cast = { hero: DEFAULT_CAST.hero, narrator: DEFAULT_CAST.narrator };
@@ -102,6 +105,7 @@ export function readLook(): Look {
       palette: raw.palette === "color" ? "color" : "reveal",
       narrator: raw.narrator === "M" ? "M" : "F",
       voice: typeof raw.voice === "string" ? raw.voice : "",
+      paxa: paxaVoice(raw.paxa)?.id ?? "",
       gemini: geminiVoice(raw.gemini)?.name ?? "",
       art: raw.art === "minimal" || raw.art === "line" || infoArt(raw.art) ? raw.art : (raw.art as string) === "info" ? "plot" : "paper",
       // the old grounds left the form with มินิมอล (owner, 2026-11-12): every clip made now stands under the warm lamp
@@ -268,13 +272,14 @@ function PaperPreview({ title, hero, crowd, size, pose, ink }: { title: string; 
   );
 }
 
-export function StoryClipBoard({ initial, cost: firstCost, prices, quota: firstQuota, pages, eleven, start }: {
+export function StoryClipBoard({ initial, cost: firstCost, prices, quota: firstQuota, pages, eleven, paxa = NO_PAXA, start }: {
   initial: VideoItem[] | null;
   cost: CostView | null;
   prices: Prices;
   quota: VoiceQuota | null;
   pages: { id: string; name: string }[];
   eleven: ElevenChoice[];
+  paxa?: PaxaOffer;
   /** คลังแอนิเมชัน's link: the topic and look to open on (links.ts has checked them) */
   start?: StoryStart;
 }) {
@@ -342,6 +347,8 @@ export function StoryClipBoard({ initial, cost: firstCost, prices, quota: firstQ
   const infoOn: InfoArt | null = infoArt(look.art) && INFO_SHELVES.includes(info.shelf) ? look.art : null;
   const infoLook = infoOn !== null;
   const [busy, setBusy] = useState(false);
+  // กันกดซ้ำ (owner chose 2ก, 2026-11-28): one press at a time, each made once, the same clip asked about first
+  const pressing = usePress();
   const [error, setError] = useState<{ text: string; contact?: boolean } | null>(null);
   const [items, setItems] = useState<VideoItem[] | null>(initial);
   const [cost, setCost] = useState<CostView | null>(firstCost);
@@ -451,7 +458,7 @@ export function StoryClipBoard({ initial, cost: firstCost, prices, quota: firstQ
   }, [quota]);
 
   // links renewed when the agent comes back to a board left open past the hour they last
-  useFreshLinks(() => { myVideos("story").then(setItems).catch(() => undefined); });
+  useFreshLinks(() => { myVideos("story", shelfSize("story")).then(setItems).catch(() => undefined); });
   // a clip still being made is asked after every few seconds, alone (useClipWatch); when it ends:
   useClipWatch("story", items, setItems, () => {
     myCost().then(setCost).catch(() => undefined);
@@ -501,12 +508,13 @@ export function StoryClipBoard({ initial, cost: firstCost, prices, quota: firstQ
   const ready = (!showsFigure || Boolean(figureReady)) && !homeBad && !moneyBad && (info.ask !== "due" || Boolean(dueDate));
   const name = customer.trim();
 
-  async function make() {
+  async function make(dupOk = false) {
+    if (!pressing.free()) return;
     setBusy(true);
     setError(null);
     try {
-      const r = await makeStoryVideo({
-        topic, size: look.size, palette: look.palette, narrator: look.narrator, ...(look.voice ? { voice: look.voice } : {}), ...(look.gemini ? { gemini: look.gemini } : {}),
+      const r = await pressing.run((press, ok) => makeStoryVideo({
+        topic, size: look.size, palette: look.palette, narrator: look.narrator, ...(look.voice ? { voice: look.voice } : {}), ...(look.paxa ? { paxa: look.paxa } : {}), ...(look.gemini ? { gemini: look.gemini } : {}),
         faces: { narrator: narratorFace, hero: heroFace },
         ...(mini ? { art: "minimal" as const, ground: look.ground, cast: { hero: cast.hero[heroSex], narrator: cast.narrator } } : {}),
         ...(infoOn ? { art: infoOn } : {}),
@@ -519,11 +527,13 @@ export function StoryClipBoard({ initial, cost: firstCost, prices, quota: firstQ
         ...(moneyTopic && Object.keys(moneyOut).length ? { money: moneyOut } : {}),
         ...(info.ask === "due" ? { due: { date: dueDate, ...(num(dueAmount) ? { amount: num(dueAmount) } : {}) } } : {}),
         ...(info.ask === "festival" ? { festival } : {}),
-      }, topic === "festival" ? "" : customer);
+      }, topic === "festival" ? "" : customer, press, ok), dupOk);
+      if (!r) return;
       if (!r.ok) {
-        setError({ text: r.error, contact: r.needContact });
+        // the same clip still being made is a question (DuplicateAsk), not an error
+        if (!r.duplicate) setError({ text: r.error, contact: r.needContact });
         voiceQuota().then(setQuota).catch(() => undefined);
-      } else setItems(await myVideos("story"));
+      } else setItems(await myVideos("story", shelfSize("story")));
       setCost(await myCost());
     } catch {
       setError({ text: "ติดต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง" });
@@ -535,8 +545,9 @@ export function StoryClipBoard({ initial, cost: firstCost, prices, quota: firstQ
   const terms = STORY_PLANS.find((p) => p.code === plan)!.terms;
   const plans = STORY_PLANS.filter((p) => !info.plans || info.plans.includes(p.code));
   const named = geminiOf(look);
+  const paxaNow = paxaOf(look, paxa);
   const voiceWord = look.voice ? eleven.find((v) => v.id === look.voice)?.name ?? "ElevenLabs"
-    : named.name !== GEMINI_DEFAULT[named.sex] ? `เสียง ${named.name}` : look.narrator === "M" ? "เสียงชาย" : "เสียงหญิง";
+    : paxaNow ? `เสียง ${paxaNow.name}` : named.name !== GEMINI_DEFAULT[named.sex] ? `เสียง ${named.name}` : look.narrator === "M" ? "เสียงชาย" : "เสียงหญิง";
 
   return (
     // Organic Studio's desk (owner, 2026-10-15, mockup https://claude.ai/artifact/8B39tj4VDgrd9RsdCC23RL, option ค):
@@ -897,7 +908,7 @@ export function StoryClipBoard({ initial, cost: firstCost, prices, quota: firstQ
               </div>
             </div>}
             <VoicePicker
-              id="sc-voice" pick={look} eleven={eleven} extraBaht={priceBaht(prices.elevenExtra)}
+              id="sc-voice" pick={look} eleven={eleven} paxa={paxa} extraBaht={priceBaht(prices.elevenExtra)}
               onPick={(p) => pickLook(p)}
             />
           </Step>
@@ -939,18 +950,19 @@ export function StoryClipBoard({ initial, cost: firstCost, prices, quota: firstQ
                 {line.topUp && <Link href="/studio/wallet" className="font-medium underline">เติมเงิน</Link>}
               </p>
             )}
+            {pressing.dup && <DuplicateAsk words={pressing.dup} onNo={pressing.clearDup} onAgain={() => void make(true)} />}
             <button
-              type="button" onClick={make} disabled={busy || !ready || Boolean(line?.blocked) || voiceBlocked}
-              className="w-full rounded-lg bg-[var(--ct-solid)] px-5 py-2.5 text-sm font-medium text-[var(--ct-solid-ink)] hover:opacity-90 disabled:opacity-50"
+              type="button" onClick={() => void make()} disabled={busy || pressing.started || Boolean(pressing.dup) || !ready || Boolean(line?.blocked) || voiceBlocked}
+              className={`w-full rounded-lg bg-[var(--ct-solid)] px-5 py-2.5 text-sm font-medium text-[var(--ct-solid-ink)] hover:opacity-90 disabled:opacity-50 ${pressing.started ? STARTED_TONE : ""}`}
             >
-              {busy ? "กำลังเริ่ม…" : "สร้างคลิป"}
+              {pressWords(busy, pressing.started, "สร้างคลิป")}
             </button>
             <p className="hidden text-xs text-[var(--ct-mute)] lg:block">ใช้เวลาประมาณ 2–3 นาที ปิดหน้านี้ได้ คลิปจะขึ้นบนโต๊ะ</p>
           </div>
         </aside>
 
       <section aria-label="วิดีโอที่สร้างแล้ว" className="studio-desk min-w-0 rounded-xl border border-[var(--ct-hair)] p-3 lg:min-h-[70dvh] lg:self-stretch">
-        <ClipList items={items} setItems={setItems} pages={pages} />
+        <ClipList board="story" items={items} setItems={setItems} pages={pages} />
       </section>
     </div>
   );

@@ -25,7 +25,6 @@ import { deathBenefitRows } from "@/lib/death-benefit";
 import { ContactButtons } from "@/components/sales/ContactButtons";
 import { videoStartHref } from "@/lib/quote-video/link";
 import { LIFEPROTECT_BUDGET_STEP, LIFEPROTECT_BUDGET_SUMS, LIFEPROTECT_SUMS, lifeProtectLinkSum, lifeProtectTypedSum, planInitialFromTable } from "@/lib/quote-pdf/pages";
-import { getPlan } from "@/calc/plans/registry";
 import { OCCUPATION_NOTE } from "@/calc/riders/rate-per-thousand";
 import { Highlighted } from "@/components/Highlighted";
 import { largestAt } from "@/lib/highlighter";
@@ -728,7 +727,7 @@ export function LifeProtectCalculator({ table, sticky = false, hide = [], pen = 
   
           {medical && (
             <div>
-              <span className="block text-sm text-[var(--lg-mute)]">ค่ารักษาพยาบาล (MEB) · เลือกแผน</span>
+              <span className="block text-sm text-[var(--lg-mute)]">ค่าชดเชยรายวัน ระหว่างนอน รพ. (MEB) · เลือกแผน</span>
               <div className="mt-1.5 grid grid-cols-4 gap-2">
                 {[null, ...medical.plans].map((p) => {
                   const on = p === null ? medicalPlan === null : medicalAt === p;
@@ -928,7 +927,7 @@ export function LifeProtectCalculator({ table, sticky = false, hide = [], pen = 
                 projection={projection}
                 caption={tableCaption}
                 cardPath={tableCard}
-                planName={getPlan(table.planCode)?.planLabel}
+                planName={table.planLabel}
               />
             </div>
           )}

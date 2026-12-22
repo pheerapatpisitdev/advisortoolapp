@@ -136,6 +136,13 @@ describe("where the advertisement is named", () => {
       .toEqual({ source: "SHORTLINK", ad_id: undefined, ref: "line-card" });
   });
 
+  it("keeps the ad's headline, trimmed and bounded, and drops one that is not words", () => {
+    expect(referralOf({ message: { text: "สนใจ", referral: { source: "ADS", ad_id: "120:4", ads_context_data: { ad_title: " iHealthy Ultra เหมาจ่าย " } } } }))
+      .toEqual({ source: "ADS", ad_id: "120:4", ref: undefined, ad_title: "iHealthy Ultra เหมาจ่าย" });
+    expect(referralOf({ referral: { ad_id: "1", ads_context_data: { ad_title: "ก".repeat(500) } } })?.ad_title).toHaveLength(200);
+    expect(referralOf({ referral: { ad_id: "1", ads_context_data: { ad_title: 7 as never } } })).not.toHaveProperty("ad_title");
+  });
+
   it("says nothing about an ordinary message, so nothing is attributed to an ad", () => {
     expect(referralOf({ message: { text: "สวัสดี" } })).toBeUndefined();
     expect(referralOf({})).toBeUndefined();

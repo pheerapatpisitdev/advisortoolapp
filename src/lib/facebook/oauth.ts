@@ -23,27 +23,13 @@ const DIALOG = "https://www.facebook.com/v23.0/dialog/oauth";
 export const SCOPES = ["pages_show_list", "pages_messaging", "pages_manage_metadata", "pages_manage_posts", "pages_read_engagement"];
 
 /**
- * What the ADS page reads with. Kept apart from the Page scopes so that connecting a Page
- * never asks for the advertising account too — the two are done by different people on
- * different days, and a consent screen that asks for more than the task needs is the one
- * people decline.
+ * Why somebody is going through the login. Only the Pages since 2026-12-22, when the owner closed
+ * the ad accounts' two logins; the purpose stays in the signed state so an old state cannot pass.
  */
-export const ADS_SCOPES = ["ads_read"];
-
-/**
- * What creating ads from Studio asks for: every Page scope the Page login has, plus the two
- * that make an ad. A Business login replaces the user's whole grant (see the note on
- * adsLoginConfigId), so a login that left `pages_messaging` out would revoke it from the
- * connected Pages and take the live inbox down. `ads_management` is the one that can spend
- * money, so it is its own login, apart from `ads_read` above.
- */
-export const ADS_MANAGE_SCOPES = [...SCOPES, "pages_manage_ads", "ads_management"];
-
-/** Why somebody is going through the login: for the bot's Pages, for the ad figures, or to create ads. */
-export type LoginPurpose = "pages" | "ads" | "ads-manage";
+export type LoginPurpose = "pages";
 
 /** Every purpose the state may carry; parseState checks against this, the signature binds the one chosen. */
-const PURPOSES: readonly LoginPurpose[] = ["pages", "ads", "ads-manage"];
+const PURPOSES: readonly LoginPurpose[] = ["pages"];
 
 /**
  * The events the webhook actually handles: typed messages, taps on ice breakers or buttons,
@@ -83,63 +69,6 @@ function appSecret(): string {
 
 export function oauthIsConfigured(): boolean {
   return Boolean(process.env.FB_APP_ID && process.env.FB_APP_SECRET);
-}
-
-/**
- * The login configuration the advertising login goes through.
- *
- * Deliberately not the Page one. A Business login replaces the whole grant every time it is
- * used: the Pages left unticked on Meta's screen are revoked, which has twice taken this
- * agency's live inbox down. The Page configuration carries Page assets, so going through it
- * to read advertising figures would put that screen — and that risk — in front of somebody
- * whose only errand was a spend report. This configuration asks for `ads_read` and nothing
- * else, and has no Page assets to lose.
- */
-export function adsLoginConfigId(): string | undefined {
-  return process.env.FB_ADS_LOGIN_CONFIG_ID || undefined;
-}
-
-/**
- * Whether the ads login can be offered at all.
- *
- * Without its own configuration the answer is no, and the ADS page says so rather than
- * falling back to the Page configuration — a fallback that works is exactly how the Page
- * picker would end up in this flow.
- */
-export function adsOauthIsConfigured(): boolean {
-  return oauthIsConfigured() && Boolean(adsLoginConfigId());
-}
-
-/**
- * The login configuration for creating ads.
- *
- * Its own, for the same reason as the one above: a Business login replaces the whole grant, so
- * going through the Page configuration would put the Page picker in front of somebody who came
- * to run an ad, and going through the ads_read one would grant nothing that can create. No
- * fallback to either — a missing value means the login is off, not "use the nearest one".
- */
-export function adsManageConfigId(): string | undefined {
-  return process.env.FB_ADS_MANAGE_CONFIG_ID || undefined;
-}
-
-/** Whether the ads-manage login can be offered at all; without its own configuration it cannot. */
-export function adsManageOauthIsConfigured(): boolean {
-  return oauthIsConfigured() && Boolean(adsManageConfigId());
-}
-
-/**
- * The settings the ads-manage login still lacks, by name — never their values.
- *
- * The Studio page used to name only the configuration id whatever was missing, and a machine
- * without the app secret was told to set an id that was already there.
- */
-export function adsManageMissingEnv(): string[] {
-  const wanted: [string, string | undefined][] = [
-    ["FB_APP_ID", process.env.FB_APP_ID],
-    ["FB_APP_SECRET", process.env.FB_APP_SECRET],
-    ["FB_ADS_MANAGE_CONFIG_ID", adsManageConfigId()],
-  ];
-  return wanted.filter(([, value]) => !value).map(([name]) => name);
 }
 
 /** Meta matches this against its allow-list character for character. */
@@ -182,8 +111,7 @@ export function newStateNonce(): string {
 
 /**
  * Signed and short-lived, so a link someone else crafts cannot start a connection for us.
- * The purpose is inside the signature: a state that said "pages" on the way out cannot come
- * back saying "ads" or "ads-manage". The nonce is the one put in the browser's STATE_COOKIE.
+ * The purpose is inside the signature. The nonce is the one put in the browser's STATE_COOKIE.
  */
 export function makeState(purpose: LoginPurpose = "pages", nonce: string = newStateNonce()): string {
   const expires = String(Date.now() + STATE_TTL_MS);
@@ -222,26 +150,20 @@ export function statePurpose(state: string | null, browserNonce: string | null |
  * A Business-type app ignores `scope` and asks only for a name and photo; what it wants is a
  * login configuration made in the dashboard, which bundles the same permissions. With one
  * configured the dialog uses it; without, the plain scope list still serves a Consumer app.
- *
- * With a login configuration the ads purpose still depends on the owner having added
- * `ads_read` to that configuration in the dashboard — the URL cannot ask for it. The same goes
- * for ads-manage and `ads_management`.
  */
-export function authorizeUrl(origin: string, state: string, purpose: LoginPurpose = "pages"): string {
+export function authorizeUrl(origin: string, state: string): string {
   const params = new URLSearchParams({
     client_id: appId(),
     redirect_uri: redirectUri(origin),
     state,
     response_type: "code",
   });
-  const config = purpose === "ads-manage" ? adsManageConfigId()
-    : purpose === "ads" ? adsLoginConfigId()
-    : process.env.FB_LOGIN_CONFIG_ID;
+  const config = process.env.FB_LOGIN_CONFIG_ID;
   if (config) {
     params.set("config_id", config);
     params.set("override_default_response_type", "true");
   } else {
-    params.set("scope", (purpose === "ads-manage" ? ADS_MANAGE_SCOPES : purpose === "ads" ? ADS_SCOPES : SCOPES).join(","));
+    params.set("scope", SCOPES.join(","));
   }
   return `${DIALOG}?${params}`;
 }
@@ -294,51 +216,6 @@ export async function listPages(userToken: string): Promise<FacebookPage[]> {
     "/me/accounts", { fields: "id,name,access_token", limit: "100" }, userToken,
   );
   return (res.data ?? []).map((p) => ({ id: p.id, name: p.name, accessToken: p.access_token }));
-}
-
-export interface FacebookAdAccount {
-  /** `act_` and the number, as every insights path wants it */
-  id: string;
-  name: string;
-  currency: string | null;
-}
-
-/** The ad accounts this person may read. Needs `ads_read`. */
-export async function listAdAccounts(userToken: string): Promise<FacebookAdAccount[]> {
-  const res = await graph<{ data: { id: string; name?: string; currency?: string }[] }>(
-    "/me/adaccounts", { fields: "id,name,currency", limit: "100" }, userToken,
-  );
-  return (res.data ?? []).map((a) => ({ id: a.id, name: a.name ?? a.id, currency: a.currency ?? null }));
-}
-
-/** When a user token stops working, as Meta's own inspector reports it. */
-export interface TokenExpiry {
-  /** false once Meta has already stopped honouring it */
-  valid: boolean;
-  /** when the token itself runs out; null for a token that does not expire */
-  expiresAt: string | null;
-  /** when the person's grant of data access runs out (90 days after they last logged in) */
-  dataAccessExpiresAt: string | null;
-}
-
-/**
- * Asks Meta when a user token expires.
- *
- * The ads login keeps no expiry of its own — tokenFromCode throws the `expires_in` away — so
- * the date is read back from /debug_token, which answers for any token issued to this app
- * when asked with the app's own credentials. No permission beyond what the login already has
- * is needed, and nothing is stored: the ADS page asks each time it opens.
- */
-export async function tokenExpiry(userToken: string): Promise<TokenExpiry> {
-  const res = await graph<{ data?: { is_valid?: boolean; expires_at?: number; data_access_expires_at?: number } }>(
-    "/debug_token",
-    { input_token: userToken },
-    // the app token rides in the header, like every other token here, not in a URL a log keeps
-    `${appId()}|${appSecret()}`,
-  );
-  const d = res.data ?? {};
-  const at = (unix?: number) => (unix && unix > 0 ? new Date(unix * 1000).toISOString() : null);
-  return { valid: Boolean(d.is_valid), expiresAt: at(d.expires_at), dataAccessExpiresAt: at(d.data_access_expires_at) };
 }
 
 /** Without this the Page never sends its messages to the webhook, whatever the token says. */

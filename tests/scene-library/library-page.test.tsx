@@ -55,12 +55,12 @@ beforeEach(() => {
 
 describe("anyone but the owner", () => {
   for (const [who, viewer] of [["an agent", AGENT], ["an admin who is not the owner", ADMIN], ["a member", MEMBER], ["the demo account", DEMO]] as const) {
-    it(`${who} is told it is closed, with the two links, and nothing is read`, async () => {
+    it(`${who} is told it is closed, with a link to วิดีโอนำเสนอ, and nothing is read`, async () => {
       state.viewer = viewer;
       const html = await page();
       expect(state.gated).toEqual(["/studio/library"]);
       expect(html).toContain("คลังแอนิเมชัน");
-      expect(html).toMatch(/<p[^>]*>ฟังก์ชันนี้ปิดใช้งานอยู่ ทำคลิปได้ที่ <a href="\/studio\/story-clip">คลิปเล่าเรื่อง<\/a> หรือ <a href="\/studio\/quote-video">วิดีโอนำเสนอ<\/a><\/p>/);
+      expect(html).toMatch(/<p[^>]*>ฟังก์ชันนี้ปิดใช้งานอยู่ ทำคลิปได้ที่ <a href="\/studio\/quote-video">วิดีโอนำเสนอ<\/a><\/p>/);
       expect(html).not.toContain('role="tab"');
       expect(html).not.toContain("ค่าห้องต่อคืน");
       expect(state.reads).toEqual([]);
@@ -93,14 +93,14 @@ describe("the owner's page", () => {
     expect(tabNames(html)).toEqual(["เลือกดู", "ของฉัน"]);
     expect(html).toContain("ค่าห้องต่อคืน");
   });
-  it("gives the owner คลิปตามโจทย์ and the story form's link", async () => {
+  it("offers links to คลิปตามโจทย์ and วิดีโอนำเสนอ", async () => {
     const html = await page();
     expect(html).toContain("/studio/prompt-story?format=drama3");
-    expect(html).toContain(`href="${amp(storyLibraryHref({ topic: "roomcost" }))}"`);
+    expect(html).not.toContain("/studio/story-clip");
     expect(html).toContain('href="/studio/quote-video"');
   });
   it("a switched-off form takes its links away, and a piece with none left says so", async () => {
-    state.closed = { "story-clip": "ปิดปรับปรุง", "prompt-story": "ปิด" };
+    state.closed = { "prompt-story": "ปิด" };
     const html = await page();
     expect(html).not.toContain("/studio/story-clip");
     expect(html).not.toContain("/studio/prompt-story");

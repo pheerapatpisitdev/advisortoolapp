@@ -34,7 +34,7 @@ const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Ban
 
 function Calc({ label, value, unit = "บาท" }: { label: string; value: string; unit?: string }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 rounded-sm bg-[var(--lg-raise)] px-3 py-2 text-sm">
+    <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-1 rounded-xl bg-[var(--bot-band)] px-3 py-2 text-sm">
       <span className="text-[var(--lg-mute)]">{label}</span>
       <span className="tabular-nums text-[var(--lg-white)]">
         <span className="lg-figure font-medium text-[var(--lg-gold)]">{value}</span> {unit}
@@ -59,7 +59,7 @@ function Reveal({ children }: { children: React.ReactNode }) {
 
 function Circle({ label, value, strong }: { label: string; value: number | ""; strong?: boolean }) {
   return (
-    <div className="flex flex-col items-center gap-1.5">
+    <div className="flex min-w-0 flex-col items-center gap-1.5 text-center">
       <span className="text-xs text-[var(--lg-mute)]">{label}</span>
       <span
         className={`flex h-14 w-14 items-center justify-center rounded-full border text-base tabular-nums ${
@@ -74,7 +74,7 @@ function Circle({ label, value, strong }: { label: string; value: number | ""; s
 
 function Card({ title, children, className = "" }: { title: string; children: React.ReactNode; className?: string }) {
   return (
-    <section className={`${PANEL} ${className}`}>
+    <section className={`${PANEL} advisor-card min-w-0 ${className}`}>
       <h2 className="text-base font-medium text-[var(--lg-white)]">{title}</h2>
       {children}
     </section>
@@ -289,16 +289,16 @@ export function Fhc() {
 
   return (
     <div className="space-y-5">
-      <div className="grid gap-5 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
         <Card title="ข้อมูลอายุ" className="sm:col-span-2">
-          <div className="flex items-end justify-center gap-3">
+          <div className="flex items-end justify-center gap-1 sm:gap-3">
             <Circle label="อายุปัจจุบัน" value={age} />
-            <span className="mb-7 h-0.5 w-6 bg-[var(--lg-gold)]" />
+            <span className="mb-7 h-0.5 w-3 shrink sm:w-6 bg-[var(--lg-gold)]" />
             <Circle label="อายุเกษียณ" value={Number(retireAge)} strong />
-            <span className="mb-7 h-0.5 w-6 bg-[var(--lg-gold)]" />
+            <span className="mb-7 h-0.5 w-3 shrink sm:w-6 bg-[var(--lg-gold)]" />
             <Circle label="อายุเฉลี่ย" value={Number(expectancy)} />
           </div>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="fhc-years grid grid-cols-2 gap-2">
             <Calc label="ปีที่ทำงาน" value={String(g.workYears)} unit="ปี" />
             <Calc label="ปีที่ต้องใช้เงิน" value={String(g.moneyYears)} unit="ปี" />
           </div>

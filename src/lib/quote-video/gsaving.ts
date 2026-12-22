@@ -126,6 +126,8 @@ export interface GsVideoFacts {
   total: number;
   /** what the premium takes off taxable income a year */
   taxYearly: number;
+  /** whether the clip speaks of tax relief at all (gsTaxSaid) */
+  tax: boolean;
   bars: GsBar[];
   /** the classic clip's yearly table, and everything received at each of GS_TABLE_RATES */
   rows: GsTableRow[];
@@ -135,6 +137,12 @@ export interface GsVideoFacts {
 const money = (n: number) => Math.round(n).toLocaleString("en-US");
 /** "+3%", "0%", "−1%" */
 export const rateLabel = (r: number) => `${r > 0 ? "+" : r < 0 ? "−" : ""}${Math.abs(r)}%`;
+
+/**
+ * Tax relief is said to a customer of working age only (owner, 2026-12-20, the life-stage table): a child's clip speaks
+ * to the parents about the child's own policy, and from 66 the income it would be taken off is behind them.
+ */
+export const gsTaxSaid = (age: number): boolean => age >= 20 && age <= 65;
 
 /** What the form sent, checked: an age, a premium and a return the page allows. The words for what is wrong otherwise. */
 export function checkedGsaving(v: GsVideoInput): GsVideoInput | string {
@@ -191,7 +199,7 @@ export function gsavingVideoFacts(v: GsVideoInput): QuoteVideoFacts | undefined 
     premium: q.premium, sa: q.sa, perDay, rate: ok.rate, payYears: PY, term: T,
     paid: PY * q.premium, payback: rows[0].payback, maturity: q.scenarios[0].maturity,
     guaranteed: q.guaranteed, deathFirst: rows[0].death, deathMax: rows[PY - 1].death,
-    bonus10: b10?.value ?? 0, bonus15: b15?.value ?? 0, total: at.total, taxYearly: Math.min(q.premium, S.taxCap),
+    bonus10: b10?.value ?? 0, bonus15: b15?.value ?? 0, total: at.total, taxYearly: Math.min(q.premium, S.taxCap), tax: gsTaxSaid(ok.age),
     bars: GS_RATES.map((r) => ({ rate: r, total: S.scenario(q.sa, q.premium, r / 100, ok.age).total, on: r === ok.rate })),
     rows: table, totals: compared.map((c) => c.total),
   };
@@ -209,7 +217,7 @@ export function gsavingVideoFacts(v: GsVideoInput): QuoteVideoFacts | undefined 
     priceTitle: "ยอดออม",
     prices: [{ label: "รายปี", amount: money(q.premium), main: true }],
     spokenPrice: { per: "ปีละ", amount: money(q.premium) },
-    pills: [`เท่าเดิมทุกปี จ่ายแค่ ${PY} ปี`, `ลดหย่อนภาษีได้ ${money(g.taxYearly)}/ปี`],
+    pills: [`เท่าเดิมทุกปี จ่ายแค่ ${PY} ปี`, ...(g.tax ? [`ลดหย่อนภาษีได้ ${money(g.taxYearly)}/ปี`] : [])],
     priceNotes: [],
     coverTitle: "เงินคืนทุกปี + ก้อนใหญ่ตอนครบ",
     cover: [

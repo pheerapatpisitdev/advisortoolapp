@@ -70,6 +70,12 @@ export interface IHealthyWords {
   /** the base plan and its sum, as one line on the card */
   baseWithSum: (label: string, sum: number) => string;
   fixedSum: (sum: number) => string;
+  /** under the typed sum: the range it takes and the rounding */
+  sumTypedHint: (min: number, max: number) => string;
+  /** under the typed sum, once a figure was moved: raised to the floor, held at the ceiling, or rounded */
+  sumRaised: (min: number) => string;
+  sumCapped: (max: number) => string;
+  sumRounded: (sum: number) => string;
   /** the heading of the row that asks how long the base is paid for, where it may vary */
   payTerm: string;
   /** a pay-term button: a fixed number of years, or up to an age */
@@ -149,6 +155,21 @@ export interface IHealthyWords {
   upTo: (limit: string) => string;
   perDay: string;
   samePlans: string;
+  /**
+   * The card's rider rows (owner, 2026-11-28, mockup https://claude.ai/artifact/FZbcJaWYCTpxYH7PPbDseD, ก):
+   * what the daily cash pays on an ordinary, an ICU and a surgical stay, and what DCI pays on
+   * diagnosis — each only where that rider is on the quote. Figures come in already written.
+   */
+  riderRows: {
+    mebHeading: string;
+    mebAny: string;
+    mebIcu: string;
+    mebSurgery: string;
+    perDay: (figure: string) => string;
+    dciHeading: string;
+    dciFound: string;
+    dciCash: (figure: string) => string;
+  };
   premiumHeading: string;
   moreOnDesktop: (hidden: number) => string;
   scrollHint: string;
@@ -341,6 +362,10 @@ const th: IHealthyWords = {
   sumOf: (sum) => `ทุน ${n(sum)}`,
   baseWithSum: (label, sum) => `${label} ทุน ${n(sum)}`,
   fixedSum: (sum) => `${n(sum)} บาท · แพ็กเกจกำหนดไว้ เปลี่ยนไม่ได้`,
+  sumTypedHint: (min, max) => `พิมพ์ได้ตั้งแต่ ${n(min)} – ${n(max / 1e6)} ล้าน · ปัดเป็นหลักพัน`,
+  sumRaised: (min) => `ทุนขั้นต่ำ ${n(min)} บาท ปรับให้แล้ว`,
+  sumCapped: (max) => `ทุนสูงสุด ${n(max / 1e6)} ล้าน ปรับให้แล้ว`,
+  sumRounded: (sum) => `ปัดเป็นหลักพัน: ${n(sum)} บาท`,
   payTerm: "ระยะชำระเบี้ยสัญญาหลัก",
   payFor: (y) => `จ่าย ${y} ปี`,
   payTo: (a) => `ถึงอายุ ${a}`,
@@ -366,7 +391,7 @@ const th: IHealthyWords = {
   dailyCashRow: "ค่าชดเชยรายวัน",
   riderCount: (count) => `สัญญาเพิ่มเติม ${count} รายการ`,
   riderShort: {
-    MEB: "ค่ารักษาพยาบาล MEB",
+    MEB: "ค่าชดเชยรายวัน MEB",
     MEX: "ค่ารักษาพยาบาลพิเศษ MEX",
     DCI: "โรคร้ายแรง DCI",
     CI123: "โรคร้ายแรง CI 123",
@@ -438,6 +463,16 @@ const th: IHealthyWords = {
   upTo: (limit) => `ไม่เกิน ${limit}`,
   perDay: "ต่อวัน",
   samePlans: "ทุกแผนเท่ากัน",
+  riderRows: {
+    mebHeading: "ค่าชดเชยนอน รพ. (MEB)",
+    mebAny: "นอน รพ. ทุกสาเหตุ",
+    mebIcu: "นอนห้อง ICU (×2)",
+    mebSurgery: "นอน รพ. เพราะผ่าตัด (×2.5)",
+    perDay: (f) => `${f} บาทต่อวัน`,
+    dciHeading: "โรคร้ายแรง DCI",
+    dciFound: "ตรวจพบ 31 โรคร้ายแรง +1",
+    dciCash: (f) => `รับเงินสด ${f} บาท`,
+  },
   premiumHeading: "เบี้ยประกัน",
   moreOnDesktop: (hidden) => `ตารางเต็มมีอีก ${hidden} หมวด ดูได้บนจอคอมพิวเตอร์ · `,
   scrollHint: "เลื่อนตารางไปทางขวาเพื่อดูแผนอื่น · ",
@@ -507,6 +542,10 @@ const en: IHealthyWords = {
   sumOf: (sum) => `Sum ${n(sum)}`,
   baseWithSum: (label, sum) => `${label}, sum assured ${n(sum)}`,
   fixedSum: (sum) => `${n(sum)} baht · fixed by the package`,
+  sumTypedHint: (min, max) => `Type any sum from ${n(min)} to ${n(max / 1e6)} million · rounded to the thousand`,
+  sumRaised: (min) => `The lowest sum is ${n(min)} baht, so it was raised`,
+  sumCapped: (max) => `The highest sum is ${n(max / 1e6)} million, so it was lowered`,
+  sumRounded: (sum) => `Rounded to the thousand: ${n(sum)} baht`,
   payTerm: "Base premium term",
   payFor: (y) => `Pay ${y} years`,
   payTo: (a) => `To age ${a}`,
@@ -533,7 +572,7 @@ const en: IHealthyWords = {
   dailyCashRow: "Daily hospital cash",
   riderCount: (count) => `${count} additional riders`,
   riderShort: {
-    MEB: "Medical expense MEB",
+    MEB: "Daily hospital cash MEB",
     MEX: "Extra medical MEX",
     DCI: "Critical illness DCI",
     CI123: "Critical illness CI 123",
@@ -617,6 +656,16 @@ const en: IHealthyWords = {
   upTo: (limit) => `Up to ${limit}`,
   perDay: "per day",
   samePlans: "same in every plan",
+  riderRows: {
+    mebHeading: "Daily hospital cash (MEB)",
+    mebAny: "Any hospital stay",
+    mebIcu: "ICU stay (×2)",
+    mebSurgery: "Stay after surgery (×2.5)",
+    perDay: (f) => `${f} baht a day`,
+    dciHeading: "Critical illness (DCI)",
+    dciFound: "31 critical illnesses +1",
+    dciCash: (f) => `${f} baht cash on diagnosis`,
+  },
   premiumHeading: "Premium",
   moreOnDesktop: (hidden) => `The full table has ${hidden} more categories on a computer screen · `,
   scrollHint: "Scroll the table right to see other plans · ",
@@ -643,7 +692,7 @@ const en: IHealthyWords = {
 
   rider: riderReader({
     names: {
-      "สัญญาเพิ่มเติมค่ารักษาพยาบาล (MEB)": "Medical expense rider (MEB)",
+      "ค่าชดเชยรายวัน ระหว่างนอน รพ. (MEB)": "Daily hospital cash (MEB)",
       "สัญญาเพิ่มเติมโรคร้ายแรง (DCI)": "Critical illness rider (DCI)",
       "ไอเฮลท์ตี้ อัลตร้า": "iHealthy Ultra",
       "สัญญาเพิ่มเติมดับบลิวพี (ยกเว้นเบี้ย)": "Waiver of premium rider (WP)",
@@ -749,6 +798,10 @@ const zh: IHealthyWords = {
   sumOf: (sum) => `保额 ${n(sum)}`,
   baseWithSum: (label, sum) => `${label} 保额 ${n(sum)}`,
   fixedSum: (sum) => `${n(sum)} 泰铢 · 套餐固定，不可更改`,
+  sumTypedHint: (min, max) => `可输入 ${n(min)} 至 ${n(max)} 泰铢 · 取整到千位`,
+  sumRaised: (min) => `最低保额为 ${n(min)} 泰铢，已自动调整`,
+  sumCapped: (max) => `最高保额为 ${n(max)} 泰铢，已自动调整`,
+  sumRounded: (sum) => `已取整到千位：${n(sum)} 泰铢`,
   payTerm: "主合同缴费期",
   payFor: (y) => `缴费 ${y} 年`,
   payTo: (a) => `缴至 ${a} 岁`,
@@ -774,7 +827,7 @@ const zh: IHealthyWords = {
   dailyCashRow: "住院每日津贴",
   riderCount: (count) => `附加合同 ${count} 项`,
   riderShort: {
-    MEB: "医疗费用 MEB",
+    MEB: "住院每日津贴 MEB",
     MEX: "额外医疗 MEX",
     DCI: "重大疾病 DCI",
     CI123: "重大疾病 CI 123",
@@ -857,6 +910,16 @@ const zh: IHealthyWords = {
   upTo: (limit) => `最多 ${limit}`,
   perDay: "每天",
   samePlans: "各计划相同",
+  riderRows: {
+    mebHeading: "住院每日津贴（MEB）",
+    mebAny: "任何原因住院",
+    mebIcu: "ICU 住院（×2）",
+    mebSurgery: "手术住院（×2.5）",
+    perDay: (f) => `每天 ${f} 泰铢`,
+    dciHeading: "重大疾病（DCI）",
+    dciFound: "确诊 31 种重大疾病 +1",
+    dciCash: (f) => `一次性领取 ${f} 泰铢`,
+  },
   premiumHeading: "保费",
   moreOnDesktop: (hidden) => `完整表格另有${hidden}类，请在电脑屏幕查看 · `,
   scrollHint: "向右滑动表格查看其他计划 · ",
@@ -882,7 +945,7 @@ const zh: IHealthyWords = {
 
   rider: riderReader({
     names: {
-      "สัญญาเพิ่มเติมค่ารักษาพยาบาล (MEB)": "医疗费用附加合同（MEB）",
+      "ค่าชดเชยรายวัน ระหว่างนอน รพ. (MEB)": "住院每日津贴（MEB）",
       "สัญญาเพิ่มเติมโรคร้ายแรง (DCI)": "重大疾病附加合同（DCI）",
       "ไอเฮลท์ตี้ อัลตร้า": "iHealthy Ultra",
       "สัญญาเพิ่มเติมดับบลิวพี (ยกเว้นเบี้ย)": "豁免保费附加合同（WP）",
@@ -979,6 +1042,10 @@ const ru: IHealthyWords = {
   sumOf: (sum) => `Сумма ${n(sum)}`,
   baseWithSum: (label, sum) => `${label}, страховая сумма ${n(sum)}`,
   fixedSum: (sum) => `${n(sum)} бат · задана пакетом, изменить нельзя`,
+  sumTypedHint: (min, max) => `Введите сумму от ${n(min)} до ${n(max / 1e6)} млн · округляется до тысячи`,
+  sumRaised: (min) => `Минимальная сумма — ${n(min)} бат, сумма увеличена`,
+  sumCapped: (max) => `Максимальная сумма — ${n(max / 1e6)} млн, сумма уменьшена`,
+  sumRounded: (sum) => `Округлено до тысячи: ${n(sum)} бат`,
   payTerm: "Срок уплаты основного договора",
   payFor: (y) => `Взносы ${y} лет`,
   payTo: (a) => `До ${a} лет`,
@@ -1005,7 +1072,7 @@ const ru: IHealthyWords = {
   dailyCashRow: "Суточные при госпитализации",
   riderCount: (count) => `Дополнительных договоров: ${count}`,
   riderShort: {
-    MEB: "Мед. расходы MEB",
+    MEB: "Суточные при госпитализации MEB",
     MEX: "Доп. мед. расходы MEX",
     DCI: "Тяжёлые заболевания DCI",
     CI123: "Тяжёлые заболевания CI 123",
@@ -1089,6 +1156,16 @@ const ru: IHealthyWords = {
   upTo: (limit) => `Не более ${limit}`,
   perDay: "в день",
   samePlans: "одинаково во всех планах",
+  riderRows: {
+    mebHeading: "Суточные при госпитализации (MEB)",
+    mebAny: "Любая госпитализация",
+    mebIcu: "Реанимация ICU (×2)",
+    mebSurgery: "После операции (×2.5)",
+    perDay: (f) => `${f} бат в день`,
+    dciHeading: "Тяжёлые заболевания (DCI)",
+    dciFound: "31 тяжёлое заболевание +1",
+    dciCash: (f) => `${f} бат при диагнозе`,
+  },
   premiumHeading: "Страховой взнос",
   moreOnDesktop: (hidden) => `В полной таблице ещё ${hidden} разделов — откройте на компьютере · `,
   scrollHint: "Прокрутите таблицу вправо, чтобы увидеть другие планы · ",
@@ -1115,7 +1192,7 @@ const ru: IHealthyWords = {
 
   rider: riderReader({
     names: {
-      "สัญญาเพิ่มเติมค่ารักษาพยาบาล (MEB)": "Дополнительный договор медицинских расходов (MEB)",
+      "ค่าชดเชยรายวัน ระหว่างนอน รพ. (MEB)": "Суточные при госпитализации (MEB)",
       "สัญญาเพิ่มเติมโรคร้ายแรง (DCI)": "Дополнительный договор критических заболеваний (DCI)",
       "ไอเฮลท์ตี้ อัลตร้า": "iHealthy Ultra",
       "สัญญาเพิ่มเติมดับบลิวพี (ยกเว้นเบี้ย)": "Дополнительный договор освобождения от взносов (WP)",
@@ -1211,6 +1288,10 @@ const my: IHealthyWords = {
   sumOf: (sum) => `အာမခံငွေ ${n(sum)}`,
   baseWithSum: (label, sum) => `${label} အာမခံငွေ ${n(sum)}`,
   fixedSum: (sum) => `${n(sum)} ဘတ် · ပက်ကေ့ချ်က သတ်မှတ်ထားပြီး ပြောင်း၍မရပါ`,
+  sumTypedHint: (min, max) => `${n(min)} မှ ${n(max / 1e6)} သန်း အထိ ရိုက်ထည့်နိုင်သည် · ထောင်ဂဏန်းသို့ ပြည့်စေသည်`,
+  sumRaised: (min) => `အနည်းဆုံး ${n(min)} ဘတ် ဖြစ်၍ ပြင်ပေးထားသည်`,
+  sumCapped: (max) => `အများဆုံး ${n(max / 1e6)} သန်း ဖြစ်၍ ပြင်ပေးထားသည်`,
+  sumRounded: (sum) => `ထောင်ဂဏန်းသို့ ပြည့်စေပြီး: ${n(sum)} ဘတ်`,
   payTerm: "အဓိကစာချုပ် ပရီမီယံ ပေးသွင်းကာလ",
   payFor: (y) => `${y} နှစ် ပေးသွင်း`,
   payTo: (a) => `အသက် ${a} အထိ`,
@@ -1237,7 +1318,7 @@ const my: IHealthyWords = {
   dailyCashRow: "ဆေးရုံတက် နေ့စဉ်ထောက်ပံ့ငွေ",
   riderCount: (count) => `ဖြည့်စွက်စာချုပ် ${count} ခု`,
   riderShort: {
-    MEB: "ဆေးကုသစရိတ် MEB",
+    MEB: "ဆေးရုံတက် နေ့စဉ်ထောက်ပံ့ငွေ MEB",
     MEX: "အပိုဆေးကုသစရိတ် MEX",
     DCI: "ပြင်းထန်သောရောဂါ DCI",
     CI123: "ပြင်းထန်သောရောဂါ CI 123",
@@ -1321,6 +1402,16 @@ const my: IHealthyWords = {
   upTo: (limit) => `အများဆုံး ${limit}`,
   perDay: "တစ်ရက်လျှင်",
   samePlans: "အစီအစဉ်အားလုံး အတူတူ",
+  riderRows: {
+    mebHeading: "ဆေးရုံတက် နေ့စဉ်ထောက်ပံ့ငွေ (MEB)",
+    mebAny: "ဆေးရုံတက်ခြင်း အားလုံး",
+    mebIcu: "ICU (×2)",
+    mebSurgery: "ခွဲစိတ်ပြီး ဆေးရုံတက် (×2.5)",
+    perDay: (f) => `တစ်ရက်လျှင် ${f} ဘတ်`,
+    dciHeading: "ပြင်းထန်သောရောဂါ (DCI)",
+    dciFound: "ပြင်းထန်သောရောဂါ 31 မျိုး +1",
+    dciCash: (f) => `ငွေသား ${f} ဘတ်`,
+  },
   premiumHeading: "ပရီမီယံ",
   moreOnDesktop: (hidden) => `ဇယားအပြည့်တွင် နောက်ထပ် အပိုင်း ${hidden} ခု ရှိပြီး ကွန်ပျူတာဖန်သားပြင်တွင် ကြည့်နိုင်သည် · `,
   scrollHint: "အခြားအစီအစဉ်များ ကြည့်ရန် ဇယားကို ညာဘက်သို့ ရွှေ့ပါ · ",
@@ -1347,7 +1438,7 @@ const my: IHealthyWords = {
 
   rider: riderReader({
     names: {
-      "สัญญาเพิ่มเติมค่ารักษาพยาบาล (MEB)": "ဆေးကုသစရိတ် ဖြည့်စွက်စာချုပ် (MEB)",
+      "ค่าชดเชยรายวัน ระหว่างนอน รพ. (MEB)": "ဆေးရုံတက် နေ့စဉ်ထောက်ပံ့ငွေ (MEB)",
       "สัญญาเพิ่มเติมโรคร้ายแรง (DCI)": "ပြင်းထန်သောရောဂါ ဖြည့်စွက်စာချုပ် (DCI)",
       "ไอเฮลท์ตี้ อัลตร้า": "iHealthy Ultra",
       "สัญญาเพิ่มเติมดับบลิวพี (ยกเว้นเบี้ย)": "ပရီမီယံ ကင်းလွတ်ခွင့် ဖြည့်စွက်စာချုပ် (WP)",
@@ -1450,6 +1541,10 @@ const fr: IHealthyWords = {
   sumOf: (sum) => `Capital ${nFr(sum)}`,
   baseWithSum: (label, sum) => `${label}, capital assuré ${nFr(sum)}`,
   fixedSum: (sum) => `${nFr(sum)} bahts · fixé par le package`,
+  sumTypedHint: (min, max) => `Saisissez un capital de ${nFr(min)} à ${nFr(max / 1e6)} millions · arrondi au millier`,
+  sumRaised: (min) => `Le capital minimum est de ${nFr(min)} bahts, il a été relevé`,
+  sumCapped: (max) => `Le capital maximum est de ${nFr(max / 1e6)} millions, il a été abaissé`,
+  sumRounded: (sum) => `Arrondi au millier : ${nFr(sum)} bahts`,
   payTerm: "Durée de paiement du contrat principal",
   payFor: (y) => `Payer ${y} ans`,
   payTo: (a) => `Jusqu'à ${a} ans`,
@@ -1476,7 +1571,7 @@ const fr: IHealthyWords = {
   dailyCashRow: "Indemnité journalière d'hospitalisation",
   riderCount: (count) => `${count} garanties complémentaires`,
   riderShort: {
-    MEB: "Frais médicaux MEB",
+    MEB: "Indemnité journalière MEB",
     MEX: "Frais médicaux supplémentaires MEX",
     DCI: "Maladies graves DCI",
     CI123: "Maladies graves CI 123",
@@ -1560,6 +1655,16 @@ const fr: IHealthyWords = {
   upTo: (limit) => `Jusqu'à ${limit}`,
   perDay: "par jour",
   samePlans: "identique pour toutes les formules",
+  riderRows: {
+    mebHeading: "Indemnité journalière (MEB)",
+    mebAny: "Toute hospitalisation",
+    mebIcu: "Séjour en soins intensifs (×2)",
+    mebSurgery: "Séjour après chirurgie (×2,5)",
+    perDay: (f) => `${f} bahts par jour`,
+    dciHeading: "Maladies graves (DCI)",
+    dciFound: "31 maladies graves +1",
+    dciCash: (f) => `${f} bahts au diagnostic`,
+  },
   premiumHeading: "Prime",
   moreOnDesktop: (hidden) => `Le tableau complet compte ${hidden} catégories de plus sur un écran d'ordinateur · `,
   scrollHint: "Faites défiler le tableau vers la droite pour voir les autres formules · ",
@@ -1586,7 +1691,7 @@ const fr: IHealthyWords = {
 
   rider: riderReader({
     names: {
-      "สัญญาเพิ่มเติมค่ารักษาพยาบาล (MEB)": "Garantie complémentaire frais médicaux (MEB)",
+      "ค่าชดเชยรายวัน ระหว่างนอน รพ. (MEB)": "Indemnité journalière d'hospitalisation (MEB)",
       "สัญญาเพิ่มเติมโรคร้ายแรง (DCI)": "Garantie complémentaire maladies graves (DCI)",
       "ไอเฮลท์ตี้ อัลตร้า": "iHealthy Ultra",
       "สัญญาเพิ่มเติมดับบลิวพี (ยกเว้นเบี้ย)": "Garantie complémentaire d'exonération des primes (WP)",
@@ -1682,6 +1787,10 @@ const de: IHealthyWords = {
   sumOf: (sum) => `Summe ${nDe(sum)}`,
   baseWithSum: (label, sum) => `${label}, Versicherungssumme ${nDe(sum)}`,
   fixedSum: (sum) => `${nDe(sum)} Baht · durch das Paket festgelegt`,
+  sumTypedHint: (min, max) => `Beliebige Summe von ${nDe(min)} bis ${nDe(max / 1e6)} Mio. eingeben · auf Tausend gerundet`,
+  sumRaised: (min) => `Die Mindestsumme beträgt ${nDe(min)} Baht, sie wurde angehoben`,
+  sumCapped: (max) => `Die Höchstsumme beträgt ${nDe(max / 1e6)} Mio., sie wurde gesenkt`,
+  sumRounded: (sum) => `Auf Tausend gerundet: ${nDe(sum)} Baht`,
   payTerm: "Beitragszahlungsdauer des Hauptvertrags",
   payFor: (y) => `${y} Jahre zahlen`,
   payTo: (a) => `Bis Alter ${a}`,
@@ -1708,7 +1817,7 @@ const de: IHealthyWords = {
   dailyCashRow: "Krankenhaustagegeld",
   riderCount: (count) => `${count} Zusatzversicherungen`,
   riderShort: {
-    MEB: "Behandlungskosten MEB",
+    MEB: "Krankenhaustagegeld MEB",
     MEX: "Zusätzliche Behandlungskosten MEX",
     DCI: "Schwere Krankheiten DCI",
     CI123: "Schwere Krankheiten CI 123",
@@ -1792,6 +1901,16 @@ const de: IHealthyWords = {
   upTo: (limit) => `Bis ${limit}`,
   perDay: "pro Tag",
   samePlans: "in allen Tarifen gleich",
+  riderRows: {
+    mebHeading: "Krankenhaustagegeld (MEB)",
+    mebAny: "Jeder Krankenhausaufenthalt",
+    mebIcu: "Intensivstation (×2)",
+    mebSurgery: "Aufenthalt nach OP (×2,5)",
+    perDay: (f) => `${f} Baht pro Tag`,
+    dciHeading: "Schwere Krankheiten (DCI)",
+    dciFound: "31 schwere Krankheiten +1",
+    dciCash: (f) => `${f} Baht bei Diagnose`,
+  },
   premiumHeading: "Prämie",
   moreOnDesktop: (hidden) => `Die vollständige Tabelle zeigt am Computer ${hidden} weitere Bereiche · `,
   scrollHint: "Tabelle nach rechts verschieben, um andere Tarife zu sehen · ",
@@ -1818,7 +1937,7 @@ const de: IHealthyWords = {
 
   rider: riderReader({
     names: {
-      "สัญญาเพิ่มเติมค่ารักษาพยาบาล (MEB)": "Zusatzversicherung Behandlungskosten (MEB)",
+      "ค่าชดเชยรายวัน ระหว่างนอน รพ. (MEB)": "Krankenhaustagegeld (MEB)",
       "สัญญาเพิ่มเติมโรคร้ายแรง (DCI)": "Zusatzversicherung schwere Krankheiten (DCI)",
       "ไอเฮลท์ตี้ อัลตร้า": "iHealthy Ultra",
       "สัญญาเพิ่มเติมดับบลิวพี (ยกเว้นเบี้ย)": "Zusatzversicherung Beitragsbefreiung (WP)",

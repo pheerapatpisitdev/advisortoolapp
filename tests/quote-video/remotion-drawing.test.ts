@@ -39,10 +39,13 @@ async function drawingNow(): Promise<string> {
     if (f.endsWith("src/lib/quote-video/remotion.ts")) text = text.replace(/^export const REMOTION_DRAWING = .*$/m, "");
     h.update(`${f}\n${text}\n`);
   }
-  // ลูกเล่นคลิปใหม่'s music and sound effects go into the image too (remotion/prepare copies them to public/fx)
-  for (const f of readdirSync(path.join(root, "remotion/sounds")).sort()) {
-    h.update(`remotion/sounds/${f}\n`);
-    h.update(readFileSync(path.join(root, "remotion/sounds", f)));
+  // remotion/prepare also bundles these assets. Replacing a portrait needs a fresh render job.
+  for (const dir of ["sounds", "portraits"]) {
+    for (const f of readdirSync(path.join(root, "remotion", dir)).sort()) {
+      if (dir === "portraits" && !f.endsWith(".jpg")) continue;
+      h.update(`remotion/${dir}/${f}\n`);
+      h.update(readFileSync(path.join(root, "remotion", dir, f)));
+    }
   }
   return h.digest("hex").slice(0, 12);
 }

@@ -1,0 +1,5 @@
+{
+  "money": ["piggy", "notes", "coins", "moneybag", "gold", "calculator"],
+  "assets": ["home", "car", "deed", "policy", "gift", "suitcase"],
+  "care": ["bill", "medicine", "ambulance", "cap", "taxform", "hourglass"]
+}

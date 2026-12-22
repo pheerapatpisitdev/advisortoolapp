@@ -75,7 +75,6 @@ vi.mock("@/lib/chat/record", () => ({
 }));
 vi.mock("@/lib/assistant/dispatch", () => ({ answerAny: answer }));
 vi.mock("@/lib/line/settings", () => ({ lineBotEnabled: async () => botOn }));
-
 const { handle } = await import("@/lib/line/conversation");
 const { siteUrl } = await import("@/lib/site-url");
 const { toMessages } = await import("@/lib/line/client");
@@ -321,5 +320,27 @@ describe("a PDF the customer asked for", () => {
       `${siteUrl(pdf)}&openExternalBrowser=1`,
       `${siteUrl(pdf2)}&openExternalBrowser=1`,
     ]);
+  });
+});
+
+describe("no form in LINE (owner, 2026-12-08)", () => {
+  const texts = () => replies[0].map((m) => (m as { text: string }).text);
+  /** a chat of its own each time, so the per-chat limit the earlier tests used up does not answer instead */
+  let n = 0;
+  const asks = (text: string) => said(text, { source: { type: "user", userId: `U-apply-${++n}` } });
+
+  it("hands a customer who decides to the admin, without the steps or the agency's form", async () => {
+    const { handOverForm } = await import("@/lib/assistant/common");
+    answer.mockImplementation(async () => ({ ...handOverForm(false), slots: { intent: "quote", formSent: true } as unknown as Answer["slots"] }));
+    await handle(asks("สนใจสมัคร"));
+    // one bubble; the polite particle is the speaker's, set on the way out
+    expect(texts()).toHaveLength(1);
+    expect(texts()[0]).toMatch(/^ขอบคุณที่สนใจ.*แอดมินติดต่อกลับในแชทนี้.*ถ้าอยากทราบเบี้ยก่อน/);
+    expect(texts().join("\n")).not.toContain("ktaxaform");
+  });
+
+  it("answers an agent asking for a form through the brains, as it would a customer", async () => {
+    await handle(asks("ขอฟอร์ม"));
+    expect(answer).toHaveBeenCalledTimes(1);
   });
 });

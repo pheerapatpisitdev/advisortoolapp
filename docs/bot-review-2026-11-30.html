@@ -1,0 +1,192 @@
+<title>ตรวจคำตอบบอท 23–29 พ.ย.</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column; each finding is a row of chat-bubbles (what happened) then the fix */
+:root{
+  --bg:#f6f7fa; --surface:#ffffff; --fg:#17213a; --muted:#5b6478; --line:#dfe3ec;
+  --navy:#1f3a68; --navy-soft:#e8eef8;
+  --cust:#eef1f6; --bot:#fff4e5; --bot-line:#f1c983; --fix:#e9f6ee; --fix-line:#8fcca6;
+  --red:#c2362f; --orange:#c26a12; --yellow:#8a7410;
+  --red-bg:#fbe9e7; --orange-bg:#fbefe1; --yellow-bg:#f6f1d8;
+  --font:"IBM Plex Sans Thai",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f1420; --surface:#171d2b; --fg:#e7ebf3; --muted:#9aa3b6; --line:#2a3245;
+  --navy:#8fb0e6; --navy-soft:#1d2840;
+  --cust:#1f2637; --bot:#2b2416; --bot-line:#6e5729; --fix:#152a1f; --fix-line:#2f6e48;
+  --red:#f08a82; --orange:#f0a95c; --yellow:#d9c35c;
+  --red-bg:#3a1d1b; --orange-bg:#35260f; --yellow-bg:#302b12; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1420; --surface:#171d2b; --fg:#e7ebf3; --muted:#9aa3b6; --line:#2a3245;
+  --navy:#8fb0e6; --navy-soft:#1d2840;
+  --cust:#1f2637; --bot:#2b2416; --bot-line:#6e5729; --fix:#152a1f; --fix-line:#2f6e48;
+  --red:#f08a82; --orange:#f0a95c; --yellow:#d9c35c;
+  --red-bg:#3a1d1b; --orange-bg:#35260f; --yellow-bg:#302b12; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--font);font-size:15.5px;line-height:1.65;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 56px}
+.wrap{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:28px}
+h1{font-size:1.75rem;line-height:1.3;margin:0;text-wrap:balance}
+h2{font-size:1.2rem;margin:0;text-wrap:balance}
+p{margin:0}
+.sub{color:var(--muted)}
+.stats{display:flex;flex-wrap:wrap;gap:8px 20px;color:var(--muted);font-size:.92rem;font-variant-numeric:tabular-nums}
+.stats b{color:var(--fg)}
+.legend{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:.78rem;font-weight:600;letter-spacing:.02em;padding:2px 10px;border-radius:99px}
+.chip.r{color:var(--red);background:var(--red-bg)} .chip.o{color:var(--orange);background:var(--orange-bg)} .chip.y{color:var(--yellow);background:var(--yellow-bg)}
+.finding{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px 18px 20px;display:flex;flex-direction:column;gap:12px}
+.head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.num{font-family:var(--mono);font-weight:500;color:var(--navy);font-size:.9rem}
+.chat{display:flex;flex-direction:column;gap:6px}
+.b{max-width:92%;padding:8px 12px;border-radius:12px;font-size:.93rem;min-width:0;overflow-wrap:anywhere}
+.b small{display:block;font-size:.72rem;font-weight:600;letter-spacing:.04em;color:var(--muted);margin-bottom:2px}
+.c{background:var(--cust);align-self:flex-start}
+.bt{background:var(--bot);border:1px solid var(--bot-line);align-self:flex-end}
+.fx{background:var(--fix);border:1px solid var(--fix-line);align-self:flex-end}
+.why{font-size:.92rem;color:var(--muted)}
+.why b{color:var(--fg);font-weight:600}
+.ask{font-size:.92rem;background:var(--navy-soft);border-radius:8px;padding:8px 12px}
+.ask b{color:var(--navy)}
+section{display:flex;flex-direction:column;gap:14px}
+ol.steps{margin:0;padding-left:1.3em;display:flex;flex-direction:column;gap:6px}
+.note{font-size:.9rem;color:var(--muted);border-top:1px solid var(--line);padding-top:14px}
+code{font-family:var(--mono);font-size:.85em}
+</style>
+
+<div class="wrap">
+  <header style="display:flex;flex-direction:column;gap:10px">
+    <h1>ตรวจคำตอบบอท 23–29 พ.ย. 2569</h1>
+    <p class="sub">อ่านแชทจริงทุกข้อความของลูกค้าที่คุยมากกว่า 1 ครั้งใน 7 วัน (Facebook + LINE) แล้วจดจุดที่บอทตอบผิดหรือตอบไม่ตรงคำถาม พร้อมวิธีสอนที่เสนอ</p>
+    <div class="stats"><span><b>400</b> ข้อความ</span><span><b>33</b> คน</span><span><b>11</b> ปัญหา</span><span>ส่วนใหญ่อยู่ที่บอท iHealthy ภาษาอังกฤษ</span></div>
+    <div class="legend"><span class="chip r">แดง · ราคาผิด/ลูกค้าเข้าใจผิด</span><span class="chip o">ส้ม · ตอบไม่ตรงคำถาม</span><span class="chip y">เหลือง · ตอบได้ดีกว่านี้</span></div>
+  </header>
+
+  <article class="finding">
+    <div class="head"><span class="num">1</span><h2>คิดอายุจากวันเกิดผิด ทำให้เบี้ยผิด</h2><span class="chip r">แดง</span></div>
+    <div class="chat">
+      <div class="b c"><small>ลูกค้า · Facebook</small>18.11.1974 / female / DTV …</div>
+      <div class="b bt"><small>บอท</small>Since you are a 49-year-old female… → ส่งเบี้ยของอายุ 49</div>
+      <div class="b c"><small>ลูกค้าอีกคน</small>Date of birth 25/09/1948 …</div>
+      <div class="b bt"><small>บอท</small>Male, age 75 — Bronze 149,370 THB …</div>
+    </div>
+    <p class="why"><b>อายุจริง 52 และ 78 ปี</b> ผิดไป 3 ปีทั้งสองราย สาเหตุ: AI เป็นคนลบปีเกิดเอง แต่ไม่มีใครบอกมันว่าวันนี้วันที่เท่าไร มันเลยคิดเหมือนเป็นปี 2023</p>
+    <div class="b fx"><small>เสนอ</small>โค้ดคิดอายุจากวันเกิดเองด้วยวันที่วันนี้ AI แค่อ่านวันเกิดออกมา → "Female, age 52 — yearly premium …"</div>
+    <p class="ask"><b>ต้องการคำตอบ:</b> นับอายุแบบไหน — ก. ปัดเศษ 6 เดือน (เกิน 6 เดือนนับเป็นปีถัดไป) · ข. นับจากวันเกิดล่าสุด</p>
+  </article>
+
+  <article class="finding">
+    <div class="head"><span class="num">2</span><h2>ลูกค้าบอกว่า "ไม่มีโรค" แต่บอทตอบเหมือนมีโรค</h2><span class="chip r">แดง</span></div>
+    <div class="chat">
+      <div class="b c"><small>ลูกค้า (4 คนในสัปดาห์นี้)</small>… no preexisting conditions · no health issues · non health conditions · no pre-existing</div>
+      <div class="b bt"><small>บอท</small>You can still apply with a health condition… could you share more about the condition you have now…</div>
+      <div class="b c"><small>ลูกค้า</small>I've got no health problems</div>
+      <div class="b bt"><small>บอท</small>Thank you for sharing that 🙏 Let me look into it — I'll get back to you with an honest pre-check.</div>
+    </div>
+    <p class="why"><b>สาเหตุ:</b> กฎในโค้ดเห็นคำว่า "condition" ก็ส่งคำตอบเรื่องโรคทันที ไม่ได้ดูว่าข้างหน้ามีคำว่า "no" และทั้ง 4 คนไม่ได้เบี้ยเลย ต้องรอแอดมินมาตอบเอง</p>
+    <div class="b fx"><small>เสนอ</small>Great, nothing to declare 👍 Male, age 42 — yearly premium 🏥 Bronze … (ส่งเบี้ยทันทีถ้ารู้อายุกับเพศ ถ้ายังไม่รู้เพศก็ถามเพศ)</div>
+  </article>
+
+  <article class="finding">
+    <div class="head"><span class="num">3</span><h2>ให้อายุและเพศแล้ว บอทยังถามซ้ำหรือบอกว่า "ขอเช็กก่อน"</h2><span class="chip r">แดง</span></div>
+    <div class="chat">
+      <div class="b c"><small>ลูกค้า</small>Male 72 years old … I've already sent you my details</div>
+      <div class="b bt"><small>บอท (ตอบประโยคเดิม 3 ครั้งติดกัน)</small>Could you tell me your age and gender? …</div>
+      <div class="b c"><small>ลูกค้าอีกคน</small>40 years Male. So it's combined with life insurance?</div>
+      <div class="b bt"><small>บอท</small>…Let me check that for you — I'll get back to you right here.</div>
+    </div>
+    <p class="why"><b>สาเหตุ:</b> ข้อความไหนมีคำถามปนอยู่ด้วย บอทจะเลือกตอบคำถามอย่างเดียวและไม่ส่งเบี้ย และไม่ได้ดูอายุที่ลูกค้าบอกไว้ในข้อความก่อนๆ</p>
+    <div class="b fx"><small>เสนอ</small>ตอบคำถามก่อน แล้วต่อด้วยเบี้ยในข้อความเดียวกัน · ห้ามส่งประโยคเดิมซ้ำติดกัน ถ้าจะซ้ำให้ส่งต่อแอดมินแทน</div>
+  </article>
+
+  <article class="finding">
+    <div class="head"><span class="num">4</span><h2>ลูกค้าพิมพ์อังกฤษ บอทตอบไทย และตอบเรื่องโรงพยาบาลที่ไม่ได้ถาม</h2><span class="chip o">ส้ม</span></div>
+    <div class="chat">
+      <div class="b c"><small>ลูกค้า</small>Inpatient versus outpatient coverage: Does the ฿3 million cover hospital admissions only…? Pre-existing conditions…</div>
+      <div class="b bt"><small>บอท</small>โรงพยาบาลบำรุงราษฎร์ อินเตอร์เนชั่นแนล อยู่ในเครือข่าย… / โรงพยาบาลในเครือข่ายที่กรุงเทพมี 95 แห่ง…</div>
+    </div>
+    <p class="why"><b>สาเหตุ:</b> พอเจอชื่อโรงพยาบาลหรือคำว่า Bangkok บอทก็ส่งรายชื่อโรงพยาบาล (เป็นปัญหาเดิมที่จดไว้ตั้งแต่ ต.ค.) แล้วรายชื่อนี้มีแต่ภาษาไทย</p>
+    <div class="b fx"><small>เสนอ</small>ส่งรายชื่อโรงพยาบาลเฉพาะตอนลูกค้าถามว่า "รพ.ไหนใช้ได้" · ลูกค้าพิมพ์อังกฤษ บอทต้องตอบอังกฤษเสมอ</div>
+  </article>
+
+  <article class="finding">
+    <div class="head"><span class="num">5</span><h2>ขอเบี้ย 2 คนในข้อความเดียว บอทเอาอายุของคนหนึ่งไปใส่ให้อีกคน</h2><span class="chip o">ส้ม</span></div>
+    <div class="chat">
+      <div class="b c"><small>ลูกค้า</small>33 old male, 23 old female</div>
+      <div class="b bt"><small>บอท</small>Male, age 23 — yearly premium …</div>
+      <div class="b c"><small>ลูกค้า</small>No male age 33</div>
+    </div>
+    <div class="b fx"><small>เสนอ</small>คิดให้ทีละคน คนละการ์ด เหมือนที่บอทภาษาไทยทำกับคู่สามีภรรยาแล้ว: "Male, age 33 …" แล้วต่อด้วย "Female, age 23 …"</div>
+  </article>
+
+  <article class="finding">
+    <div class="head"><span class="num">6</span><h2>ขอดูหลายแผนตามชื่อ บอทส่งมาแผนเดียว</h2><span class="chip o">ส้ม</span></div>
+    <div class="chat">
+      <div class="b c"><small>ลูกค้า · LINE</small>เพศชาย อายุ45 … ขอเสนอ 3 แผน Silver Gold Platinum แผนอื่นไม่เอา</div>
+      <div class="b bt"><small>บอท (ส่ง 2 รอบ)</small>🏥 iHealthy Ultra Platinum … (มีแค่ Platinum)</div>
+    </div>
+    <div class="b fx"><small>เสนอ</small>ชาย 45 ปี เบี้ยรวมต่อปีครับ 🏥 Silver … · Gold … · Platinum … (การ์ดแสดงเฉพาะแผนที่ลูกค้าพิมพ์ชื่อมา)</div>
+  </article>
+
+  <article class="finding">
+    <div class="head"><span class="num">7</span><h2>LINE: เมนูทักทายโผล่มากลางบทสนทนา และในเมนูไม่มีประกันสุขภาพ</h2><span class="chip o">ส้ม</span></div>
+    <div class="chat">
+      <div class="b c"><small>LINE</small>ผญ 28ปี ค่ารักษา10ล้าน · สอบถามเบี้ยสุขภาพ ผู้หญิง อายุ30</div>
+      <div class="b bt"><small>บอท</small>ที่ผมดูแลมี 3 แบบครับ 1. Life Protect 2. มรดกเพื่อครอบครัว 3. iShield (ไม่มีประกันสุขภาพ ลูกค้าเลยต้องกดเลือก Life Protect)</div>
+      <div class="b bt"><small>บอทถามเรื่องบำนาญ แล้วลูกค้าตอบ</small>"เดือนละ 10,000 บาทจ่ายจนถึงอายุ 60 ปี" → บอทกลับไปส่งเมนู 3 แบบ</div>
+    </div>
+    <div class="b fx"><small>เสนอ</small>ลูกค้าพูดถึงค่ารักษาหรือสุขภาพ → ส่งเบี้ย iHealthy ได้เลย · กำลังคุยเรื่องบำนาญอยู่ ให้คุยบำนาญต่อ · "ขอไฟล์ PDF" → ส่ง PDF ของใบเสนอล่าสุด ไม่ส่งเมนู</div>
+  </article>
+
+  <article class="finding">
+    <div class="head"><span class="num">8</span><h2>Life Protect: คำว่า "ทุน" ได้ทุนไม่เท่ากันในแต่ละครั้ง</h2><span class="chip o">ส้ม</span></div>
+    <div class="chat">
+      <div class="b c"><small>ลูกค้า</small>ทุน 1 ล้าน</div><div class="b bt"><small>บอท</small>ทุน 1,000,000 แถมเพิ่มเป็น 2,000,000</div>
+      <div class="b c"><small>ลูกค้า</small>ทุน 500,000 บาท · ทุน 5,000,000</div><div class="b bt"><small>บอท</small>ทุน 250,000 แถมเป็น 500,000 · ทุน 2,500,000 แถมเป็น 5,000,000</div>
+      <div class="b c"><small>ลูกค้า</small>Life Protect+ ทุน 1,000,000 + iHealthy Gold + MEB วันละ 1,000</div><div class="b bt"><small>บอท (การ์ดเดิม 3 รอบ)</small>Life Protect + MEB เท่านั้น ไม่มี iHealthy Gold</div>
+    </div>
+    <p class="why">ข้อนี้ผมยังไม่ได้ไล่โค้ดว่าทำไมทุนออกมาไม่เหมือนกัน ต้องให้คุณเลือกก่อนว่าคำว่า "ทุน" ควรหมายถึงอะไร</p>
+    <p class="ask"><b>ต้องการคำตอบ:</b> ลูกค้าพิมพ์ "ทุน X" — ก. X คือทุนประกัน (ครอบครัวได้ 2 เท่าจนถึงอายุ 60) · ข. X คือเงินที่ครอบครัวได้</p>
+  </article>
+
+  <article class="finding">
+    <div class="head"><span class="num">9</span><h2>ถามระยะรอคอยของประกันสุขภาพ บอทตอบเป็นของ Life Protect</h2><span class="chip y">เหลือง</span></div>
+    <div class="chat">
+      <div class="b c"><small>ลูกค้า (เพิ่งได้ใบเสนอ Life Protect)</small>ระยะรอคอยประกันสุขถาพ</div>
+      <div class="b bt"><small>บอท</small>คุ้มครองทันทีหลังกรมธรรม์อนุมัติครับ ไม่ต้องรอระยะรอคอย</div>
+    </div>
+    <div class="b fx"><small>เสนอ</small>ในคำถามมีคำว่า "สุขภาพ" → ตอบระยะรอคอยของ iHealthy (30 วัน / 120 วันสำหรับบางโรค) ซึ่งบอทตอบถูกแล้วเมื่อลูกค้าพิมพ์ชื่อ iHealthy</div>
+  </article>
+
+  <article class="finding">
+    <div class="head"><span class="num">10</span><h2>บอทบอกว่า "ขอเช็กก่อน" ทั้งที่มีคำตอบอยู่แล้ว</h2><span class="chip y">เหลือง</span></div>
+    <div class="chat">
+      <div class="b c"><small>ลูกค้า</small>I don't want to pay any money at the hospital and wait for a claim.</div>
+      <div class="b bt"><small>บอท</small>Let me check the details on direct billing for you…</div>
+    </div>
+    <p class="why">บอทรู้เรื่องนี้อยู่แล้ว เพราะตอบลูกค้าอีกคนในสัปดาห์เดียวกันว่าใช้ Fax Claim ได้หลังกรมธรรม์มีผลครบ 90 วัน คนนี้ถามเรื่องที่ "ขอเช็กก่อน" ไป 6 ครั้งในแชทเดียว</p>
+    <div class="b fx"><small>เสนอ</small>At network hospitals you don't pay upfront once the policy has been in force for 90 days (Fax Claim). Before that, you pay and claim back.</div>
+  </article>
+
+  <article class="finding">
+    <div class="head"><span class="num">11</span><h2>ปฏิทิน: บอทบอกว่าไม่มีแจก แต่แอดมินมีให้</h2><span class="chip y">เหลือง</span></div>
+    <div class="chat">
+      <div class="b c"><small>ลูกค้า</small>ขอรับปฏิทิน 1 เล่มได้ไหมคะ</div>
+      <div class="b bt"><small>บอท</small>ต้องขออภัยด้วยครับ ทางเพจไม่มีปฏิทินแจกครับ</div>
+      <div class="b c" style="align-self:flex-end"><small>แอดมิน (1 นาทีต่อมา)</small>ได้ค่ะ ขอที่อยู่เดี๋ยวแอดมินจัดส่งปฏิทินไปให้ค่ะ</div>
+    </div>
+    <p class="ask"><b>ต้องการคำตอบ:</b> ปีนี้มีปฏิทินแจกไหม แจกถึงเมื่อไร · ก. บอทขอที่อยู่เลย · ข. บอทตอบว่ามี แล้วให้แอดมินมาคุยต่อ</p>
+  </article>
+
+  <section>
+    <h2>ผมสอนบอทได้ไหม — ได้ครับ ผมจะสอนแบบนี้</h2>
+    <ol class="steps">
+      <li>อ่านแชทจริงจากตาราง <code>ins_transcripts</code> ทุกสัปดาห์ (หรือทุกวันถ้าคุณต้องการ)</li>
+      <li>แยกเป็น 2 กอง: <b>บอทอ่านคำผิด</b> (ข้อ 1–8 ผมแก้ในโค้ดได้เลย) กับ <b>บอทไม่รู้ข้อเท็จจริง</b> (เช่น ปฏิทิน กฎตรวจสุขภาพ ซึ่งต้องให้คุณบอก ผมจะไม่เดาข้อมูลประกัน)</li>
+      <li>ส่งหน้ารายงานแบบนี้มาให้เลือก ก/ข ก่อนลงมือทุกครั้ง</li>
+      <li>เอาแชทจริงที่ตอบผิดมาทำเป็นเทสต์ แก้จนเทสต์ผ่าน แล้วรอคุณ OK ก่อนขึ้นเว็บจริง</li>
+      <li>หลังขึ้นเว็บ ผมจะเช็กแชทของสัปดาห์ถัดไปว่าปัญหาเดิมหายจริง</li>
+    </ol>
+    <p class="note">แชทในหน้านี้ตัดชื่อ ที่อยู่ และเบอร์โทรของลูกค้าออกแล้ว ส่วนที่แอดมินตอบเอง (คุณมานิต) ตอบได้ดีและละเอียด ผมไม่ได้นับเป็นปัญหา</p>
+  </section>
+</div>

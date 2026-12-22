@@ -24,13 +24,13 @@ export interface LineView {
   broadcasts: Broadcast[] | null;
   replyChoices: Reply[];
   maxParts: number;
-  menus: { name: string; alias: string; tab: string; bar: string; columns: number; buttons: { title: string; sub: string; href: string }[] }[];
+  menus: { name: string; alias: string; tab: string; bar: string; columns: number; who: "customer" | "agent"; buttons: { title: string; sub: string; href: string }[] }[];
 }
 
 /** The same look as /admin/welcome. Every control is at least 44px tall: the owner uses this on a phone. */
 const input = "min-h-11 w-full rounded border border-[var(--bot-line-strong)] bg-[var(--bot-surface)] px-3 py-2 text-sm";
 const primary = "min-h-11 rounded bg-[var(--line-oa-green)] px-4 text-sm font-semibold text-white disabled:opacity-40";
-const quiet = "min-h-11 rounded border border-[var(--bot-line-strong)] px-3 text-sm font-medium text-[var(--bot-ink-foot)] hover:bg-[var(--bot-band)] disabled:opacity-40";
+export const quiet = "min-h-11 rounded border border-[var(--bot-line-strong)] px-3 text-sm font-medium text-[var(--bot-ink-foot)] hover:bg-[var(--bot-band)] disabled:opacity-40";
 
 const TABS = [
   { id: "status", label: "สถานะ" },
@@ -40,11 +40,11 @@ const TABS = [
 type Tab = (typeof TABS)[number]["id"];
 
 const n = (v: number) => v.toLocaleString("en-US");
-const when = (iso: string) => new Date(iso).toLocaleString("th-TH", {
+export const when = (iso: string) => new Date(iso).toLocaleString("th-TH", {
   timeZone: "Asia/Bangkok", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
 });
 
-function Pill({ tone, children }: { tone: "ok" | "warn" | "bad" | "mute"; children: React.ReactNode }) {
+export function Pill({ tone, children }: { tone: "ok" | "warn" | "bad" | "mute"; children: React.ReactNode }) {
   const c = {
     ok: "bg-[var(--bot-ok-soft)] text-[var(--bot-ok)]",
     warn: "bg-[var(--bot-sand-soft)] text-[var(--bot-sand-ink)]",
@@ -65,7 +65,7 @@ function Figure({ label, value, note, children }: { label: string; value: string
   );
 }
 
-function Said({ result }: { result: Result | null }) {
+export function Said({ result }: { result: Result | null }) {
   if (!result) return null;
   return result.ok
     ? (result.note ? <p className="mt-2 rounded-md bg-[var(--bot-ok-soft)] px-3 py-2 text-sm text-[var(--bot-ok)]">{result.note}</p> : null)
@@ -172,10 +172,17 @@ function OwnerAlerts({ owner, health }: { owner: OwnerLine | null; health: Healt
   });
 
   return (
-    <Card title="แจ้งเตือนเข้า LINE ของฉัน" hint="แต่ละครั้งที่แจ้งใช้โควตา 1 จาก 300 ข้อความต่อเดือน (โควตาเดียวกับบรอดแคสต์)">
-      {owner === null ? <Empty>อ่านการตั้งค่าไม่สำเร็จ ลองเปิดหน้านี้ใหม่</Empty> : owner.linked ? (
+    <>
+    <Card
+      title={owner?.telegram.linked ? "แจ้งเตือนหลังบ้าน" : "แจ้งเตือนเข้า LINE ของฉัน"}
+      hint={owner?.telegram.linked ? "ส่งเข้า Telegram ที่ผูกไว้ (เมนู แจ้งเตือนหลังบ้าน › Telegram) LINE รับแทนเฉพาะตอน Telegram ส่งไม่ได้" : "แต่ละครั้งที่แจ้งใช้โควตา 1 จาก 300 ข้อความต่อเดือน (โควตาเดียวกับบรอดแคสต์)"}
+    >
+      {owner === null ? <Empty>อ่านการตั้งค่าไม่สำเร็จ ลองเปิดหน้านี้ใหม่</Empty> : owner.linked || owner.telegram.linked ? (
         <div className="space-y-2 text-sm">
-          <p><Pill tone="ok">ผูกแล้ว</Pill>{owner.linkedAt && <span className="ml-2 text-[var(--bot-ink-mute)]">เมื่อ {when(owner.linkedAt)}</span>}</p>
+          <p>
+            LINE: {owner.linked ? <Pill tone="ok">ผูกแล้ว</Pill> : <Pill tone="warn">ไม่ได้ผูก</Pill>}
+            {owner.linked && owner.linkedAt && <span className="ml-2 text-[var(--bot-ink-mute)]">เมื่อ {when(owner.linkedAt)}</span>}
+          </p>
           <label className="inline-flex min-h-11 cursor-pointer items-center gap-3">
             <input
               type="checkbox" checked={owner.notifyNewMember} disabled={pending} className="h-5 w-5 accent-[var(--bot-ok)]"
@@ -207,8 +214,13 @@ function OwnerAlerts({ owner, health }: { owner: OwnerLine | null; health: Healt
           <AiStanding health={health} />
           <div className="flex flex-wrap gap-2">
             <button type="button" className={quiet} disabled={pending} onClick={() => run(testAlertAction)}>ส่งข้อความทดสอบ</button>
-            <button type="button" className={quiet} disabled={pending} onClick={() => run(unlinkAction)}>ยกเลิกการผูก</button>
+            {owner.linked
+              ? <button type="button" className={quiet} disabled={pending} onClick={() => run(unlinkAction)}>ยกเลิกการผูก LINE</button>
+              : <button type="button" className={quiet} disabled={pending} onClick={newCode}>ขอรหัสผูก LINE</button>}
           </div>
+          {!owner.linked && code && Date.parse(code.until) > Date.now() && (
+            <p>พิมพ์ <b className="tabular-nums">ผูก {code.code}</b> ในแชทกับบัญชี LINE OA ภายใน {when(code.until)} น.</p>
+          )}
         </div>
       ) : code && Date.parse(code.until) > Date.now() ? (
         <div className="space-y-2 text-sm">
@@ -228,6 +240,7 @@ function OwnerAlerts({ owner, health }: { owner: OwnerLine | null; health: Healt
       )}
       <Said result={result} />
     </Card>
+    </>
   );
 }
 
@@ -235,7 +248,7 @@ const ORDER = Object.keys(HEALTH_LABEL);
 const clock = (iso: string) => new Date(iso).toLocaleTimeString("th-TH", { timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit" });
 
 /** Each provider as the last 30-minute check left it: green answering, red down since a time. */
-function AiStanding({ health }: { health: Health[] | null }) {
+export function AiStanding({ health }: { health: Health[] | null }) {
   if (health === null) return <p className="ml-8 text-xs text-[var(--bot-ink-mute)]">อ่านสถานะ AI ไม่สำเร็จ</p>;
   if (health.length === 0) return <p className="ml-8 text-xs text-[var(--bot-ink-mute)]">ยังไม่ได้ตรวจ ระบบตรวจทุก 30 นาที</p>;
   const rows = [...health].sort((a, b) => ORDER.indexOf(a.provider) - ORDER.indexOf(b.provider));
@@ -566,18 +579,18 @@ function Menus({ view }: { view: LineView }) {
     setConfirming(false);
   });
   return (
-    <Card title="เมนูใต้แชท" hint="สำหรับตัวแทน · ปุ่มเปิดหน้าในระบบด้วยเบราว์เซอร์ของมือถือ แท็บด้านบนสลับสองหน้า · แก้ปุ่มได้ในโค้ดเท่านั้น">
+    <Card title="เมนูใต้แชท" hint="ทุกคนที่แอดเห็นเมนูลูกค้า · ตัวแทนที่ยืนยันรหัส 6 หลักแล้วเห็นเมนูตัวแทนสองแท็บ · แก้ปุ่มได้ในโค้ดเท่านั้น">
       <div className="grid gap-3 sm:grid-cols-2">
-        {view.menus.map((m, i) => (
+        {view.menus.map((m) => (
           <div key={m.name} className="rounded-lg border border-[var(--bot-line)] p-3">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <b className="text-sm">แท็บ {m.tab}</b>
-              {i === 0 ? <Pill tone="ok">เห็นก่อน</Pill> : <Pill tone="warn">กดแท็บเพื่อเปิด</Pill>}
+              <b className="text-sm">{m.who === "customer" ? "เมนูลูกค้า" : `ตัวแทน · แท็บ ${m.tab}`}</b>
+              {m.who === "customer" ? <Pill tone="ok">ทุกคนเห็น</Pill> : <Pill tone="warn">หลังยืนยันรหัส</Pill>}
             </div>
             {/* eslint-disable-next-line @next/next/no-img-element -- drawn on request, not a static asset */}
-            <img src={`/api/line/menu-image?menu=${m.name}`} alt={`เมนูแท็บ ${m.tab}`} className="w-full rounded" loading="lazy" />
+            <img src={`/api/line/menu-image?menu=${m.name}`} alt={`เมนู ${m.tab}`} className="w-full rounded" loading="lazy" />
             <ul className="mt-2 grid gap-0.5 text-xs text-[var(--bot-ink-mute)]">
-              {m.buttons.map((b) => <li key={b.href}>{b.title} → {b.href}</li>)}
+              {m.buttons.map((b) => <li key={b.title}>{b.title} → {b.href}</li>)}
             </ul>
             <p className="mt-1.5 text-xs text-[var(--bot-ink-mute)]">ป้ายแถบ: {m.bar} · {m.alias}</p>
           </div>
@@ -588,7 +601,7 @@ function Menus({ view }: { view: LineView }) {
           <button type="button" className={quiet} onClick={() => { setResult(null); setConfirming(true); }}>สร้างเมนูใหม่จากโค้ดล่าสุด</button>
         ) : (
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span>สร้างใหม่ทั้ง 2 แท็บ และลบชุดเก่า?</span>
+            <span>สร้างใหม่ทั้ง 3 เมนู และลบชุดเก่า?</span>
             <button type="button" className={quiet} disabled={pending} onClick={rebuild}>{pending ? "กำลังสร้าง…" : "ยืนยัน"}</button>
             <button type="button" className={quiet} disabled={pending} onClick={() => setConfirming(false)}>ยกเลิก</button>
           </div>

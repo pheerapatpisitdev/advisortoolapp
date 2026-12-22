@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { asWho } from "@/lib/ai/who";
+import { asWho, nameRound, noteCharge } from "@/lib/ai/who";
 import type { EditPass } from "@/lib/content/clip";
 import { chargeSatang, holdSatangFor } from "./money";
 import { releaseWallet, returnFreeRound, settleWallet } from "./store";
@@ -97,14 +97,25 @@ async function runFree<R extends Outcome>(pass: FreePass, run: () => Promise<R>)
  * A settle that fails is logged and the answer still goes out — the hold is swept back to the
  * agent in fifteen minutes (ins_wallet_sweep_holds), so the error is in the agent's favour.
  */
-export async function payRound<R extends Outcome>(pass: Extract<RoundPass, { ok: true }>, run: () => Promise<R>): Promise<R> {
-  // the round's calls go down in the ledger under whoever took it, the owner included
-  return asWho(pass.agentId, () => paid(pass, run));
+export async function payRound<R extends Outcome>(pass: Extract<RoundPass, { ok: true }>, run: () => Promise<R>, topic?: string | null): Promise<R> {
+  // the round's calls go down in the ledger under whoever took it, the owner included; `topic`
+  // says what it was about in the owner's Telegram (nameRound, src/lib/ai/who.ts)
+  return asWho(pass.agentId, () => {
+    nameRound(topic);
+    return paid(pass, run);
+  });
 }
 
 async function paid<R extends Outcome>(pass: Extract<RoundPass, { ok: true }>, run: () => Promise<R>): Promise<R> {
-  if (pass.paidBy === "free") return runFree(pass, run);
-  if (pass.paidBy !== "wallet") return run();
+  // what the round took goes in the owner's Telegram, said once the round is over (who.ts)
+  if (pass.paidBy === "free") {
+    noteCharge(0, "free");
+    return runFree(pass, run);
+  }
+  if (pass.paidBy !== "wallet") {
+    noteCharge(0, "staff");
+    return run();
+  }
   const meter: Meter = { spentThb: 0, fixedSatang: null };
   let result: R;
   try {
@@ -121,9 +132,11 @@ async function paid<R extends Outcome>(pass: Extract<RoundPass, { ok: true }>, r
       if (wanted > pass.heldSatang) {
         console.warn(`wallet hold ${pass.holdId}: the round cost ${wanted} satang with the multiplier but held ${pass.heldSatang}; charged the hold`);
       }
-      await settleWallet(pass.holdId, Math.ceil(roundCharge(meter, pass) * deliveredShare(result)), meter.spentThb);
+      const took = await settleWallet(pass.holdId, Math.ceil(roundCharge(meter, pass) * deliveredShare(result)), meter.spentThb);
+      noteCharge(took ?? 0);
     } else {
       await releaseWallet(pass.holdId);
+      noteCharge(0);
     }
   } catch (e) {
     console.error("wallet settle failed:", e);

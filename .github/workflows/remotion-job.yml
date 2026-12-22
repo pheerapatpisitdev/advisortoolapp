@@ -21,6 +21,7 @@ permissions:
 # ship.sh points the one trial job remotion-port at its image: one run at a time
 concurrency:
   group: remotion-ship
+  queue: max
   cancel-in-progress: false
 
 jobs:

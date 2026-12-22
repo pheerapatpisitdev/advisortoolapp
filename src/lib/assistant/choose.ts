@@ -12,7 +12,7 @@ export type Product = "lifeprotect" | "ihealthy" | "legacy" | "ishield" | "plb";
  * whole of the customer's first message, and a ref the reader does not know fails the way
  * every silent failure does — the customer is asked which plan, exactly as if the link had
  * never been set. Three of the four already answered to their own English name; this one had
- * none, so it has one. Whatever /admin/ads offers to copy has to be a word this list knows.
+ * none, so it has one. The plan's name in an ad's headline has to be a word this list knows too (from-ad.ts).
  */
 const NAMES: [Product, RegExp][] = [
   ["plb", /protection\s*life|\bplb\b|โพรเทคชั่น\s*ไลฟ์|พีแอลบี/i],
@@ -95,7 +95,7 @@ export function productNamedIn(text: string): Product | undefined {
  * contract under it, not a change of subject.
  */
 const TOPICS: [Product, RegExp][] = [
-  ["ihealthy", /ค่ารักษา|ค่าห้อง|เหมาจ่าย|ค่าหมอ|ผู้ป่วยใน|ผู้ป่วยนอก|\bopd\b|\bipd\b|แอดมิท|นอนโรงพยาบาล|นอน\s*รพ|ค่าผ่าตัด|วงเงินค่ารักษา/i],
+  ["ihealthy", /ค่ารักษา|ค่าห้อง|เหมาจ่าย|ค่าหมอ|ผู้ป่วยใน|ผู้ป่วยนอก|\bopd\b|\bipd\b|แอดมิท|นอนโรงพยาบาล|นอน\s*รพ|ค่าผ่าตัด|วงเงินค่ารักษา|(?:โรงพยาบาล|รพ\.?)\s*(?:ในเครือ|คู่สัญญา)/i],
   // "มรดกเก็บออม 50 บาทต่อวัน": a bare มรดก names no plan, but a daily budget beside it can only be this one
   ["lifeprotect", /มรดก.*(?:ต่อวัน|วันละ|\/\s*วัน)|ทุน\s*\d|ทุนประกัน|\d+\s*ล้าน|\d+\s*แสน|(?:จ่าย|ชำระ)\s*(?:เบี้ย)?\s*\d+\s*ปี|อายุ\s*99|เวนคืน|เสียชีวิต/i],
 ];

@@ -13,6 +13,8 @@ import type { StoryContext } from "./story-motion";
 import type { FhcSceneKey, FhcVideoFacts } from "./fhc";
 import type { FxProps } from "./fx";
 import type { RecipeKey } from "./recipes";
+import type { StickStory } from "./stick-story";
+import type { WbArt } from "./whiteboard";
 
 /**
  * วิดีโอนำเสนอ's Motion Graphic clip drawn by Remotion (owner, 2026-10-17: "ต่อ Remotion เข้าแอปจริงเลย";
@@ -30,7 +32,7 @@ import type { RecipeKey } from "./recipes";
  * The version of the drawing code a clip's props are made for: the image refuses props of another
  * (remotion/src/Root.tsx). tests/quote-video/remotion-drawing.test.ts says when it must change.
  */
-export const REMOTION_DRAWING = "0637ffa703e4";
+export const REMOTION_DRAWING = "a3189c896fa8";
 
 /**
  * the Cloud Run job that renders them (remotion/cloudrun), started with the same key as clip-ffmpeg: one
@@ -64,6 +66,12 @@ export type RemotionMotion = {
    * in place of the theme's scenes; absent on every other clip, whose props stay exactly as before
    */
   recipe?: RecipeKey;
+  /**
+   * วิดีโอโฆษณา (owner, 2026-11-22; src/lib/ad-video): each scene's photo (lead, bodies…, contact; null where the scene
+   * has none) — paths in the parts, links in the props — and the closing words shown above the contact card.
+   * Absent on every other clip, whose props stay exactly as before
+   */
+  ad?: { photos: (string | null)[]; cta: string };
 };
 
 /** a type, not an interface: Remotion's props must fit Record<string, unknown> */
@@ -142,21 +150,32 @@ export type FhcClipProps = FxProps & {
 
 /**
  * A แบบปกติ clip drawn by Remotion (the composition ClassicClip), as buildJob lays it in ffmpeg: each scene's base,
- * the family photo pushed in 1.00 → 1.12 or the value table moving down its window with its finished pen notes,
+ * the quote photo pushed in 1.00 → 1.12 or the value table moving down its window with its finished pen notes,
  * then the overlay frame of the moment (each held until the next, as the concat list holds it).
  */
 export type ClassicClipProps = FxProps & {
   composition: "ClassicClip";
   drawing: string;
   size: VideoSize;
+  /** แอนิเมชันแบบใหม่ (owner, 2026-12-17): the same scenes drawn as the stick-figure stage (remotion/src/StickClip.tsx); none = the card */
+  art?: "stick" | "whiteboard";
+  /** ไวท์บอร์ด's pictures (owner, 2026-12-21; whiteboard.tsx): the enabled pictures of คลังรูปไวท์บอร์ด with their links */
+  board?: WbArt[];
+  /** แอนิเมชันแบบใหม่'s storyboard, a new one each clip (owner, 2026-12-18; stick-story.ts); none = each scene its plan's own picture */
+  story?: StickStory;
   facts: QuoteVideoFacts;
   narrator: "F" | "M";
   customer: string;
+  /** รูปลูกค้า (owner, 2026-12-21; customer-photo.ts): a link to the customer's photo, drawn in the portrait's place; none = the portrait */
+  customerPhoto?: string;
+  /** the photo was redrawn on white by the AI (customer-photo.ts polishCustomerPhoto): drawn whole, as the portraits are */
+  customerPhotoCut?: true;
   contact: MotionContext["contact"];
   chart?: CardChart;
   /** the value scene's pen notes (table-pen.tsx tablePlan); none for บำนาญ 95, whose table carries its own */
   notes?: (TableNote & { at: number })[];
-  shown: { headline?: string[]; loop: boolean; extra: Extra };
+  /** hookWords: how many of the lead's first words are its opening question (owner, 2026-12-17); none = no question */
+  shown: { headline?: string[]; loop: boolean; extra: Extra; hookWords?: number };
   total: number;
   scenes: {
     key: SceneKey; voice: string; voiceSec: number; start: number; dur: number;

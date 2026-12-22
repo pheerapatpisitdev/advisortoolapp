@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { recordUsage } from "@/lib/ai/ledger";
-import { asWho } from "@/lib/ai/who";
+import { asWho, nameRound, noteCharge, type RoundCharge } from "@/lib/ai/who";
 import { TtsQuotaError } from "@/lib/ai/tts";
 import type { Viewer } from "@/lib/auth/access";
 import { memberAccess, type MemberAccess } from "@/lib/members/access";
@@ -11,8 +11,10 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { checkMoneyLow } from "@/lib/line/agent-line";
 import { releaseWallet, settleWallet, walletStatus } from "@/lib/wallet/store";
 import { tellMakerClipDone, tellMakerClipFailed, tellOwnerClipFailed } from "./fail-alert";
+import type { Board } from "./board";
 import type { FhcVideoInput } from "./fhc";
 import { failReason, renderThbFor, secondsBetween, type ClipEngine, type CostParts } from "./run-record";
+import { clipLook, clipTopic } from "./topic";
 import type { VideoInput } from "./script";
 import type { StoryVideoInput } from "./story";
 import { voiceDay, voiceFullText } from "./voice-quota";
@@ -77,6 +79,10 @@ export interface VideoRow {
   fail_reason?: string | null;
   /** what its making cost, part by part (run-record.ts), the server's alone */
   cost_parts?: CostParts | null;
+  /** ordered in the maker's LINE chat (src/lib/line/clip-order.ts): it goes back there whatever their switch says */
+  line_order?: boolean;
+  /** finished but not sent into the maker's LINE: "ขอคลิป" replies with it (20261223_line_clip_order.sql) */
+  line_pending?: boolean;
 }
 export type PaidBy = "staff" | "free" | "wallet";
 
@@ -150,17 +156,17 @@ export async function fail(id: string, why: unknown): Promise<void> {
   const { data: was } = await rows().select("status").eq("id", id).maybeSingle();
   const fail_reason = failReason(why, (was as Pick<VideoRow, "status"> | null)?.status);
   const { data } = await rows().update({ status: "failed", error, fail_reason, updated_at: new Date().toISOString() })
-    .eq("id", id).in("status", ["drawing", "rendering"]).is("video_path", null).select("hold_id, paid_by, input, agent_id, held_satang, customer_name").maybeSingle();
+    .eq("id", id).in("status", ["drawing", "rendering"]).is("video_path", null).select("hold_id, paid_by, input, agent_id, held_satang, customer_name, line_order").maybeSingle();
   if (data) {
     await release(data as Pick<VideoRow, "hold_id" | "paid_by">);
     // a คลิปตามโจทย์ that failed gives its draft back, to be made again
     const input = (data as Pick<VideoRow, "input">).input;
     if (input && isPromptStory(input) && input.draftId) await releaseDraft(input.draftId, id);
     // the owner's LINE told, every failed clip (owner chose ก ก, 2026-10-19)
-    const d = data as Pick<VideoRow, "agent_id" | "paid_by" | "held_satang" | "customer_name">;
+    const d = data as Pick<VideoRow, "agent_id" | "paid_by" | "held_satang" | "customer_name" | "line_order">;
     await tellOwnerClipFailed({ id, agent_id: d.agent_id, input, paid_by: d.paid_by, held_satang: d.held_satang, fail_reason, error });
     // and the maker's own LINE, if they linked it (owner chose ข, 2026-11-19)
-    await tellMakerClipFailed({ agent_id: d.agent_id, input, customer_name: d.customer_name, paid_by: d.paid_by, held_satang: d.held_satang });
+    await tellMakerClipFailed({ agent_id: d.agent_id, input, customer_name: d.customer_name, paid_by: d.paid_by, held_satang: d.held_satang, line_order: d.line_order });
     await clearInputs(id).catch(() => undefined);
     return;
   }
@@ -180,6 +186,63 @@ export async function fail(id: string, why: unknown): Promise<void> {
     await tellOwnerClipFailed({ id, agent_id: k.agent_id, input, paid_by: k.paid_by, held_satang: null, fail_reason, error: RECUT_FAILED, recut: { satang: recut } });
   }
   await clearInputs(id, Boolean(kept)).catch(() => undefined);
+}
+
+/** fail_reason of a clip its maker cancelled (owner chose 1ก, 2026-11-28): the card says ยกเลิกแล้ว, not ไม่สำเร็จ */
+export const CANCELLED = "cancelled by its maker";
+
+/** a clip being made that was cancelled meanwhile: the making stops where it is, quietly (no fail, no alert) */
+export class ClipCancelled extends Error {
+  constructor(id: string) {
+    super(`clip ${id} was cancelled`);
+    this.name = "ClipCancelled";
+  }
+}
+
+/** whether the clip is still being drawn: false once its maker cancelled it (or it ended another way) */
+export async function stillDrawing(id: string): Promise<boolean> {
+  const { data, error } = await rows().select("status").eq("id", id).maybeSingle();
+  // unread: the making goes on, as it would have without the check
+  if (error) return true;
+  return (data as Pick<VideoRow, "status"> | null)?.status === "drawing";
+}
+
+/** throws ClipCancelled when the clip is no longer being drawn, before money is spent on the next step */
+export async function goOnDrawing(id: string): Promise<void> {
+  if (!(await stillDrawing(id))) throw new ClipCancelled(id);
+}
+
+/** what the cancelled clip's card says it got back (owner chose 1ก, 2026-11-28, mockup https://claude.ai/artifact/8cHRwStETT11itXLMhTy8h) */
+export function cancelWords(row: Pick<VideoRow, "paid_by" | "held_satang">, baht: (satang: number) => string): string {
+  const held = Number(row.held_satang ?? 0);
+  if (row.paid_by === "wallet" && held > 0) return `ยกเลิกแล้ว · คืน ${baht(held)} เข้ากระเป๋าแล้ว`;
+  if (row.paid_by === "free") return held > 0 ? `ยกเลิกแล้ว · คืนสิทธิ์คลิปฟรีและค่าภาพ ${baht(held)} แล้ว` : "ยกเลิกแล้ว · คืนสิทธิ์คลิปฟรีแล้ว";
+  return "ยกเลิกแล้ว";
+}
+
+/**
+ * ยกเลิกการสร้าง (owner chose 1ก, 2026-11-28): one of the agent's own clips still being made — at any step, Cloud
+ * Run's included — moved to failed in one conditional update, so it races finishVideo fairly: the first to move the
+ * row wins, and the money moves once. The whole hold goes back (the free clip with it, since freeUsed skips a failed
+ * row), a คลิปตามโจทย์'s draft is given back, and nobody's LINE is told. A finished clip being cut again (a redraw)
+ * is not cancelled here. A render already running finishes on its own; finishVideo then throws its file away.
+ */
+export async function cancelVideo(agentId: string, id: string, baht: (satang: number) => string): Promise<"cancelled" | "done" | "missing"> {
+  const { data: was } = await rows().select("paid_by, held_satang").eq("id", id).eq("agent_id", agentId).is("deleted_at", null).maybeSingle();
+  if (!was) return "missing";
+  const error = cancelWords(was as Pick<VideoRow, "paid_by" | "held_satang">, baht);
+  const { data } = await rows().update({ status: "failed", error, fail_reason: CANCELLED, updated_at: new Date().toISOString() })
+    .eq("id", id).eq("agent_id", agentId).is("deleted_at", null).in("status", ["drawing", "rendering"]).is("video_path", null)
+    .select("hold_id, paid_by, input").maybeSingle();
+  if (!data) {
+    const { data: now } = await rows().select("status").eq("id", id).maybeSingle();
+    return (now as Pick<VideoRow, "status"> | null)?.status === "done" ? "done" : "missing";
+  }
+  await release(data as Pick<VideoRow, "hold_id" | "paid_by">);
+  const input = (data as Pick<VideoRow, "input">).input;
+  if (input && isPromptStory(input) && input.draftId) await releaseDraft(input.draftId, id);
+  await clearInputs(id).catch(() => undefined);
+  return "cancelled";
 }
 
 /** one of an agent's own clips, not deleted; null when there is none */
@@ -216,24 +279,32 @@ export async function finishVideo(row: VideoRow, state: "done" | "failed", outPa
     // the run's own seconds at its machine's rate (owner, 2026-10-20, ก: the fixed ฿0.55 was under
     // the ฿0.77 a clip averaged, and ฿1.87 for two minutes); the fixed figure only without a time
     const renderThb = renderSec !== null ? renderThbFor(engine, renderSec) : engine === "remotion" ? REMOTION_COST_THB : RENDER_COST_THB;
-    await asWho(row.agent_id, () => recordUsage("cloudrun", VIDEO_TASK_RENDER, 0, 0, renderThb));
+    // the render's line tells the owner the clip is done; it says which clip (never the customer's
+    // name) and what the whole clip cost: its script, voice and pictures on the row, and this render
     const cost = Number(row.cost_thb ?? 0) + renderThb;
     let charged: number | null = null;
-    // a free คลิปตามโจทย์ holds its pictures too; a clip cut again was settled at its first finish
-    if (row.hold_id && row.charged_satang == null) {
-      // the price is fixed: the whole hold is the charge; a free คลิปตามโจทย์ whose every picture
-      // failed has nothing left to charge, and its hold goes back whole
-      if (Number(row.held_satang) > 0) {
-        charged = await settleWallet(row.hold_id, Number(row.held_satang), cost)
-          .then((c) => {
-            // the hold was gone before the clip finished: nothing was taken, and the clip's line
-            // says so (paid-line.ts) instead of "กันเงินไว้ระหว่างทำ" for good (owner, 2026-10-18)
-            if (c === null) console.error(`quote video ${row.id}: done, but hold ${row.hold_id} was gone — not charged`);
-            return c ?? 0;
-          })
-          .catch((e) => { console.error("quote video settle failed:", e); return null; });
-      } else await release(row);
-    }
+    // the render's line and the clip's settling are one round: the owner's message goes when it
+    // ends, with what the clip took from the wallet too (owner, 2026-12-16)
+    await asWho(row.agent_id, async () => {
+      nameRound(clipTopic(row.input), { spentBefore: Number(row.cost_thb ?? 0), look: clipLook(row.input) });
+      await recordUsage("cloudrun", VIDEO_TASK_RENDER, 0, 0, renderThb);
+      // a free คลิปตามโจทย์ holds its pictures too; a clip cut again was settled at its first finish
+      if (row.hold_id && row.charged_satang == null) {
+        // the price is fixed: the whole hold is the charge; a free คลิปตามโจทย์ whose every picture
+        // failed has nothing left to charge, and its hold goes back whole
+        if (Number(row.held_satang) > 0) {
+          charged = await settleWallet(row.hold_id, Number(row.held_satang), cost)
+            .then((c) => {
+              // the hold was gone before the clip finished: nothing was taken, and the clip's line
+              // says so (paid-line.ts) instead of "กันเงินไว้ระหว่างทำ" for good (owner, 2026-10-18)
+              if (c === null) console.error(`quote video ${row.id}: done, but hold ${row.hold_id} was gone — not charged`);
+              return c ?? 0;
+            })
+            .catch((e) => { console.error("quote video settle failed:", e); return null; });
+        } else await release(row);
+      }
+      noteCharge(...clipCharge(row, charged));
+    });
     // a คลิปตามโจทย์ cut again: the redrawn picture is in the clip now, so its hold is taken
     let input: PromptStoryInput | undefined;
     if (isPromptStory(row.input) && row.input.redraw) {
@@ -247,7 +318,7 @@ export async function finishVideo(row: VideoRow, state: "done" | "failed", outPa
     await clearInputs(row.id, isPromptStory(row.input));
     // the maker's own LINE, if they linked it (owner chose ข, 2026-11-19): the clip is done, and the
     // wallet running low after what it took
-    await tellMakerClipDone({ agent_id: row.agent_id, input: row.input, customer_name: row.customer_name });
+    await tellMakerClipDone({ id: row.id, agent_id: row.agent_id, input: row.input, customer_name: row.customer_name, video_path: outPath, line_order: row.line_order });
     if (charged) {
       try {
         await checkMoneyLow(row.agent_id, (await walletStatus(row.agent_id)).satang);
@@ -314,10 +385,28 @@ export async function clipStates(agentId: string, ids: string[]): Promise<Pick<V
   return list;
 }
 
-/** An agent's clips, newest first; any stuck past the time limit, theirs or anyone's, is marked failed on the way. */
-export async function listVideos(agentId: string, limit = 30): Promise<VideoRow[]> {
+/**
+ * Narrows a query to one board's clips, told apart in the database the way boardOf tells them in
+ * code: an ad clip carries its plan (input.ad), คลิปตามโจทย์ is FREESTORY, คลิปเล่าเรื่อง is STORY,
+ * and every other clip is วิดีโอนำเสนอ's.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the PostgREST builder's generics differ per select
+function onBoard<Q extends { eq: any; is: any; not: any; or: any }>(q: Q, board: Board): Q {
+  // ->> reads a missing plan and a plan saved as null alike, as boardOf does
+  if (board === "ad") return q.not("input->>ad", "is", null);
+  if (board === "prompt") return q.eq("input->>product", "FREESTORY").is("input->>ad", null);
+  if (board === "story") return q.eq("input->>product", "STORY").is("input->>ad", null);
+  return q.or("input->>product.is.null,input->>product.not.in.(FREESTORY,STORY)").is("input->>ad", null);
+}
+
+/**
+ * An agent's clips, newest first, all of them or one board's; any stuck past the time limit,
+ * theirs or anyone's, is marked failed on the way.
+ */
+export async function listVideos(agentId: string, limit = 30, board?: Board): Promise<VideoRow[]> {
   await sweepStuckVideos().catch((e) => console.error("stuck clip sweep failed:", e instanceof Error ? e.message : e));
-  const { data, error } = await rows().select("*").eq("agent_id", agentId).is("deleted_at", null).order("created_at", { ascending: false }).limit(limit);
+  const all = rows().select("*").eq("agent_id", agentId).is("deleted_at", null);
+  const { data, error } = await (board ? onBoard(all, board) : all).order("created_at", { ascending: false }).limit(limit);
   if (error) throw new Error(`videos not read: ${error.message}`);
   const list = (data ?? []) as VideoRow[];
   const now = Date.now();
@@ -329,4 +418,27 @@ export async function listVideos(agentId: string, limit = 30): Promise<VideoRow[
     }
   }
   return list;
+}
+
+/**
+ * Every clip one board holds for an agent, only its state and day (owner, 2026-11-27): the
+ * board's tabs and day buttons count them all, though the list shows only the newest.
+ */
+export async function boardClipDays(agentId: string, board: Board): Promise<Pick<VideoRow, "id" | "status" | "created_at">[]> {
+  const { data, error } = await onBoard(rows().select("id, status, created_at").eq("agent_id", agentId).is("deleted_at", null), board)
+    .order("created_at", { ascending: false }).limit(5000);
+  if (error) throw new Error(`clip days not read: ${error.message}`);
+  return (data ?? []) as Pick<VideoRow, "id" | "status" | "created_at">[];
+}
+
+/**
+ * What a finished clip took from its maker, for the owner's Telegram: the wallet's take, a free
+ * clip, staff's own; nothing known (a clip cut again, a settle that failed) says nothing.
+ */
+export function clipCharge(row: Pick<VideoRow, "paid_by" | "charged_satang">, charged: number | null): [number | null, RoundCharge["why"]?] {
+  if (charged !== null) return [charged];
+  if (row.charged_satang != null) return [null];
+  if (row.paid_by === "free") return [0, "free"];
+  if (row.paid_by === "staff") return [0, "staff"];
+  return [null];
 }

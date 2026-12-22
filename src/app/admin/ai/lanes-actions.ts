@@ -4,12 +4,15 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { clearAiConfigCache } from "@/lib/ai/client";
 import { CLOUD_TTS_MODEL, TTS_MODEL } from "@/lib/ai/tts";
 import { ELEVEN_MODEL, ELEVENLABS } from "@/lib/voice/elevenlabs";
+import { PAXA, PAXA_MODEL } from "@/lib/voice/paxa";
 import { requireStaff } from "@/lib/auth/viewer";
 import { WRITERS, shortModel } from "@/lib/content/models";
 import {
   LANES, READ_TASKS, VIDEO_POST_TASKS, VIDEO_SCRIPT_TASKS, isLaneKey, laneDef, laneEntries, parseLanes,
   type LaneEntry, type LaneKey, type SavedLanes, type VoiceService,
 } from "@/lib/ai/lanes";
+import { resolveName } from "@/lib/ai/retired";
+import { readSwaps, swapMap } from "@/lib/ai/swaps";
 import { PROVIDER_LABEL } from "./labels";
 import type { Result } from "./actions";
 
@@ -29,6 +32,8 @@ export interface LaneOption {
   /** the price in the lane's unit, said as the page shows it */
   price: string;
   status: LaneStatus;
+  /** the model the system calls in this one's place, because its company retired it (src/lib/ai/swaps.ts) */
+  swappedTo?: string;
 }
 
 export interface LaneView {
@@ -47,8 +52,9 @@ const DAYS = 30;
 const READS_PICTURES = new Set(["anthropic", "openai", "google", "openrouter"]);
 const readsPictures = (m: { provider: string }) => READS_PICTURES.has(m.provider);
 
-/** what the voice services cost, as measured (cloud-tts-move, 2026-10-20) */
+/** what the voice services cost, as measured (cloud-tts-move, 2026-10-20); Paxa from its price list, a minute being about 670 letters (2026-12-20) */
 const VOICE: Record<VoiceService, { name: string; company: string; price: string; model: string }> = {
+  paxa: { name: "Paxa Labs (ฝอยทอง / กะเพรา)", company: "Paxa Labs", price: "≈ ฿0.22 / นาที", model: PAXA_MODEL },
   "gemini-api": { name: "เสียง Gemini (API)", company: "Google", price: "≈ ฿0.54 / นาที", model: TTS_MODEL },
   "gemini-cloud": { name: "เสียง Gemini ผ่าน Google Cloud", company: "Google Cloud", price: "≈ ฿0.54 / นาที", model: CLOUD_TTS_MODEL },
   elevenlabs: { name: "ElevenLabs (อ้อม / สมชาย)", company: "ElevenLabs", price: "ตามเครดิต", model: ELEVEN_MODEL },
@@ -113,7 +119,7 @@ export interface VideoInfo {
   aiThb: number;
 }
 
-const VIDEO_TASKS = ["quote-video-brief", "prompt-story-script", "quote-video-post", "prompt-story-picture", "quote-video-voice", "content-clip", "quote-video-render"];
+const VIDEO_TASKS = ["quote-video-brief", "quote-video-stick-story", "quote-video-fact-check", "quote-video-plan", "quote-video-review", "prompt-story-script", "quote-video-post", "prompt-story-picture", "quote-video-voice", "content-clip", "quote-video-render"];
 const PICTURE_NAME: Record<string, [string, string]> = {
   "gpt-image-2": ["GPT Image", "OpenAI"], "gemini-3.1-flash-lite-image": ["Gemini Image Lite", "Google"], "gemini-3.1-flash-image": ["Gemini Image", "Google"],
 };
@@ -164,12 +170,13 @@ async function videoInfo(): Promise<VideoInfo> {
 async function context() {
   const supabase = supabaseAdmin();
   const since = new Date(Date.now() - DAYS * 86_400_000).toISOString();
-  const [models, prefs, keys, settings, counts] = await Promise.all([
+  const [models, prefs, keys, settings, counts, swapRows] = await Promise.all([
     supabase.from("model_configs").select("id, provider, kind, model_name, enabled, price"),
     supabase.from("ins_model_prefs").select("model_id, enabled"),
     supabase.from("ins_api_keys").select("provider, enabled"),
     supabase.from("ins_ai_settings").select("lanes").maybeSingle(),
     supabase.rpc("ins_task_model_counts", { p_since: since }),
+    readSwaps().catch(() => null),
   ]);
   const off = new Set((prefs.data ?? []).filter((p) => !p.enabled).map((p) => p.model_id as string));
   const held = new Map(((keys.data ?? []) as { provider: string; enabled: boolean | null }[]).map((k) => [k.provider, k.enabled !== false]));
@@ -183,6 +190,7 @@ async function context() {
     !held.has(provider) ? "no-key" : !held.get(provider) ? "off-provider" : enabled ? "ready" : "model-off";
   return {
     lines, status,
+    swaps: swapMap(swapRows),
     saved: settings.error ? {} : parseLanes((settings.data as { lanes?: unknown } | null)?.lanes),
     counts: counts.error ? [] : ((counts.data ?? []) as { task: string; model: string; calls: number | string }[]),
     savable: !settings.error,
@@ -194,7 +202,7 @@ function optionsOf(key: LaneKey, ctx: Awaited<ReturnType<typeof context>>, video
   if (def.kind === "voice") {
     return (Object.keys(VOICE) as VoiceService[]).map((id) => ({
       id, name: VOICE[id].name, company: VOICE[id].company, price: VOICE[id].price,
-      status: id === "gemini-api" ? ctx.status("google") : id === "gemini-cloud" ? ctx.status("gcp") : ctx.status(ELEVENLABS),
+      status: id === "gemini-api" ? ctx.status("google") : id === "gemini-cloud" ? ctx.status("gcp") : ctx.status(id === "paxa" ? PAXA : ELEVENLABS),
     }));
   }
   return ctx.lines
@@ -206,6 +214,7 @@ function optionsOf(key: LaneKey, ctx: Awaited<ReturnType<typeof context>>, video
       company: PROVIDER_LABEL[m.provider] ?? m.provider,
       price: def.kind === "text" ? textPrice(m, key, video) : `${baht((m.price.perImageUsd ?? 0) * USD_TO_THB)} / รูป`,
       status: ctx.status(m.provider, m.enabled),
+      ...(def.kind === "text" && resolveName(m.model_name, ctx.swaps) !== m.model_name ? { swappedTo: resolveName(m.model_name, ctx.swaps) } : {}),
     }));
 }
 

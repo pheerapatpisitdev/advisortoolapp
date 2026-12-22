@@ -16,10 +16,13 @@ import type { Attached } from "@/components/ihealthy/RiderPanel";
 import { LangSwitch } from "@/components/ihealthy/LangSwitch";
 import { HTML_LANG, LANG_COOKIE, parseLang, type Lang } from "@/lib/ihealthy-lang";
 import { WORDS } from "@/lib/ihealthy-words";
+import { sheetNames } from "@/lib/ihealthy-brochure-names";
 import { compareLines } from "@/lib/ihealthy-compare-card";
 import { shareRows } from "@/lib/ihealthy-share-lines";
 import { dciDiseases, translateFacts } from "@/lib/ihealthy-translate";
+import { ONLY_KEY, onlyFrom } from "@/lib/ihealthy-only";
 import { ROOM_KEY, roomShown } from "@/lib/ihealthy-real-room";
+import { SHORT_KEY, shortAsked } from "@/lib/ihealthy-short";
 
 /** The language the reader picked with the switch; Thai for everyone who has not. */
 async function readerLang(): Promise<Lang> {
@@ -122,26 +125,28 @@ export default async function IHealthyPage(
       {/* Said at the top as well as under the disclaimer: a reader who acts on a translated
           condition should have been told before reading it which version binds. */}
       {w.translationNote && (
-        <p className="pt-3 text-right text-[0.7rem] leading-relaxed text-[var(--lg-mute)] opacity-80">
+        <p className="pt-3 text-right text-[0.7rem] leading-relaxed text-[var(--lg-mute)] opacity-80 print:hidden">
           {w.translationNote}
         </p>
       )}
       {/* an agents' tool since 2026-10-14: the name and the three figures the old hero led with */}
-      <CalcTitle
-        name="iHealthy Ultra"
-        tight
-        kind={w.eyebrow.split(" · ")[0]}
-        facts={[
-          `${w.maxPerYear} ${top.num} ${top.unit}`,
-          `${w.choosePlans} ${plans.length} ${w.plansUnit}`,
-          `${w.renewTo} ${facts.terms.renewalToAge} ${w.yearsUnit}`,
-        ]}
-      />
+      <div className="print:hidden">
+        <CalcTitle
+          name="iHealthy Ultra"
+          tight
+          kind={w.eyebrow.split(" · ")[0]}
+          facts={[
+            `${w.maxPerYear} ${top.num} ${top.unit}`,
+            `${w.choosePlans} ${plans.length} ${w.plansUnit}`,
+            `${w.renewTo} ${facts.terms.renewalToAge} ${w.yearsUnit}`,
+          ]}
+        />
+      </div>
       {/* The customer's version of an expired rate table: "go and fetch a new rate file" is
           the operator's sentence, not one to put at the top of a page a customer arrived at
           from an advert. */}
       {table.expired && (
-        <p className="mb-4 rounded-sm border border-[var(--lg-gold)] px-4 py-3 text-sm text-[var(--lg-gold)]">
+        <p className="mb-4 rounded-sm border border-[var(--lg-gold)] px-4 py-3 text-sm text-[var(--lg-gold)] print:hidden">
           {w.expiredTable(table.expiresOn)}
         </p>
       )}
@@ -152,8 +157,9 @@ export default async function IHealthyPage(
           sharedLimit={facts.terms.sharedLimit} participationNote={facts.terms.participationNote}
           initial={initial} initialAttached={initialAttached} sticky
           lang={lang} dciDiseases={dciDiseases(lang)}
-          shareRows={shareRows(compareLines(lang))}
-          roomShown={roomShown(query[ROOM_KEY])}
+          shareRows={shareRows(compareLines(lang))} sheetNames={sheetNames(lang)}
+          roomShown={roomShown(query[ROOM_KEY])} sendAlone={onlyFrom(query[ONLY_KEY]) === initial.plan}
+          short={shortAsked(query[SHORT_KEY])}
         />
       </section>
       <TermsSection facts={facts} w={w} />

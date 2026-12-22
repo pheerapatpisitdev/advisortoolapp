@@ -256,7 +256,7 @@ export async function getContentUnscoped(id: string): Promise<ContentItem | null
   return data ? toItem(data as Record<string, unknown>) : null;
 }
 
-/** `includeAds`: Organic Studio shows no ad piece, so its callers omit it; Ads Studio reads its ads through listCampaignPieces, and nothing passes this today (kept for a reader that wants both) */
+/** `includeAds`: Organic Studio shows no ad piece, so its callers omit it; nothing passes this today (kept for a reader that wants both) */
 /** `before`: the next page after the piece made then (a cursor: a piece trashed or used meanwhile skips nothing, 2026-10-18) */
 /** `notPlanHref`: every plan but this one — Organic leaves the clips to their own page (2026-10-19) */
 export async function listContent(filter: { status?: ContentStatus; planHref?: string; notPlanHref?: string; pageId?: string; includeAds?: boolean; before?: string } = {}, limit = 40, offset = 0): Promise<ContentItem[]> {

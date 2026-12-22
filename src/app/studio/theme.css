@@ -28,6 +28,8 @@
   --ct-alert: var(--bot-red-ink);
   --ct-alert-bg: var(--bot-red-soft);
   --ct-alert-line: var(--bot-red);
+  /* money given back, a step done: the palette's green as reading ink (a cancelled clip's refund line) */
+  --ct-ok: var(--bot-ok);
   /* what sits over a picture or the page behind a dialog: the palette's ink, see-through,
      and the light ink laid on it (a remove × on a photo, the AI swatch's mark) */
   --ct-scrim: color-mix(in srgb, var(--bot-ink) 60%, transparent);
@@ -78,6 +80,7 @@ body:has(.content-page) { background: var(--ct-ground); }
   --ct-alert: #f2a3a0;
   --ct-alert-bg: #3b2020;
   --ct-alert-line: #d0625e;
+  --ct-ok: #8cc7a1;
   --ct-scrim: rgba(0, 0, 0, 0.62);
   --ct-scrim-strong: rgba(0, 0, 0, 0.8);
   --ct-on-scrim: #ffffff;
@@ -111,49 +114,31 @@ body:has(.content-page) { background: var(--ct-ground); }
   outline-offset: 3px;
 }
 
-/* ── Adobe buttons (owner chose ข, 2026-10-19) ─────────────────────────────────────────────
- *
- * Studio's buttons as Adobe draws them, and nothing else about its pages: square corners,
- * the labels of the main buttons bold, a firmer edge on the others, and Adobe's blue in place
- * of the navy for the solid fill and the accent. The posters are pictures and keep theirs.
- *
- * Done here rather than in each tool, because the buttons are written out by hand in some
- * forty places: anything clickable drawn round in Studio is squared, whatever its class says.
- * The blue on white is #1473e6 in both themes, white on it 4.6:1; the accent ink on the dark
- * panel is the lighter #4b9cf5 at 6:1.
- */
+/* Shared controls in Studio. The dark theme retains its own ink and solid fill. */
 .content-page,
 :root:has(.content-page) {
-  --ct-solid: #1473e6;
-  --ct-solid-ink: #ffffff;
-  --ct-solid-hover: #0d66d0;
-  --ct-accent: #0d66d0;
-  --ct-soft: #e5f0fe;
+  --ct-solid-hover: var(--bot-navy-lift);
   --shell-active: var(--ct-accent);
   --shell-active-bg: var(--ct-soft);
 }
 :root[data-studio-theme="dark"]:has(.content-page),
 :root[data-studio-theme="dark"] .content-page {
-  --ct-solid: #1473e6;
-  --ct-solid-ink: #ffffff;
-  --ct-solid-hover: #2680eb;
-  --ct-accent: #4b9cf5;
-  --ct-soft: #1a2b44;
+  --ct-solid-hover: #b9d0ff;
 }
 
 .content-page :is(button, a, summary, [role="button"]):is(.rounded, .rounded-md, .rounded-lg, .rounded-xl, .rounded-2xl, .rounded-full) {
-  border-radius: 4px;
+  border-radius: .75rem;
 }
-.content-page :is(button, a)[class*="bg-[var(--ct-solid)]"] { font-weight: 700; }
+.content-page :is(button, a)[class*="bg-[var(--ct-solid)]"] { font-weight: 600; }
 .content-page :is(button, a)[class*="bg-[var(--ct-solid)]"]:not(:disabled):hover { background-color: var(--ct-solid-hover); opacity: 1; }
-.content-page :is(button, a)[class*="border-[var(--ct-line)]"]:not([class*="bg-[var(--ct-solid)]"]) { border-width: 2px; }
-.content-page button.font-medium { font-weight: 700; }
+.content-page :is(button, a)[class*="border-[var(--ct-line)]"]:not([class*="bg-[var(--ct-solid)]"]) { border-width: 1px; }
+.content-page button.font-medium { font-weight: 600; }
 
 /* the menu's buttons with an edge of their own, the page you are on edged in the blue
    (owner, 2026-10-19: "อยากให้มีขอบ") — in place of the hue's tint and its stripe up the side */
 .content-page .shell-btn {
-  border: 1.5px solid var(--ct-line);
-  border-radius: 4px;
+  border: 1px solid var(--ct-hair);
+  border-radius: .75rem;
   background: var(--ct-panel);
 }
 .content-page .shell-btn:hover {
@@ -167,4 +152,54 @@ body:has(.content-page) { background: var(--ct-ground); }
   border: 2px solid var(--ct-solid);
   box-shadow: none;
   padding-left: 0.5rem;
+}
+
+/* Use the campaign panel's available width, including when a sidebar is open.
+   Keep one set of switches and totals for both layouts. */
+.campaign-frame { container: campaigns / inline-size; }
+@container campaigns (width < 960px) {
+  .campaign-frame table, .campaign-frame tbody, .campaign-frame tfoot {
+    display: block;
+    min-width: 0;
+    width: 100%;
+  }
+  .campaign-frame thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .campaign-frame :is(tbody, tfoot) tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(46%, 8rem), 1fr));
+    padding: 12px;
+    gap: 8px;
+    border-bottom: 1px solid var(--ct-hair);
+  }
+  .campaign-frame :is(td, th[scope="row"]) {
+    padding: 0;
+    min-width: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .campaign-frame :is(.campaign-name, th[scope="row"]) { grid-column: 1 / -1; }
+  .campaign-frame .campaign-name { grid-row: 1; }
+  .campaign-frame td[data-label] {
+    background: var(--ct-panel);
+    border: 1px solid var(--ct-hair);
+    border-radius: .75rem;
+    padding: 8px;
+  }
+  .campaign-frame [data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--ct-mute);
+    font-size: .8125rem;
+  }
+  .campaign-frame .campaign-switch { grid-row: 2; grid-column: 1; }
+  .campaign-frame .campaign-options { grid-row: 2; grid-column: -2; justify-self: end; }
+  .campaign-frame tfoot td:empty { display: none; }
 }

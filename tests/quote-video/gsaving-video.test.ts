@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { quoteGlobalSaving } from "@/calc/global-saving/engine";
 import { quoteGlobalSaving255 } from "@/calc/global-saving/engine-25-5";
 import { fallbackLines, lineProblem, storiesFor, writtenProblems, WRITTEN_HOOKS } from "@/lib/quote-video/brief";
-import { resolveBudget } from "@/lib/quote-video/budget";
+import { GS_YEARLY_ONLY, resolveBudget } from "@/lib/quote-video/budget";
 import { checkedGsaving, gsavingVideoFacts, GS_RATES, type GsVideoInput } from "@/lib/quote-video/gsaving";
 import { videoStartFrom, videoStartHref } from "@/lib/quote-video/link";
 import { gsTableImage, gsTablePlan, GS_VIDEO_COLUMNS } from "@/lib/quote-video/gsaving-table";
@@ -43,7 +43,7 @@ describe("Global Savings 15/8 in วิดีโอนำเสนอ", () => {
     expect(lines.map((l) => l.key)).toEqual(["lead", "price", "cover", "index", "contact"]);
     expect(lines[0].voice).toBe("สวัสดีค่ะ ขอเล่าแผนออมนี้ให้ฟังสั้นๆ นะคะ คุณผู้ชายอายุ 35 ปี ออมเพียง 8 ปี รับเงินการันตีรวม 407,916 บาท แถมมีโบนัสตามดัชนีโลกด้วยค่ะ");
     expect(lines[1].voice).toBe("ออมแค่วันละ 137 บาท หรือปีละ 50,000 บาท ออมเพียง 8 ปีก็ครบ ยอดออมเท่าเดิมทุกปี แล้วยังนำไปลดหย่อนภาษีได้ด้วยค่ะ");
-    expect(lines[2].voice).toBe("ระหว่างทางรับเงินคืน 1% ของทุนทุกปี ครบ 15 ปีรับอีก 400,909 บาท รวมเงินการันตี 407,916 บาท ได้แน่นอนค่ะ ระหว่างนี้ยังคุ้มครองชีวิตสูงสุด 417,926 บาทด้วยค่ะ");
+    expect(lines[2].voice).toBe("ระหว่างทางรับเงินคืน 1% ของทุนทุกปี ครบ 15 ปี ตอนอายุ 50 รับอีก 400,909 บาท รวมเงินการันตี 407,916 บาท ได้แน่นอนค่ะ ระหว่างนี้ยังคุ้มครองชีวิตสูงสุด 417,926 บาทด้วยค่ะ");
     expect(lines[3].voice).toBe("ที่ชอบที่สุดคือ มีโบนัสตามดัชนีโลก ถ้าดัชนีโตเฉลี่ยปีละ 3% รับโบนัสสิ้นปีที่ 10 ประมาณ 37,143 บาท และตอนครบสัญญาอีกประมาณ 140,608 บาท รวมรับทั้งหมดประมาณ 585,666 บาท ส่วนโบนัสนี้ไม่การันตีนะคะ");
     expect(lines[4].voice).toBe("สนใจ ทักมาคุยกันได้เลยนะคะ ยินดีช่วยดูแผนให้ค่ะ");
     expect(quoteVideoScript(f, "", "M")[3].voice).toContain("นะครับ");
@@ -92,14 +92,14 @@ describe("Global Savings 15/8 in วิดีโอนำเสนอ", () => {
     expect(checkedGsaving(PAGE)).toEqual(PAGE);
   });
 
-  it("takes a budget as the yearly premium, twelve months of it when monthly", () => {
+  it("takes a yearly budget as the premium, and no monthly one", () => {
     const yearly = resolveBudget(PAGE, { baht: 60_000, per: "year" });
     expect(typeof yearly !== "string" && yearly.product === "GSAVING" && yearly.premium).toBe(60_000);
-    const monthly = resolveBudget(PAGE, { baht: 5_000, per: "month" });
-    if (typeof monthly === "string") throw new Error(monthly);
-    expect(monthly.product === "GSAVING" && monthly.premium).toBe(60_000);
-    expect(monthly.product === "GSAVING" && monthly.rate).toBe(3);
-    expect(resolveBudget(PAGE, { baht: 1_000, per: "month" })).toMatch(/ยังไม่พอ/);
+    expect(typeof yearly !== "string" && yearly.product === "GSAVING" && yearly.rate).toBe(3);
+    expect(resolveBudget(PAGE, { baht: 10_000, per: "year" })).toMatch(/ยังไม่พอ/);
+    // paid once a year only (owner, 2026-12-20): refused from a tab left open from before, on both plans
+    expect(resolveBudget(PAGE, { baht: 5_000, per: "month" })).toBe(GS_YEARLY_ONLY);
+    expect(resolveBudget(PAGE25, { baht: 5_000, per: "month" })).toBe(GS_YEARLY_ONLY);
   });
 
   it("opens the Studio form from the /global-saving shortcut", () => {
@@ -139,7 +139,7 @@ describe("Global Savings 15/8 in วิดีโอนำเสนอ", () => {
   it("tells the longer clips with Global Savings' facts only", () => {
     const f = quoteVideoFacts(PAGE)!;
     const max = quoteVideoScript(f, "", "F", "max");
-    expect(max.map((l) => l.key)).toEqual(["lead", "story", "price", "cover", "index", "versus", "qa", "steps", "contact"]);
+    expect(max.map((l) => l.key)).toEqual(["lead", "story", "price", "cover", "index", "versus", "steps", "contact"]);
     expect(extraVoice("versus", f, {})).toBe("ออม 8 ปี รวม 400,000 บาท แผนนี้รับคืนการันตี 407,916 บาท ระหว่างนั้นยังคุ้มครองชีวิต และมีโอกาสได้โบนัสตามดัชนีโลกอีกค่ะ");
     expect(extraOf(f, {}).versus.note).toContain("ไม่การันตี");
     for (const q of productQas("GSAVING")) expect(`${q.q} ${q.a}`).not.toMatch(NEVER);
@@ -187,7 +187,7 @@ describe("Global Savings 25/5 in the same clip", () => {
     expect(lines.map((l) => l.key)).toEqual(["lead", "price", "cover", "index", "contact"]);
     expect(lines[0].voice).toBe("สวัสดีค่ะ ขอเล่าแผนออมนี้ให้ฟังสั้นๆ นะคะ คุณผู้ชายอายุ 40 ปี ออมเพียง 5 ปี รับเงินการันตีรวม 525,000 บาท แถมมีโบนัสตามดัชนีโลกด้วยค่ะ");
     expect(lines[1].voice).toBe("ออมแค่วันละ 273 บาท หรือปีละ 99,500 บาท ออมเพียง 5 ปีก็ครบ ยอดออมเท่าเดิมทุกปี แล้วยังนำไปลดหย่อนภาษีได้ด้วยค่ะ");
-    expect(lines[2].voice).toBe("ระหว่างทางรับเงินคืน 1% ของทุนทุกปี ครบ 25 ปีรับอีก 501,000 บาท รวมเงินการันตี 525,000 บาท ได้แน่นอนค่ะ ระหว่างนี้ยังคุ้มครองชีวิตสูงสุด 535,000 บาทด้วยค่ะ");
+    expect(lines[2].voice).toBe("ระหว่างทางรับเงินคืน 1% ของทุนทุกปี ครบ 25 ปี ตอนอายุ 65 รับอีก 501,000 บาท รวมเงินการันตี 525,000 บาท ได้แน่นอนค่ะ ระหว่างนี้ยังคุ้มครองชีวิตสูงสุด 535,000 บาทด้วยค่ะ");
     expect(lines[3].voice).toBe("ที่ชอบที่สุดคือ มีโบนัสตามดัชนีโลก ถ้าดัชนีโตเฉลี่ยปีละ 3% รับโบนัสสิ้นปีที่ 10 15 และ 20 รวมประมาณ 86,823 บาท และตอนครบสัญญาอีกประมาณ 342,817 บาท รวมรับทั้งหมดประมาณ 954,640 บาท ส่วนโบนัสนี้ไม่การันตีนะคะ");
     expect(pageCaption(f)).toContain("Global Savings 25/5 ออม 5 ปี รับเงินการันตีรวม 525,000 บาท");
     const short = quoteVideoScript(f, "", "F", "short");
@@ -220,7 +220,7 @@ describe("Global Savings 25/5 in the same clip", () => {
     expect(checkedGsaving({ ...PAGE25, premium: 19_999 })).toMatch(/20,000/);
     // from 71 the sum must reach 200,000
     expect(checkedGsaving({ ...PAGE25, age: 72, premium: 100_000 })).toMatch(/200,000/);
-    const budget = resolveBudget(PAGE25, { baht: 10_000, per: "month" });
+    const budget = resolveBudget(PAGE25, { baht: 120_000, per: "year" });
     if (typeof budget === "string") throw new Error(budget);
     expect(budget).toMatchObject({ product: "GSAVING", plan: "25/5", premium: 120_000 });
     // 15/8's input never carries a plan, so a clip made before 25/5 reads as it did

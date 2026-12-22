@@ -13,6 +13,7 @@
  * preference, it is a button that does nothing.
  */
 
+import type { FreshItem } from "@/lib/updates/rules";
 import type { ToolLogoId } from "./tool-logos";
 
 /** The drawings the menu has. One per kind of work, not one per link — see `icon` below. */
@@ -53,9 +54,11 @@ export type MenuIcon =
   | "send"
   | "coins"
   | "play"
-  | "bell";
+  | "bell"
+  | "hospital";
 
 export interface MenuLink {
+  keywords?: string;
   href: string;
   label: string;
   /** which drawing sits on its chip */
@@ -94,9 +97,17 @@ export interface MenuLink {
   logo?: ToolLogoId;
   /** True only for links that leave this application. */
   external?: boolean;
+  /**
+   * Drawn as a coloured card under its group's list instead of as a row in it (Sidebar's
+   * FeatureCard). Studio's alone (owner chose ง, 2026-11-22): the one tool the menu asks to be
+   * pressed. It stays in `links`, in its place, so the order, the closed-tool filter and the
+   * lit page work as for any other link.
+   */
+  feature?: { note: string };
 }
 
 export interface MenuGroup {
+  icon?: MenuIcon;
   title?: string;
   links: MenuLink[];
 }
@@ -192,6 +203,14 @@ export const SALES_SECTIONS: { title: string; links: MenuLink[] }[] = [
     ],
   },
   {
+    // not a plan: where the health plans above are used, the insurer's own list by region and
+    // province (owner, 2026-11-25, ก ×5), named as the owner named it
+    title: "โรงพยาบาล",
+    links: [
+      { href: "/hospitals", label: "โรงพยาบาลในเครือ", icon: "hospital", hue: "#2b6a73" },
+    ],
+  },
+  {
     // Krungthai-AXA's PA, its own heading after health (owner, 2026-11-14, ก): an accident
     // cover is asked for as such, not as a hospital bill
     title: "ประกันอุบัติเหตุ",
@@ -242,63 +261,54 @@ export const WHATS_NEW: MenuLink = { href: "/whats-new", label: "มีอะไ
 const FHC_CUSTOMERS: MenuLink = { href: "/fhc/customers", label: "ลูกค้า FHC ของฉัน", icon: "users", hue: "#3d3578" };
 
 
-/**
- * The back office in the five jobs the owner named (2026-10-16): the API, prices and models;
- * the AI bot; the LINE account; the connections to Facebook Pages; and the history of what
- * every user did. What is left over sits under "งานอื่น". The sidebar and the tab strip at the
- * top of every back-office page both read this list, so a page can be in one place only.
- */
-export interface AdminSection {
-  title: string;
-  pages: { href: string; label: string; icon: MenuIcon; hue: string }[];
-}
-export const ADMIN_SECTIONS: AdminSection[] = [
+/** Admin navigation and search share the same destinations, including legacy terms. */
+export const ADMIN_SECTIONS: MenuGroup[] = [
   {
-    title: "1 API ราคา โมเดล",
-    pages: [
-      // a tool switched off while something it needs is down (owner chose ก ก ก, 2026-10-17)
-      { href: "/admin/switches", label: "เปิด-ปิดฟังก์ชัน", icon: "power", hue: "#2b7470" },
-      // whether each way in still works, checked every 30 minutes (owner chose ก ก ก, 2026-11-03)
-      { href: "/admin/connections", label: "การเชื่อมต่อ", icon: "pulse", hue: "#2b7272" },
-      { href: "/admin/ai", label: "คีย์และโมเดล", icon: "gear", hue: "#2b6f74" },
-      { href: "/admin/prices", label: "ราคาและโปรโมชัน", icon: "tag", hue: "#2b6a7a" },
-      // with ประวัติเติมเงิน, who put money in day by day, as its second tab (owner chose ก, 2026-10-23;
-      // /admin/topups redirects). กำไรค่า AI is the first tab of การใช้งานและค่า AI below (/admin/ai-profit redirects)
-      { href: "/admin/wallet", label: "กระเป๋าเงิน", icon: "wallet", hue: "#2b5f80" },
+    title: "ลูกค้าและบอท", icon: "chat",
+    links: [
+      { href: "/admin/crm", label: "ลูกค้าจากแชท", icon: "chat", hue: "#2e4a86", keywords: "crm ติดตาม" },
+      { href: "/admin/teach", label: "สอนบอท", icon: "bot", hue: "#2b5486", keywords: "ai bot คำถาม ค้างตอบ คำตอบ ต้อนรับ" },
     ],
   },
   {
-    title: "2 AI Bot",
-    pages: [
-      { href: "/admin/teach", label: "สอนบอท", icon: "bot", hue: "#2b5486" },
-      { href: "/admin/crm", label: "ลูกค้าจากแชท", icon: "chat", hue: "#2e4a86" },
+    title: "ช่องทาง", icon: "megaphone",
+    links: [
+      { href: "/admin/pages", label: "เพจและช่องทาง", icon: "flag", hue: "#3a3784", keywords: "เชื่อมต่อ facebook เฟซบุ๊ก messenger meta" },
+      { href: "/admin/line", label: "LINE OA", icon: "send", hue: "#334084", keywords: "ไลน์" },
     ],
   },
   {
-    title: "3 LINE OA",
-    pages: [{ href: "/admin/line", label: "LINE OA", icon: "send", hue: "#334084" }],
-  },
-  {
-    title: "4 เชื่อมต่อเพจ",
-    pages: [
-      { href: "/admin/pages", label: "เพจและช่องทาง", icon: "flag", hue: "#3a3784" },
-      { href: "/admin/team", label: "ทีมงานและสิทธิ์", icon: "badge", hue: "#3d3684" },
-    ],
-  },
-  {
-    title: "5 ประวัติผู้ใช้",
-    pages: [
-      { href: "/admin/history", label: "ประวัติผู้ใช้", icon: "clock", hue: "#443283" },
-      { href: "/admin/stats", label: "การใช้งานและค่า AI", icon: "chart", hue: "#4f2f82" },
-    ],
-  },
-  {
-    title: "งานอื่น",
-    pages: [
-      { href: "/admin/ads", label: "โฆษณา", icon: "megaphone", hue: "#5b2e80" },
+    title: "ผู้ใช้และสิทธิ์", icon: "users",
+    links: [
       { href: "/admin/members", label: "สมาชิกทั่วไป", icon: "users", hue: "#612d7e" },
-      // มีอะไรใหม่: Claude's drafts from each push, published to the agents (owner chose 2ก, 2026-11-14)
-      { href: "/admin/updates", label: "มีอะไรใหม่", icon: "bell", hue: "#672c7c" },
+      { href: "/admin/team", label: "ทีมงานและสิทธิ์", icon: "badge", hue: "#3d3684", keywords: "ผู้ช่วย เพจ" },
+      { href: "/admin/history", label: "ประวัติผู้ใช้", icon: "clock", hue: "#443283", keywords: "กิจกรรม" },
+    ],
+  },
+  {
+    title: "การเงินและการใช้งาน", icon: "wallet",
+    links: [
+      { href: "/admin/wallet", label: "กระเป๋าเงิน", icon: "wallet", hue: "#2b5f80", keywords: "ประวัติเติมเงิน topups ยอดคงเหลือ" },
+      { href: "/admin/prices", label: "ราคาและโปรโมชัน", icon: "tag", hue: "#2b6a7a", keywords: "ค่าสมาชิก โปรโมชั่น" },
+      { href: "/admin/stats", label: "การใช้งานและค่า AI", icon: "chart", hue: "#4f2f82", keywords: "กำไร สถิติ รายงาน ต้นทุน ค่าใช้จ่าย" },
+      { href: "/admin/studio-stats", label: "สถิติสตูดิโอ", icon: "studio", hue: "#2e5a80", keywords: "studio วิดีโอ การใช้งาน รายงาน" },
+    ],
+  },
+  {
+    title: "ข้อมูลและประกาศ", icon: "bell",
+    links: [
+      { href: "/admin/updates", label: "มีอะไรใหม่", icon: "bell", hue: "#672c7c", keywords: "อัปเดต ข่าว" },
+      { href: "/admin/hospitals", label: "โรงพยาบาลในเครือ", icon: "hospital", hue: "#6d2b7a", keywords: "เบอร์โทร รพ" },
+      { href: "/admin/whiteboard", label: "คลังรูปไวท์บอร์ด", icon: "image", hue: "#1b4fbf", keywords: "รูปลายเส้น วิดีโอ whiteboard" },
+    ],
+  },
+  {
+    title: "ตั้งค่าระบบ", icon: "gear",
+    links: [
+      { href: "/admin/switches", label: "เปิด-ปิดฟังก์ชัน", icon: "power", hue: "#2b7470", keywords: "เปิดปิด เครื่องมือ" },
+      { href: "/admin/connections", label: "การเชื่อมต่อ", icon: "pulse", hue: "#2b7272", keywords: "เข้าสู่ระบบ login ขัดข้อง" },
+      { href: "/admin/ai", label: "คีย์และโมเดล", icon: "gear", hue: "#2b6f74", keywords: "api key กุญแจ งบ AI ตารางเบี้ย" },
+      { href: "/admin/telegram", label: "Telegram", icon: "spark", hue: "#552e81", keywords: "แจ้งเตือนหลังบ้าน เทเลแกรม" },
     ],
   },
 ];
@@ -320,17 +330,6 @@ export const ADMIN_SECTIONS: AdminSection[] = [
  */
 export function menuGroups(signedIn: boolean, who?: Who | null): MenuGroup[] {
   if (signedIn) {
-    /**
-     * Eleven pages under six jobs (owner chose ข, 2026-10-15; review
-     * https://claude.ai/artifact/VDF2tf4VGA1DSAkJUcVtJm, mockup
-     * https://claude.ai/artifact/QN3oQ24fyLBTFnuwZrNs84). It was thirteen: Messenger and
-     * ออโต้โพสต์ read the same connection, สอน AI / ห้องสอนบอท / ข้อความต้อนรับ all taught the bot,
-     * and the cost of AI was on four pages. Each page has its own mark; none repeats.
-     *
-     * Every page here is the Super Admin's alone (gatePage "backoffice"), so the list is not
-     * filtered by anybody's ticks any more — it was, by admin / connect / owner, until the back
-     * office left the agents on 2026-10-15, after which the filter never hid anything.
-     */
     return [
       {
         links: [
@@ -339,10 +338,7 @@ export function menuGroups(signedIn: boolean, who?: Who | null): MenuGroup[] {
           { href: "/admin", label: "ภาพรวม", icon: "grid", hue: "#2b736f" },
         ],
       },
-      ...ADMIN_SECTIONS.map((sec) => ({
-        title: sec.title,
-        links: sec.pages.map((pg) => ({ href: pg.href, label: pg.label, icon: pg.icon, hue: pg.hue })),
-      })),
+      ...ADMIN_SECTIONS,
     ];
   }
 
@@ -376,7 +372,8 @@ export function menuGroups(signedIn: boolean, who?: Who | null): MenuGroup[] {
       FHC_CUSTOMERS,
       { href: "/ask", label: "ถาม AI", icon: "spark", hue: "#2b5f73" },
       // for UnitOS agents, who sign in with their code on the way in (owner, 2026-09-27)
-      { href: "/studio", label: "Studio", icon: "studio", hue: "#2e5a80" },
+      // drawn as the coloured card under this list (owner chose ง, 2026-11-22)
+      { href: "/studio", label: "Studio", icon: "studio", hue: "#2e5a80", feature: { note: "วิดีโอ · รูปภาพ · โพสต์" } },
       // the how-to clips, open to everyone (owner chose ก ก, 2026-11-11)
       { href: "/help", label: "วิธีใช้งาน", icon: "play", hue: "#2e5480" },
       // what changed in the app, a red number while anything is unread (owner chose 1ข, 2026-11-14); for
@@ -423,8 +420,6 @@ export function studioMenu(who?: Who | null): MenuGroup[] {
   const make: MenuLink[] = [
     // a narrated clip of a quote (owner, 2026-10-11): every agent's, two free then the wallet
     { href: "/studio/quote-video", label: "วิดีโอนำเสนอ", icon: "spark", hue: "#2e5a80", logo: "qv" },
-    // a cartoon story clip, why insurance at all (owner, 2026-10-15): every agent's, paid like the one above
-    { href: "/studio/story-clip", label: "คลิปเล่าเรื่อง", icon: "woman", hue: "#2e5a80", logo: "sc" },
     // a clip from the agent's own brief, script edited before it is paid for (owner, 2026-10-16): the owner's
     // alone 2026-10-17 to 2026-11-18, every agent's and member's again since (owner chose ก)
     { href: "/studio/prompt-story", label: "คลิปตามโจทย์", icon: "quote", hue: "#2e5a80", logo: "pc" },
@@ -433,16 +428,16 @@ export function studioMenu(who?: Who | null): MenuGroup[] {
     // ตัดต่อคลิป (/studio/clip-edit) stood here 2026-10-19 to 2026-11-15; removed with filmed-clip uploads (owner chose ก + 1)
     // video covers (owner, 2026-10-09): every agent's and member's since 2026-10-14, paid as a picture
     { href: "/studio/thumbnail", label: "ภาพปกคลิป", icon: "image", hue: "#2e5a80", logo: "th" },
-    // a picture read into a drawing prompt (owner, 2026-10-08): every agent's, the cost is theirs
-    { href: "/studio/describe", label: "ถอดรูปเป็น prompt", icon: "image", hue: "#302f79", logo: "dp" },
-    // puts an ad piece on Facebook as a paused ad: spends the owner's ad account, so the owner's alone (2026-10-04)
-    ...(who?.owner ? [{ href: "/studio/ads", label: "Ads Studio", icon: "megaphone" as const, hue: "#352f80", logo: "ad" as const }] : []),
+    // ถอดรูปเป็น prompt (/studio/describe) stood here 2026-10-08 to 2026-12-15 (owner chose ก): the brief field
+    // of every form that draws has the same button. The page stays, opened from the history on /home, and its
+    // switch stays on: switched off, it would close those buttons too (api/content-describe).
   ];
   const keep: MenuLink[] = [
     // the calendar is every agent's: a Page's for the staff who post to it (owner, 2026-09-27), a
     // plan for everyone else (2026-09-30)
     { href: "/studio/calendar", label: "ปฏิทินโพสต์", icon: "calendar", hue: "#2e4a7a", logo: "ca" },
-    { href: "/studio/hooks", label: "คลังสูตรประโยคเปิด", icon: "quote", hue: "#302f79", logo: "hk" },
+    // the formula library: the owner's alone since 2026-11-20 (owner chose ก); the AI still uses the formulas for everyone
+    ...(who?.owner ? [{ href: "/studio/hooks", label: "คลังสูตรประโยคเปิด", icon: "quote" as const, hue: "#302f79", logo: "hk" as const }] : []),
     { href: "/studio/people", label: "คลังบุคคล", icon: "users", hue: "#352f80", logo: "pe" },
     // every clip building block, made and planned, with a way into its form (owner, mockup v5 2026-11-14):
     // the owner's alone since the same day (spec 2026-11-14-library-owner-only-design.md)
@@ -510,6 +505,8 @@ export interface Who {
   closed?: string[];
   /** มีอะไรใหม่ not read yet (src/lib/updates), the red number beside it and the dot on the phone's menu button */
   news?: number;
+  /** the pages that changed and this person has not opened yet (src/lib/updates): New beside their menu items, a strip on the page */
+  fresh?: FreshItem[];
 }
 
 

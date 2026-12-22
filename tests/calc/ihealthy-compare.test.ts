@@ -92,8 +92,22 @@ describe("the picture", () => {
     expect(man.columns.map((c) => c.selected)).toEqual([false, false, false, false]);
     expect(man.premiumRows).toHaveLength(3);
     expect(man.premiumRows.map((r) => r.cells[0].text)).toEqual(["16,775", "8,723", "1,510"]);
-    expect(card(35, "F").premiumRows[0].cells[3].text).toBe("45,850");
     for (const r of man.rows) if (r.cells.length > 0) expect(r.cells).toHaveLength(4);
+  });
+
+  it("keeps the comparison card in the same plan and payment order as the age 35 screen", () => {
+    const rows = card(35, "F").premiumRows;
+    const expected = [
+      [20_550, 23_950, 35_850, 45_850],
+      [10_686, 12_454, 18_642, 23_842],
+      [1_850, 2_156, 3_227, 4_127],
+    ];
+    const modes = ["annual", "semi", "monthly"] as const;
+    expect(rows).toHaveLength(modes.length);
+    modes.forEach((mode, i) => {
+      expect(FOUR.map((plan) => comparePremium(plan, "F", 35, mode))).toEqual(expected[i]);
+      expect(rows[i].cells.map((cell) => cell.text)).toEqual(expected[i].map((n) => n.toLocaleString("en-US")));
+    });
   });
 
   it("draws only the two plans a child can have", () => {
@@ -178,7 +192,7 @@ describe("the addresses", () => {
   it("gives the picture its own revision, so the whole table's cache is not its", () => {
     const path = compareCardPath(table, IHEALTHY_OPENING, "en");
     expect(path.startsWith("/api/ihealthy-card/compare?")).toBe(true);
-    expect(path).toMatch(/&cv=[^&]*-c2/);
+    expect(path).toMatch(/&cv=[^&]*-c3/);
     expect(path).toContain("&l=en");
   });
   it("asks the PDF route for the compare page", () => {

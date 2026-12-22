@@ -35,20 +35,19 @@ export default async function LibraryPage() {
       <div className="max-w-5xl">
         <h1 className="flex items-center gap-2.5 text-xl font-semibold"><ToolLogo id="an" size="lg" />คลังแอนิเมชัน</h1>
         <p className="mt-3 max-w-md rounded-xl border border-[var(--ct-hair)] bg-[var(--ct-panel)] p-5 text-sm">
-          {LIBRARY_CLOSED} ทำคลิปได้ที่ <Link href="/studio/story-clip">คลิปเล่าเรื่อง</Link> หรือ <Link href="/studio/quote-video">วิดีโอนำเสนอ</Link>
+          {LIBRARY_CLOSED} ทำคลิปได้ที่ <Link href="/studio/quote-video">วิดีโอนำเสนอ</Link>
         </p>
       </div>
     );
   }
-  const [marks, uploads, storyClosed, quoteClosed, promptClosed] = await Promise.all([
+  const [marks, uploads, quoteClosed, promptClosed] = await Promise.all([
     marksOf(viewer.agentId).catch(() => null),
     uploadViews({ agentId: viewer.agentId }),
-    closedFor(viewer, "story-clip"),
     closedFor(viewer, "quote-video"),
     closedFor(viewer, "prompt-story"),
   ]);
   const open: Record<LibraryTool, boolean> = {
-    "story-clip": !storyClosed,
+    "story-clip": false,
     "quote-video": !quoteClosed,
     "prompt-story": mayPromptStory(viewer) && !promptClosed,
   };

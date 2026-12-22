@@ -1,7 +1,7 @@
 import { chat, parseJsonReply } from "@/lib/ai/client";
 import type { ChatMessage } from "@/lib/ai/types";
 import { iHealthyFacts } from "@/lib/ihealthy-facts";
-import { recentTurns } from "../common";
+import { ageFromBirthdate, recentTurns } from "../common";
 import { merge, planNamedIn, type HealthSlots } from "../ihealthy/route";
 
 /**
@@ -24,7 +24,7 @@ const AGE_THEN_SEX = new RegExp(
   String.raw`(?<![\d,.])(\d{1,2})\s*(?:years?\s*old|yrs?|y\/?o)?\s*[,/-]?\s*(${SEX})\b`, "i",
 );
 /** "F 42", "male 45", "F, 35" — never the m of "I'm" */
-const SEX_THEN_AGE = new RegExp(String.raw`(?<![\w'’])(${SEX})\s*[,/-]?\s*(?:aged?\s*)?(\d{1,2})(?![\d,.])`, "i");
+const SEX_THEN_AGE = new RegExp(String.raw`(?<![\w'’])(${SEX})\s*[,/-]?\s*(?:aged?\s*)?(\d{1,2})(?![\d,]|\.\d)`, "i");
 
 /** An age said as an age: "35 years old", "age 35", "aged 35", "I'm 35", "I'm actually 45". */
 // "I'm 35" first: "I'm 35, can I renew until age 80?" is a man of thirty-five, and an age said
@@ -50,8 +50,58 @@ function sexInEn(text: string): "M" | "F" | undefined {
   return f ? "F" : "M";
 }
 
+const MONTHS_EN = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const MONTH_WORD = String.raw`(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?`;
+const ORDINAL = String.raw`(?:st|nd|rd|th)?`;
+/** "18.11.1974", "25/09/1948", "02/16/1982" — day first, unless the second number cannot be a month */
+const NUMERIC_DATE = /(?<!\d)(\d{1,2})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{4})(?!\d)/;
+/** "1982-02-16" */
+const ISO_DATE = /(?<!\d)(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)/;
+/** "7 february 1980", "16th Feb 1982" */
+const DAY_MONTH_YEAR = new RegExp(String.raw`(?<!\d)(\d{1,2})${ORDINAL}\s*(?:of\s+)?${MONTH_WORD}\s*,?\s*(\d{4})(?!\d)`, "i");
+/** "Feb 16 1982", "February 16th, 1982" */
+const MONTH_DAY_YEAR = new RegExp(String.raw`\b${MONTH_WORD}\s*(\d{1,2})${ORDINAL}\s*,?\s*(\d{4})(?!\d)`, "i");
+
+const monthOf = (word: string) => MONTHS_EN.indexOf(word.slice(0, 3).toLowerCase()) + 1;
+
+/**
+ * The age a date of birth in an English message works out to, or undefined when it names none.
+ *
+ * Expats answer the Page's welcome form with a date of birth, and the model worked the age out
+ * three years short — 18.11.1974 as 49, 25/09/1948 as 75 — because nothing told it today's
+ * date, and the premium went out for the wrong age (chat review 2026-11-30). The arithmetic is
+ * the Thai brain's (`ageFromBirthdate`): the age at the last birthday, on the Bangkok calendar.
+ */
+export function ageFromBirthdateEn(text: string, today: Date = new Date()): number | undefined {
+  let day: number | undefined;
+  let month: number | undefined;
+  let year: number | undefined;
+  const iso = ISO_DATE.exec(text);
+  const numeric = NUMERIC_DATE.exec(text);
+  const dmy = DAY_MONTH_YEAR.exec(text);
+  const mdy = MONTH_DAY_YEAR.exec(text);
+  if (iso) [year, month, day] = [Number(iso[1]), Number(iso[2]), Number(iso[3])];
+  else if (numeric) {
+    [day, month, year] = [Number(numeric[1]), Number(numeric[2]), Number(numeric[3])];
+    // an American date: the second number is past twelve, so it is the day
+    if (month > 12 && day <= 12) [day, month] = [month, day];
+  } else if (dmy) [day, month, year] = [Number(dmy[1]), monthOf(dmy[2]), Number(dmy[3])];
+  else if (mdy) [day, month, year] = [Number(mdy[2]), monthOf(mdy[1]), Number(mdy[3])];
+  if (day === undefined || month === undefined || year === undefined) return undefined;
+  // a birth year in the 1900s or 2000s; any other four digits are not a date of birth
+  if (year < 1900 || year > 2100) return undefined;
+  return ageFromBirthdate(`${day}/${month}/${year}`, today);
+}
+
 /** The age and the sex a message gives, whichever of the two it gives. */
 export function personInEn(text: string): { age?: number; sex?: "M" | "F" } {
+  // a date of birth is the age; its day is never read as one ("22/9/1984 male")
+  const born = ageFromBirthdateEn(text);
+  if (born !== undefined) {
+    const sex = AGE_THEN_SEX.exec(text)?.[2] ?? SEX_THEN_AGE.exec(text)?.[1];
+    const said = sex ? sexOf(sex) : sexInEn(text);
+    return { age: born, ...(said ? { sex: said } : {}) };
+  }
   const after = AGE_THEN_SEX.exec(text);
   if (after) return { age: Number(after[1]), sex: sexOf(after[2]) };
   const before = SEX_THEN_AGE.exec(text);
@@ -96,7 +146,7 @@ intent is one of
 - "other" = a greeting, or anything else
 
 Fill these fields only when the message gives them
-- age as a number of years
+- age as a number of years, only when the customer says it as a number; never work an age out from a date of birth (that is done elsewhere)
 - sex as "M" (male) or "F" (female)
 - question: the question rewritten to stand on its own, filling in what it refers to from earlier turns
 

@@ -1,5 +1,4 @@
 import { iHealthyFacts } from "@/lib/ihealthy-facts";
-import { iHealthyAdCaution, iHealthyAdFacts } from "./ihealthy-ad";
 import { EXPAT_HREF } from "./prompt";
 import { contentProduct, type ContentProduct, type Figures } from "./products";
 import { lifelong } from "./wording";
@@ -16,10 +15,6 @@ export interface Brief {
   expired: boolean;
   rateVersion: string | null;
 }
-
-/** the iHealthy caution's post wording, and what an ad's brief says instead: the code places the ad's premiums */
-const AD_NO_PREMIUM_FROM = "โพสต์นี้ห้ามระบุเบี้ย";
-const AD_NO_PREMIUM = "ห้ามเขียนตัวเลขเบี้ยเอง — ระบบใส่ให้";
 
 const NO_PRICES = "- **ตอนนี้ห้ามระบุเบี้ยหรือราคาใดๆ** ตารางเบี้ยกำลังปรับปรุง ให้เขียนโดยไม่ใส่ราคาและชวนทักมาถามแทน";
 
@@ -51,18 +46,10 @@ function expatBlock(): string[] {
   ];
 }
 
-/**
- * `adPlan`: an iHealthy Ultra ad round's headline plan (ihealthy-ad.ts, owner 2026-10-06) — what
- * the yearly limit pays for on that plan goes in after the facts, in the round's language (English
- * with `expat`), and the special waiting period for cancer into the cautions. Ignored for any other
- * product; without it the brief is as it always was.
- */
-export function briefFor(href: string, today: Date = new Date(), opts: { expat?: boolean; adPlan?: string } = {}): Brief | null {
+export function briefFor(href: string, today: Date = new Date(), opts: { expat?: boolean } = {}): Brief | null {
   const product = contentProduct(href);
   if (!product) return null;
   const fig = figuresOf(product, today);
-  const adLang = opts.expat ? "en" : "th";
-  const ad = opts.adPlan && href === EXPAT_HREF ? iHealthyAdFacts(opts.adPlan, adLang) : [];
 
   // ตลอดชีพ, never "ถึงอายุ 99": the owner's word for these plans in content (wording.ts)
   const text = lifelong([
@@ -76,12 +63,9 @@ export function briefFor(href: string, today: Date = new Date(), opts: { expat?:
     "### ข้อเท็จจริงและตัวเลข (คัดลอกได้ตรงตัวเท่านั้น)",
     ...fig.facts,
     ...(fig.expired ? [NO_PRICES] : fig.prices),
-    ...ad,
     "",
     "### ข้อควรระวัง (ห้ามเขียนขัดกับข้อนี้)",
-    // an ad prints the premiums the code places, so its brief does not forbid them — only writing one (posts unchanged)
-    ...product.cautions.map((c) => `- ${ad.length ? c.replace(AD_NO_PREMIUM_FROM, AD_NO_PREMIUM) : c}`),
-    ...(ad.length ? [`- ${iHealthyAdCaution(adLang)}`] : []),
+    ...product.cautions.map((c) => `- ${c}`),
     ...(opts.expat && href === EXPAT_HREF ? expatBlock() : []),
   ].join("\n"));
 

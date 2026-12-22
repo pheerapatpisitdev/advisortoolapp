@@ -11,13 +11,13 @@ import type { CSSProperties } from "react";
  */
 
 export const INPUT =
-  "w-full rounded-lg border border-[var(--field-line,var(--bot-line-strong))] bg-[var(--field-bg,var(--bot-surface))] px-3.5 py-3 text-base text-[var(--field-ink,var(--bot-ink))] placeholder:text-[var(--field-mute,var(--bot-ink-mute))] focus:border-[var(--field-accent,var(--bot-navy))] focus:outline-none focus:ring-2 focus:ring-[var(--field-soft,var(--bot-navy-soft))]";
+  "min-h-[46px] w-full rounded-xl border border-[var(--field-line,var(--bot-line-strong))] bg-[var(--field-bg,var(--bot-surface))] px-3.5 py-3 text-base text-[var(--field-ink,var(--bot-ink))] placeholder:text-[var(--field-mute,var(--bot-ink-mute))] focus:border-[var(--field-accent,var(--bot-navy))] focus:outline-none focus:ring-2 focus:ring-[var(--field-soft,var(--bot-navy-soft))]";
 
 export const PRIMARY =
-  "w-full rounded-lg bg-[var(--field-solid,var(--bot-navy))] px-4 py-3 text-sm font-medium text-[var(--field-solid-ink,var(--bot-surface))] hover:opacity-90 disabled:opacity-50";
+  "min-h-[46px] w-full rounded-xl bg-[var(--field-solid,var(--bot-navy))] px-4 py-3 text-sm font-medium text-[var(--field-solid-ink,var(--bot-surface))] hover:opacity-90 disabled:opacity-50";
 
 export const SECONDARY =
-  "block w-full rounded-lg border border-[var(--field-accent,var(--bot-navy))] px-4 py-3 text-center text-sm font-medium text-[var(--field-accent,var(--bot-navy))] no-underline hover:bg-[var(--field-soft,var(--bot-navy-soft))]";
+  "block min-h-[46px] w-full rounded-xl border border-[var(--field-accent,var(--bot-navy))] px-4 py-3 text-center text-sm font-medium text-[var(--field-accent,var(--bot-navy))] no-underline hover:bg-[var(--field-soft,var(--bot-navy-soft))]";
 
 export const MUTE = "text-[var(--field-mute,var(--bot-ink-mute))]";
 

@@ -1,4 +1,4 @@
-import { HEALTH_LAYOUTS, HEALTH2_LAYOUTS, type DeviceLayout, type Health2Layout, type HealthLayout, type LifeLayout, type MetaLayout, type SaveLayout } from "@/lib/quote-video/story-knowledge";
+import { HEALTH_LAYOUTS, HEALTH2_LAYOUTS, type DeviceLayout, type Health2Layout, type HealthLayout, type LifeLayout, type MetaLayout, type SaveLayout } from "@/lib/quote-video/device-layouts";
 
 /** One system-drawn device (a story-scene layout). Browser-safe: names and fields only. */
 export interface DeviceInfo {

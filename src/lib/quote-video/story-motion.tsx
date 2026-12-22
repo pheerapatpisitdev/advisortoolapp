@@ -12,6 +12,7 @@ import type { KnowSceneKey } from "./story-knowledge";
 import { captionShown, wordAt } from "./caption";
 import { LEAD, SIZES, wordTimes, type VideoSize } from "./timeline";
 import { VIDEO_WORDS } from "./video-words";
+import { creditOf } from "@/lib/quote-video/credit";
 
 export { INFO_GROUND };
 
@@ -117,7 +118,7 @@ export interface StoryContext {
   /** the hero's name as told, "" for a clip without one */
   customer: string;
   narrator: "F" | "M";
-  contact: { name: string; phone: string; line?: string; more?: string; photo?: string };
+  contact: { name: string; phone: string; line?: string; more?: string; photo?: string; credit?: string };
   /** the 48, the hero at CROWD_HERO (lib/story/faces.ts crowdOf) */
   crowd: string[];
   /** face id → data URI; `${id}-g` the grey one (remotion StoryClip.tsx loads them) */
@@ -263,7 +264,7 @@ export const paperInk = (input: StoryVideoInput) => (minimal(input) ? groundOf(i
  * อินโฟกราฟิก's route (story-info-motion.tsx), no faces: อินโฟกราฟิก's tiles and icons on วิดีโอนำเสนอ Motion's navy, and
  * the looks drawn with its drawers in their own Kit (topics.ts INFO_ARTS: ปากกาพล็อตเตอร์, ไวต์บอร์ด, นีออน, บลูพริ้นท์)
  */
-export const info = (input: StoryVideoInput) => input.art === "info" || infoArt(input.art);
+export const info = (input: StoryVideoInput) => input.art === "info" || input.art === "motion" || infoArt(input.art);
 /** ปากกาพล็อตเตอร์ (owner, 2026-11-12): อินโฟกราฟิก's scenes on cream paper, written by one pen as the voice goes */
 export const plot = (input: StoryVideoInput) => input.art === "plot";
 /**
@@ -619,7 +620,7 @@ export function storyFrame(key: PoolSceneKey, c: StoryContext, t: number) {
     <div style={{ display: "flex", position: "relative", width: w, height: h, background: "transparent", fontFamily: "Plex", color: paperInk(c.input) }}>
       {body}
       <Subtitle c={c} t={t} />
-      <div style={abs({ left: 0, width: w, bottom: c.size === "portrait" ? 34 : 18, justifyContent: "center", fontSize: 26, ...footStyle(c.input, { color: paperInk(c.input), opacity: 0.55 }) })}>Application by www.advisortool.app</div>
+      {creditOf(c.contact) ? <div style={abs({ left: 0, width: w, bottom: c.size === "portrait" ? 34 : 18, justifyContent: "center", fontSize: 26, ...footStyle(c.input, { color: paperInk(c.input), opacity: 0.55 }) })}>{creditOf(c.contact)}</div> : null}
     </div>
   );
 }
@@ -734,6 +735,10 @@ function dressedGround(size: VideoSize, input: StoryVideoInput) {
         <div style={abs({ left: m, top, width: w - m * 2, height: foot - top, border: `${tube}px solid ${C.neonPink}`, borderRadius: Math.round(60 * k), boxShadow: `0 0 10px ${C.neonPink}, 0 0 24px ${C.neonPink}`, opacity: 0.85 })} />
       </div>
     );
+  }
+  if (input.art === "motion") {
+    // โมชันกราฟิก: the navy, lit from the top left (the mockup's 165deg, navy2 to navy at 70%)
+    return <div style={{ display: "flex", position: "relative", width: w, height: h, background: `linear-gradient(165deg, ${C.mgNavy2}, ${C.mgNavy} 70%)` }} />;
   }
   // บลูพริ้นท์: the blue, a fine grid every 60 px and a coarse one every 300 (the sketch's 12 and 60 at 216 wide), a
   // thin white border, and the title block in its bottom right corner

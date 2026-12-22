@@ -10,12 +10,12 @@ describe("ประวัติการทำงาน lines", () => {
   it("names each kind of work and sorts newest first", () => {
     const h = buildHistory({
       ...empty,
-      pieces: [{ id: "p1", createdAt: "2026-10-14T03:48:00Z", format: "post", planName: "Life Protect x 2", hook: "มรดก 5 ล้าน เริ่มวันละ 90 บาท", campaignId: null }],
+      pieces: [{ id: "p1", createdAt: "2026-10-14T03:48:00Z", format: "post", planName: "Life Protect x 2", hook: "มรดก 5 ล้าน เริ่มวันละ 90 บาท" }],
       posts: [{ id: "9", at: "2026-10-14T04:05:00Z", action: "schedule", pieceId: "p1", pageName: "LuckyPlanner", hook: "มรดก 5 ล้าน", when: "2026-10-14T12:00:00Z" }],
       videos: [{ id: "v1", createdAt: "2026-10-14T07:32:00Z", product: "LIFEPROTECT", fhc: false, motion: true, customer: "คุณสมชาย", status: "done" }],
       customers: [{ id: "c1", createdAt: "2026-10-14T02:20:00Z", name: "คุณวรรณา", gaps: [] }],
       entries: [{ id: "e1", kind: "charge", amountSatang: -1000, round: "quote-video", note: null, createdAt: "2026-10-14T06:10:00Z" }],
-      sends: [{ id: "s1", createdAt: "2026-10-13T11:40:00Z", campaignId: "k1", campaignName: "iShield", pageName: "LuckyPlanner", objective: "traffic", budgetMinor: 30000, currency: "THB", error: null }],
+      sends: [{ id: "s1", createdAt: "2026-10-13T11:40:00Z", campaignName: "iShield", pageName: "LuckyPlanner", objective: "traffic", budgetMinor: 30000, currency: "THB", error: null }],
     });
     expect(h.map((x) => [x.word, x.title, x.note])).toEqual([
       ["คลิป", "วิดีโอนำเสนอ Life Protect · คุณสมชาย", "เสร็จแล้ว · Motion Graphic"],
@@ -29,9 +29,14 @@ describe("ประวัติการทำงาน lines", () => {
     expect(h.find((x) => x.kind === "money")?.satang).toBe(-1000);
   });
 
-  it("sends an ad piece to its campaign, not the write page", () => {
-    const [h] = buildHistory({ ...empty, pieces: [{ id: "p2", createdAt: "2026-10-01T00:00:00Z", format: "ad", planName: "iShield", hook: "", campaignId: "k9" }] });
-    expect([h.title, h.note, h.href]).toEqual(["เขียนแอด · iShield", "", "/studio/ads/k9"]);
+  it("names an ad clip วิดีโอโฆษณา and opens the ad page, not วิดีโอนำเสนอ (owner, 2026-11-22)", () => {
+    const [h] = buildHistory({ ...empty, videos: [{ id: "v9", createdAt: "2026-11-22T03:00:00Z", product: "ISHIELD", fhc: false, motion: true, customer: "", status: "drawing", ad: true }] });
+    expect([h.title, h.href]).toEqual(["วิดีโอโฆษณา iShield", "/studio/ad-video"]);
+  });
+
+  it("keeps an old ad and an old send in the list with nowhere to open: Ads Studio is gone (2026-12-22)", () => {
+    const [h] = buildHistory({ ...empty, pieces: [{ id: "p2", createdAt: "2026-10-01T00:00:00Z", format: "ad", planName: "iShield", hook: "" }] });
+    expect([h.title, h.note, h.href, h.action]).toEqual(["เขียนแอด · iShield", "", null, null]);
   });
 
   it("drops an audit action it does not know", () => {

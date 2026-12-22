@@ -24,8 +24,9 @@ describe("the fixed lines a brief falls back on", () => {
       for (const hook of WRITTEN_HOOKS) {
         for (const story of storiesFor(f)) {
           const w = fallbackLines(f, { hook, story: story.key, audience: "parents" });
-          expect(writtenProblems(w, f, { loop: true, story: true })).toEqual({});
-          expect(writtenProblems(w, f, { loop: false, story: true })).toEqual({});
+          // the customer the agent picked is told to the checks: a staged plan guesses no family of its own (life-stage.ts)
+          expect(writtenProblems(w, f, { loop: true, story: true, audience: "parents" })).toEqual({});
+          expect(writtenProblems(w, f, { loop: false, story: true, audience: "parents" })).toEqual({});
         }
       }
     });
@@ -45,8 +46,8 @@ describe("quoteVideoScript", () => {
           expect(keys[0]).toBe("lead");
           expect(keys[keys.length - 1]).toBe("contact");
           if (length === "short") expect(keys).toEqual(["lead", "price", "contact"]);
-          if (length === "long") expect(keys).toEqual(expect.arrayContaining(["story", "qa"]));
-          if (length === "max") expect(keys).toEqual(expect.arrayContaining(["story", "versus", "qa", "steps"]));
+          if (length === "long") expect(keys).toEqual(expect.arrayContaining(["story"])); expect(keys, "no customer-question scene").not.toContain("qa");
+          if (length === "max") expect(keys).toEqual(expect.arrayContaining(["story", "versus", "steps"])); expect(keys, "no customer-question scene").not.toContain("qa");
           for (const x of s) {
             expect(x.voice.trim().length, x.key).toBeGreaterThan(0);
             expect(x.voice, x.key).not.toMatch(/\s{2}/);

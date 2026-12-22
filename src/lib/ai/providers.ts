@@ -174,6 +174,41 @@ export const CALLERS: Record<string, (a: CallArgs) => Promise<CallResult>> = {
   },
 };
 
+async function getJson(url: string, headers: Record<string, string> = {}) {
+  const res = await fetch(url, { headers, signal: AbortSignal.timeout(15_000) });
+  if (!res.ok) throw new Error(`${new URL(url).host} ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  return res.json();
+}
+
+/**
+ * Each provider's list of the models a key may call right now — where a retired model's
+ * replacement is looked for (src/lib/ai/swaps.ts). Listing costs nothing on any of them.
+ */
+export const LISTERS: Record<string, (apiKey: string) => Promise<string[]>> = {
+  async openai(apiKey) {
+    const d = await getJson("https://api.openai.com/v1/models", { Authorization: `Bearer ${apiKey}` });
+    return (d.data ?? []).map((m: { id: string }) => m.id);
+  },
+  async anthropic(apiKey) {
+    const d = await getJson("https://api.anthropic.com/v1/models?limit=1000", { "x-api-key": apiKey, "anthropic-version": "2023-06-01" });
+    return (d.data ?? []).map((m: { id: string }) => m.id);
+  },
+  async google(apiKey) {
+    const d = await getJson(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000&key=${apiKey}`);
+    return (d.models ?? [])
+      .filter((m: { supportedGenerationMethods?: string[] }) => m.supportedGenerationMethods?.includes("generateContent"))
+      .map((m: { name: string }) => m.name.replace(/^models\//, ""));
+  },
+  async zai(apiKey) {
+    const d = await getJson("https://api.z.ai/api/paas/v4/models", { Authorization: `Bearer ${apiKey}` });
+    return (d.data ?? []).map((m: { id: string }) => m.id);
+  },
+  async openrouter(apiKey) {
+    const d = await getJson("https://openrouter.ai/api/v1/models", { Authorization: `Bearer ${apiKey}` });
+    return (d.data ?? []).map((m: { id: string }) => m.id);
+  },
+};
+
 /**
  * How much a GPT-5 model may reason before it answers.
  *
@@ -186,10 +221,15 @@ export const CALLERS: Record<string, (a: CallArgs) => Promise<CallResult>> = {
  * Thai sentence in 79 tokens, none of them reasoning.
  *
  * So "minimal" unless a caller asks for more; a caller's effort passes through as given.
+ *
+ * The GPT-6 models that replaced them (2026-12-11) have no "minimal": Terra takes "none", the
+ * least, and Sol and the others do not take "none" at all, so they get "low", the least they
+ * all take (https://openai.com/index/introducing-gpt-6-1-terra/).
  */
 export function openAiReasoning(model: string, effort?: CallArgs["effort"]): { reasoning_effort?: string } {
-  if (!/^gpt-5/.test(model)) return {};
-  return { reasoning_effort: effort ?? "minimal" };
+  if (/^gpt-5/.test(model)) return { reasoning_effort: effort ?? "minimal" };
+  if (/^gpt-6/.test(model)) return { reasoning_effort: effort ?? (/terra/.test(model) ? "none" : "low") };
+  return {};
 }
 
 async function openAiCompatible(url: string, { apiKey, model, messages, maxTokens, json, signal }: CallArgs, extra: Record<string, unknown> = {}, readsPictures = false): Promise<CallResult> {

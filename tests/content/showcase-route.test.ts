@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ADS_MOVED } from "@/lib/content/prompt";
 
 /** โชว์ผลงาน's reading and writing each count against the agent's monthly allowance, as รีวิวเคลม's do. */
 
@@ -61,9 +62,9 @@ describe("writing a showcase", () => {
     expect(run.writeShowcase).toHaveBeenCalledWith(expect.anything(), "p1");
   });
 
-  it("refuses an ad: a showcase sells nothing, and ads moved to Ads Studio", async () => {
+  it("refuses an ad: a showcase sells nothing, and the app no longer writes ads (2026-12-22)", async () => {
     const res = await PUT(writeRequest({ format: "ad" }) as never);
-    expect(await res.json()).toEqual({ ok: false, error: "โฆษณาย้ายไปทำใน Ads Studio แล้ว" });
+    expect(await res.json()).toEqual({ ok: false, error: ADS_MOVED });
     expect(quota.takeRound).not.toHaveBeenCalled();
   });
 

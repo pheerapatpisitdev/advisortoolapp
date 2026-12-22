@@ -6,30 +6,44 @@ import { useFreshLinks } from "./fresh-links";
 import { useEffect, useRef, useState } from "react";
 import type { CostView } from "@/lib/quote-video/make";
 import type { VideoStart } from "@/lib/quote-video/link";
+import type { TwelvePlDividend } from "@/lib/quote-video/twelvepl";
 import { GS_PLANS, gsPlanName, gsPlanPage, gsPlanTerms, type GsPlan } from "@/lib/quote-video/gsaving";
 import type { Product, VideoInput, VideoLength, VideoStyle } from "@/lib/quote-video/script";
 import type { PlbVariant } from "@/lib/quote-video/plb";
+import type { LifeTreasureVariant } from "@/lib/quote-video/lifetreasure";
 import { DEFAULT_THEME, readTheme, STANDING_THEMES, THEME_LABELS, type ThemeKey } from "@/lib/quote-video/theme-keys";
-import { festivalOn } from "@/lib/quote-video/festival";
-import { QUOTE_VIDEO_COLORS, RECIPE_COLORS, VIDEO_FESTIVAL_COLORS } from "@/lib/card-theme";
+import { QUOTE_VIDEO_COLORS, RECIPE_COLORS } from "@/lib/card-theme";
 import { nextRecipe, readRecipe, RECIPE_NAMES, type RecipeKey } from "@/lib/quote-video/recipe-keys";
-import { PLB_SUMS } from "@/lib/quote-pdf/pages";
+import { EASYPROTECT_SUMS, LIFETREASURE_SUMS, PLB_SUMS } from "@/lib/quote-pdf/pages";
+import { CI123_SUMS, sumWords as ciSumWords } from "@/lib/ci123-cta";
+import { CANCER_SUMS, CANCER_TIERS } from "@/lib/cancer-cta";
+import { PA_FAMILIES, paPremium, type PaFamilyId } from "@/lib/pa-plans";
+import { paClassesTaken, paPlanOf } from "@/lib/quote-video/pa";
+import { GROUP_KIND_NAME, GROUP_KIND_SHORT, groupPlanWord } from "@/lib/quote-video/group";
+import { GROUP_BIZ, type GroupKind, type GroupPick } from "@/lib/quote-video/group-pick";
+import { GI, PRODUCT_LIMITS } from "@/lib/group-insurance/data";
 import type { ElevenChoice } from "@/lib/voice/elevenlabs";
 import { priceBaht, videoPriceKey, type PriceKey, type Prices } from "@/lib/wallet/prices";
 import { formatBaht } from "@/lib/wallet/money";
+import { FREE_USE } from "@/lib/wallet/note";
 import type { VideoBrief, WrittenLines } from "@/lib/quote-video/brief";
 import { REWRITES, StoryBrief, type ScriptState } from "./StoryBrief";
 import type { VideoSize } from "@/lib/quote-video/timeline";
 import type { PayMode } from "@/calc/types";
 import { ClipList } from "./ClipList";
-import { geminiOf, VoicePicker } from "./VoicePicker";
+import { geminiOf, PAXA_NOTE, paxaOf, VoicePicker } from "./VoicePicker";
+import { NO_PAXA, paxaVoice, type PaxaOffer } from "@/lib/voice/paxa";
 import { GEMINI_DEFAULT, geminiVoice, type GeminiChoice } from "@/lib/voice/gemini";
 import { makeFhcVideo, makeVideo, myCost, myVideos, previewQuote, previewScript, voiceQuota, type FhcChoice, type Preview, type VideoItem, type VoiceQuota } from "./actions";
 import { useClipWatch } from "./useClipWatch";
+import { DuplicateAsk, pressWords, STARTED_TONE, usePress } from "./usePress";
 import { ELEVEN_TO_GOOGLE, voiceNotice } from "@/lib/quote-video/voice-quota";
 import { useElevenOff } from "./useElevenOff";
 import { VIDEO_LANGS, type VideoLang } from "@/lib/quote-video/video-words";
 import { LANG_NAME } from "@/lib/ihealthy-lang";
+import { shelfSize } from "./shelf";
+import { CustomerPhoto, type CustomerPhotoPick } from "./CustomerPhoto";
+import { PHOTO_CONSENT } from "@/lib/quote-video/customer-photo";
 
 const chip = (on: boolean) =>
   `min-h-11 rounded-full border px-4 py-1.5 text-sm ${on ? "border-[var(--ct-solid)] bg-[var(--ct-soft)] font-medium text-[var(--ct-accent)]" : "border-[var(--ct-line)] text-[var(--ct-mute)] hover:bg-[var(--ct-ground)]"}`;
@@ -44,7 +58,7 @@ const label = "mb-1 block text-sm font-medium";
  */
 export function costLine(c: CostView | null, key: PriceKey, total?: number): { text: string; blocked: boolean; topUp: boolean } | null {
   if (!c) return null;
-  if (c.kind === "staff") return { text: c.demo ? "บัญชีทดลอง ใช้ฟรี" : "เจ้าของใช้ฟรี", blocked: false, topUp: false };
+  if (c.kind === "staff") return { text: c.demo ? "บัญชีทดลอง ใช้ฟรี" : c.freeUse ? FREE_USE : "เจ้าของใช้ฟรี", blocked: false, topUp: false };
   if (c.kind === "free") return { text: `ใช้วิดีโอฟรี 1 ครั้ง · เหลือ ${c.left}/${c.of} ครั้ง`, blocked: false, topUp: false };
   // an agent who never had free clips is not told they used them up (owner, 2026-10-18)
   if (c.kind === "closed") return { text: c.noFree ? "ตอนนี้ยังใช้เครดิตและกระเป๋าเงินไม่ได้" : "ใช้วิดีโอฟรีครบแล้ว", blocked: true, topUp: false };
@@ -74,37 +88,57 @@ const PRODUCTS: { code: Product; name: string; page: string }[] = [
   { code: "PLB", name: "Protection Life", page: "/plb" },
   // one entry for both plans: the form's แบบ picks 15/8 or 25/5 (owner, 2026-11-16)
   { code: "GSAVING", name: "Global Savings", page: "/global-saving" },
+  { code: "TWELVEPL", name: "12PL", page: "/12pl" },
+  { code: "EASYPROTECT", name: "Easy Protect 6", page: "/easyprotect" },
+  { code: "LIFETREASURE", name: "Life Treasure", page: "/lifetreasure" },
+  { code: "CI123", name: "CI 123", page: "/ci123" },
+  { code: "CANCER", name: "ประกันมะเร็ง", page: "/cancer" },
+  { code: "PA", name: "PA อุบัติเหตุ", page: "/pa" },
+  { code: "GROUP", name: "ประกันกลุ่ม", page: "/group-insurance" },
 ];
+/** the plan dropdown's value for สรุป FHC, which is its own kind, not a product */
+const PICK_FHC = "__fhc";
+/** ประกันกลุ่ม's group as the form opens on it: the mockup's, 20 people, business type 1, plan 3 with its rider 3 */
+const GROUP_START: GroupPick = { biz: "biz1", plan: 3, rider: 3, count: 20 };
+/** PA's plan as the form opens on it, the /pa page's own: Platinum 02, class 1 */
+const PA_START = "PAP02";
+/** a PA plan's button, as the page's: the short name and the sum, "02 · 2 ล้าน" */
+const paPlanWord = (death: number) => (death >= 1_000_000 ? `${death / 1_000_000} ล้าน` : `${death / 100_000} แสน`);
+/** a cancer package as the form names it: "ทุน 500,000 · วันละ 2,000" */
+const cancerWord = (cpr: number) => `ทุน ${cpr.toLocaleString("en-US")} · วันละ ${(CANCER_TIERS.find((x) => x.cpr === cpr)?.hic ?? 0).toLocaleString("en-US")}`;
 /** Global Savings' index returns the agent picks the clip's example at (owner, 2026-10-20): −1% to +5% */
 const GS_RATE_CHOICES = [-1, 0, 1, 2, 3, 4, 5];
 const gsRateWord = (r: number) => `${r > 0 ? "+" : r < 0 ? "−" : ""}${Math.abs(r)}%`;
+/** 12 พีแอล: the company's dividend example the clip shows (owner, 2026-11-26, ก): none, 2 or 3 */
+const TP_DIVIDENDS: { value: TwelvePlDividend; name: string }[] = [{ value: 0, name: "ไม่รวม" }, { value: 2, name: "ตัวอย่างที่ 2" }, { value: 3, name: "ตัวอย่างที่ 3" }];
 /** Protection Life's sums as its page's slider steps them (owner, 2026-10-14): "3 แสน", "1.5 ล้าน" */
 const plbSumWord = (n: number) => (n >= 1_000_000 ? `${n / 1_000_000} ล้าน` : `${n / 100_000} แสน`);
 /** มรดก's sizes (owner, 2026-10-14): the bundle's ten tiers, a million each */
 const LEGACY_TIERS = Array.from({ length: 10 }, (_, i) => i + 1);
 /** the plans with a list of paying terms by variant */
-const termed = (p: Product): p is "LIFEPROTECT" | "ISHIELD" | "PLB" => p === "LIFEPROTECT" || p === "ISHIELD" || p === "PLB";
+const termed = (p: Product): p is "LIFEPROTECT" | "ISHIELD" | "PLB" | "LIFETREASURE" => p === "LIFEPROTECT" || p === "ISHIELD" || p === "PLB" || p === "LIFETREASURE";
 type PensionPay = "6" | "untilAnnuity";
 const PENSION_STARTS = [55, 60, 65, 70];
 /** the monthly pension in a sum, as the engine and the page say it (calc/pension/engine.ts MONTHLY_FACTOR_FIRST) */
 const pensionMonthly = (sum: number) => Math.round(sum * 0.0127);
-const TERMS: Record<"LIFEPROTECT" | "ISHIELD" | "PLB", { variant: string; years: number }[]> = {
+const TERMS: Record<"LIFEPROTECT" | "ISHIELD" | "PLB" | "LIFETREASURE", { variant: string; years: number }[]> = {
   // จ่ายถึงอายุ 99 is Life Protect's third term (owner, 2026-10-11: it had gone missing)
   LIFEPROTECT: [{ variant: "WLF09H", years: 9 }, { variant: "WLF19H", years: 19 }, { variant: "WLF99H", years: 99 }],
   ISHIELD: [{ variant: "WLCI05", years: 5 }, { variant: "WLCI10", years: 10 }, { variant: "WLCI15", years: 15 }, { variant: "WLCI20", years: 20 }],
   // Protection Life (owner, 2026-10-14): paid and covered alike
   PLB: [{ variant: "PLB05", years: 5 }, { variant: "PLB10", years: 10 }, { variant: "PLB12", years: 12 }, { variant: "PLB15", years: 15 }],
+  // ไลฟ์เทรเชอร์ (owner, 2026-11-26): its page's three paying terms
+  LIFETREASURE: [{ variant: "H99F06A", years: 6 }, { variant: "H99F12A", years: 12 }, { variant: "H99F18A", years: 18 }],
 };
 const NARRATOR_KEY = "quote-video-narrator";
 const SIZE_KEY = "quote-video-size";
 /** the rest of step 4, remembered too (owner, 2026-10-12) */
 const LENGTH_KEY = "quote-video-length";
+/** แอนิเมชันแบบใหม่ or แบบธรรมดา, picked last time in this browser (owner, 2026-12-17) */
+const ART_KEY = "quote-video-art";
 /** the language an iHealthy clip was told in last time (owner, 2026-10-15) */
 const LANG_KEY = "quote-video-lang";
-const STYLE_KEY = "quote-video-style";
 const THEME_KEY = "quote-video-theme";
-/** the festival the agent turned ธีมเทศกาล off for, by its first day, so it is not picked again until the next one */
-const FESTIVAL_OFF_KEY = "quote-video-festival-off";
 /** สีของฉัน's colour, kept in this browser (owner, 2026-10-20) */
 /** น้องโล่ and the carried figures, kept in this browser (owner, 2026-10-20); on unless turned off here */
 const MASCOT_KEY = "quote-video-mascot";
@@ -130,7 +164,7 @@ const TELL_HINT: Record<Tell, string> = {
   old: "Motion Graphic แบบที่ใช้อยู่ทุกวันนี้ เลือกธีมและความยาวได้",
 };
 /** the rows a recipe does not use fold into this one line (owner, 2026-11-12, 2ก) */
-const RECIPE_FOLD = "สูตรนี้มีสี ความยาว และบทของตัวเอง · ยาวประมาณ 25 วินาที · ไม่ใส่ชื่อลูกค้า · ราคาเท่า Motion Graphic";
+const RECIPE_FOLD = "สูตรนี้มีสี ความยาว และบทของตัวเอง · ยาวประมาณ 25 วินาที · ไม่ใส่ชื่อลูกค้า · ราคาเท่า Motion Graphic · ใช้ «แบบเดิม» ในการเล่าเพื่อเลือกธีม";
 /** สุ่มให้'s little picture: the three recipes' grounds side by side */
 const RANDOM_TILE = `linear-gradient(135deg, ${RECIPE_COLORS.ask.yellow} 0 33%, ${RECIPE_COLORS.life.ground} 33% 66%, ${RECIPE_COLORS.versus.blue} 66%)`;
 /** the four lengths (owner, 2026-10-13: up to 2 minutes; told.ts sceneOrder) */
@@ -138,7 +172,7 @@ const LENGTH_CHOICES: { length: VideoLength; name: string; hint: string }[] = [
   { length: "short", name: "สั้น · ~15 วินาที", hint: "3 ฉาก: ตัวเลขเด่น · ราคา · ชวนทัก ไม่ใส่ชื่อลูกค้า เหมาะลงเพจเป็น Reels" },
   { length: "full", name: "เต็ม · ~50 วินาที", hint: "เล่าครบ 5 ฉากพร้อมตารางมูลค่า ใส่ชื่อลูกค้าได้" },
   { length: "long", name: "ยาว · ~90 วินาที", hint: "7 ฉาก: เพิ่มเรื่องของลูกค้า และถาม-ตอบ 2 ข้อ" },
-  { length: "max", name: "2 นาที", hint: "9 ฉาก: เพิ่มเรื่องของลูกค้า เทียบกับเก็บเงินเอง ถาม-ตอบ และขั้นตอนเริ่มต้น · ยาวเกิน Reels ส่งให้ลูกค้าโดยตรง" },
+  { length: "max", name: "2 นาที", hint: "9 ฉาก: เพิ่มเรื่องของลูกค้า เทียบกับเก็บเงินเอง ถาม-ตอบ และขั้นตอนเริ่มต้น · รองรับการโพสต์เป็นวิดีโอเพจ" },
 ];
 /** the three shapes (owner, 2026-10-11, mockup https://claude.ai/artifact/8bhEgAdp4pCBiv581F1weq); icons only (owner ก, 2026-10-20, mockup https://claude.ai/artifact/5sAgpnxR8WqbzoB5QrQu4t) */
 /** วิดีโอเทียบ 4 แผน's instalments, as the iHealthy Ultra Package page names them */
@@ -184,19 +218,22 @@ export function SizePicker({ size, pick }: { size: VideoSize; pick: (s: VideoSiz
   );
 }
 const VOICE_KEY = "quote-video-eleven";
+const PAXA_KEY = "quote-video-paxa";
 const GEMINI_KEY = "quote-video-gemini";
 /**
  * a voice's sample in the clip's language: the 15-second iHealthy lines, read by Kore or Orus (owner,
  * 2026-10-15); the other 28 have their Thai sample only
  */
 const sampleIn = (g: GeminiChoice, lang: VideoLang) => (lang === "th" || g.name !== GEMINI_DEFAULT[g.sex] ? g.sample : `/voice-samples/gemini-${g.sex}-${lang}.mp3`);
-const DEFAULT_TERM = { LIFEPROTECT: "WLF19H", ISHIELD: "WLCI10", PLB: "PLB12" } as const;
+const DEFAULT_TERM = { LIFEPROTECT: "WLF19H", ISHIELD: "WLCI10", PLB: "PLB12", LIFETREASURE: "H99F12A" } as const;
 /** the plans a clip compares, the main one included (owner, 2026-10-11: three fit a phone screen) */
 const MAX_COMPARE = 3;
 
 export interface PlanChoice { code: string; name: string }
 
-export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: firstCost, start, pages, eleven, fhc, quota: firstQuota, prices, fx = false, hide = [], riderMenu }: {
+export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: firstCost, start, pages, eleven, paxa: paxaOn = NO_PAXA, fhc, quota: firstQuota, prices, fx = false, hide = [], riderMenu, tpRiderMenu }: {
+  /** 12 พีแอล's, the same riders on its own table */
+  tpRiderMenu?: LpRiderMenu;
   /** Life Protect's riders as its page offers them, for the form's own picker (lp-rider-menu.ts) */
   riderMenu?: LpRiderMenu;
   ihuPlans: PlanChoice[]; initial: VideoItem[] | null; cost: CostView | null; start?: VideoStart;
@@ -216,6 +253,8 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
   pages: { id: string; name: string }[];
   /** the ElevenLabs voices this viewer may pick; empty hides the AI-voice switch */
   eleven: ElevenChoice[];
+  /** Paxa's voices, and whether it reads a clip that named none */
+  paxa?: PaxaOffer;
   /** this viewer's clips get ลูกเล่นคลิปใหม่ (fx-switch.ts): the music switch shows */
   fx?: boolean;
 }) {
@@ -238,6 +277,18 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
   function pickSize(s: VideoSize) {
     setSize(s);
     try { localStorage.setItem(SIZE_KEY, s); } catch { /* not remembered, still used */ }
+  }
+  // แอนิเมชันแบบใหม่ (owner, 2026-12-17: "สร้างวิดีโออาจจะมีให้เลือก ว่าเป็นอนิเมชั่น แบบใหม่ กับแบบธรรมดา"): the same
+  // แบบปกติ clip, its scenes and voice, drawn as the stick-figure stage; upright only, kept in this browser
+  const [pickedArt, setArt] = useState<"card" | "stick" | "whiteboard">("card");
+  useEffect(() => {
+    try { const a = localStorage.getItem(ART_KEY); if (a === "stick" || a === "whiteboard") setArt(a); } catch { /* storage closed: แบบธรรมดา stands */ }
+  }, []);
+  // รูปลูกค้า (owner chose 1, 2026-12-21): kept for this page only, never stored in the browser
+  const [photo, setPhoto] = useState<CustomerPhotoPick | null>(null);
+  function pickArt(a: "card" | "stick" | "whiteboard") {
+    setArt(a);
+    try { localStorage.setItem(ART_KEY, a); } catch { /* not remembered, still used */ }
   }
   const startVariant = termed(startProduct) && start?.variant && TERMS[startProduct].some((x) => x.variant === start.variant)
     ? start.variant : termed(startProduct) ? DEFAULT_TERM[startProduct] : DEFAULT_TERM.LIFEPROTECT;
@@ -275,6 +326,18 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
     setGemini(name);
     try { localStorage.setItem(GEMINI_KEY, name); } catch { /* not remembered, still used */ }
   }
+  // one of Paxa's voices (owner, 2026-12-20), or "" for none picked; kept like the others
+  const [paxa, setPaxa] = useState("");
+  useEffect(() => {
+    try {
+      const kept = paxaVoice(localStorage.getItem(PAXA_KEY));
+      if (kept) setPaxa(kept.id);
+    } catch { /* storage closed: none picked */ }
+  }, []);
+  function pickPaxa(id: string) {
+    setPaxa(id);
+    try { localStorage.setItem(PAXA_KEY, id); } catch { /* not remembered, still used */ }
+  }
   const [plan, setPlan] = useState(start?.plan && ihuPlans.some((p) => p.code === start.plan) ? start.plan : "GOLD");
   // วิดีโอเทียบ 4 แผน (owner chose ข, 2026-11-11): the iHealthy Ultra Package page in one clip, in its instalment;
   // null = the one-plan clip. It is Motion Graphic, upright and the whole length only: the form holds those
@@ -282,12 +345,53 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
   const all4Modes = ALL4_MODES.filter((m) => m.mode === "annual" || !hide.includes(m.mode));
   const [all4, setAll4] = useState<PayMode | null>(startProduct === "IHEALTHY" && start?.allPlans ? (hide.includes(start.allPlans) ? "annual" : start.allPlans) : null);
   const allOn = kind === "quote" && product === "IHEALTHY" && all4 !== null;
-  const size: VideoSize = allOn ? "portrait" : pickedSize;
+  // แอนิเมชันแบบใหม่ is drawn upright only
+  // ไวท์บอร์ด (owner, 2026-12-21) too
+  const artAsked = kind === "quote" && !allOn && pickedArt !== "card";
+  const size: VideoSize = allOn || artAsked ? "portrait" : pickedSize;
   const [compare, setCompare] = useState<string[]>([]);
   // iHealthy from its page (owner, 2026-10-14): the page's base, sum, territory, coverage and riders
   const [setup, setSetup] = useState(startProduct === "IHEALTHY" ? start?.setup : undefined);
   // Life Protect from its page (owner, 2026-10-17, 1ก): the riders its price included
-  const [riders, setRiders] = useState(startProduct === "LIFEPROTECT" ? start?.riders : undefined);
+  const [riders, setRiders] = useState(startProduct === "LIFEPROTECT" || startProduct === "TWELVEPL" ? start?.riders : undefined);
+  // 12 พีแอล (owner, 2026-11-26): the dividend example the clip shows; example 2 to start, as its page does
+  const [dividend, setDividend] = useState<TwelvePlDividend>(start?.dividend ?? 2);
+  // PA (owner, 2026-11-26): a plan by its code and an occupation class, from its page or picked here; no age, no sex
+  const [paCode, setPaCode] = useState(startProduct === "PA" && start?.plan && paPlanOf(start.plan) ? start.plan : PA_START);
+  const [paCls, setPaCls] = useState(() => {
+    const p = paPlanOf(startProduct === "PA" && start?.plan && paPlanOf(start.plan) ? start.plan : PA_START)!.plan;
+    return start?.cls !== undefined && paPremium(p, start.cls) !== null ? start.cls : paClassesTaken(p)[0];
+  });
+  const paPicked = paPlanOf(paCode) ?? paPlanOf(PA_START)!;
+  /** a plan picked: the class kept where it takes it, else the highest it does, as the page falls back */
+  const pickPaPlan = (code: string) => {
+    const p = paPlanOf(code);
+    if (!p) return;
+    setPaCode(code);
+    setPaCls((c) => (paPremium(p.plan, c) !== null ? c : Math.max(...paClassesTaken(p.plan))));
+  };
+  const pickPaFamily = (id: PaFamilyId) => pickPaPlan(PA_FAMILIES.find((f) => f.id === id)!.plans[0].code);
+  // ประกันกลุ่ม (owner, 2026-11-26, ข): health or PA, one group edited here; the page's other groups ride along as they were
+  const [grKind, setGrKind] = useState<GroupKind>(startProduct === "GROUP" && start?.kind ? start.kind : "health");
+  const [grGroups, setGrGroups] = useState<GroupPick[]>(startProduct === "GROUP" && start?.groups?.length ? start.groups : [GROUP_START]);
+  const [grCount, setGrCount] = useState(String((startProduct === "GROUP" && start?.groups?.[0]?.count) || GROUP_START.count));
+  const grFirst: GroupPick = { ...grGroups[0], count: Number(grCount) || 0 };
+  const grAll: GroupPick[] = [grFirst, ...grGroups.slice(1)];
+  const grTotal = grAll.reduce((n, g) => n + g.count, 0);
+  /** the first group changed; a rider more than one plan above its plan comes down with it, as the page's does */
+  const patchGroup = (patch: Partial<GroupPick>) => setGrGroups((was) => {
+    const next = { ...was[0], ...patch };
+    if (next.rider !== undefined && next.rider > next.plan + 1) next.rider = next.plan + 1;
+    if ("rider" in patch && patch.rider === undefined) delete next.rider;
+    return [next, ...was.slice(1)];
+  });
+  /** the other kind: its rider means another thing, so the form starts on its own group again */
+  const pickGrKind = (k: GroupKind) => {
+    if (k === grKind) return;
+    setGrKind(k);
+    setGrGroups([GROUP_START]);
+    setGrCount(String(GROUP_START.count));
+  };
   const [sex, setSex] = useState<"M" | "F">(start?.sex ?? "M");
   const [age, setAge] = useState(String(start?.age ?? 35));
   const [sum, setSum] = useState((start?.sumAssured ?? 1_000_000).toLocaleString("en-US"));
@@ -315,6 +419,8 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
   const pensionYears = pay === "6" ? 6 : Math.max(0, pensionStart - Number(age));
   const [preview, setPreview] = useState<Preview | { error: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  // กันกดซ้ำ (owner chose 2ก, 2026-11-28): one press at a time, each made once, the same clip asked about first
+  const pressing = usePress();
   const [error, setError] = useState<{ text: string; contact?: boolean } | null>(null);
   const [items, setItems] = useState<VideoItem[] | null>(initial);
   const [cost, setCost] = useState<CostView | null>(firstCost);
@@ -328,12 +434,12 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
   const refreshQuota = () => voiceQuota().then(setQuota).catch(() => undefined);
   /** an ElevenLabs voice instead, of the narrator's sex where there is one */
   const elevenInstead = eleven.find((v) => v.sex === narrator) ?? eleven[0];
-  const [pickedStyle, setStyle] = useState<VideoStyle>("classic");
-  const style: VideoStyle = allOn ? "motion" : pickedStyle;
+  // แชทถาม-ตอบ (owner, 2026-11-21, ก) and Motion Graphic (owner, 2026-12-17: "ลบออกให้หน่อย", "ผมว่ามันไม่สวย") are off
+  // the form: every clip is แบบปกติ, a Motion choice kept in this browser from before is not read. Only เทียบ 4 แผน,
+  // drawn as Motion alone, stays Motion; the server holds to the same (check-input.ts presentationLook).
+  const style: VideoStyle = allOn ? "motion" : "classic";
   // ธีม (owner, 2026-10-17): the Motion Graphic look, remembered in this browser
   const [theme, setTheme] = useState<ThemeKey>(DEFAULT_THEME);
-  // ธีมเทศกาล (owner, 2026-10-20): offered in a festival's seven days, and picked by itself unless turned off for it
-  const [festival, setFestival] = useState<ReturnType<typeof festivalOn>>(null);
   // สีของฉัน (owner, 2026-10-20): the agent's colour, chosen once and kept
   // น้องโล่ and ตัวเลขลอยต่อ (owner, 2026-10-20): on for every Motion clip unless turned off
   const [mascot, setMascot] = useState(true);
@@ -359,6 +465,10 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
   }
   /** another language: fixed lines, Gemini's narrator, the 15-second clip or the whole one */
   const foreign = kind === "quote" && product === "IHEALTHY" && lang !== "th";
+  /** the stick-figure stage: Thai only, as the server keeps it (check-input.ts) */
+  const art = artAsked && !foreign;
+  // รูปลูกค้า: แบบธรรมดา's card only (แอนิเมชันแบบใหม่ and Motion draw no photo)
+  const photoOn = kind === "quote" && !allOn && !art && !foreign;
   /** the length the form's own chips give; a recipe clip is the 15-second one whatever was picked (below) */
   const baseLength: VideoLength = allOn || (foreign && pickedLength !== "short") ? "full" : pickedLength;
   // โจทย์การเล่า (owner, 2026-10-13): a new agent starts on ให้ระบบเลือก, so every clip opens on a hook
@@ -370,21 +480,17 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
   const [seed, setSeed] = useState(0);
   function setBrief(b: VideoBrief) {
     setBriefState(b);
-    try { localStorage.setItem(BRIEF_KEY, JSON.stringify({ hook: b.hook, audience: b.audience, loop: b.loop })); } catch { /* not remembered, still used */ }
+    // "ลูกทำให้พ่อแม่" is this customer's alone: kept, the next 70-year-old's clip would speak to their child unasked
+    try { localStorage.setItem(BRIEF_KEY, JSON.stringify({ hook: b.hook, audience: b.audience === "forparent" ? undefined : b.audience, loop: b.loop })); } catch { /* not remembered, still used */ }
   }
   // step 4 as it was left last time, in this browser only (owner, 2026-10-12)
   useEffect(() => {
     try {
-      const keptStyle = localStorage.getItem(STYLE_KEY);
-      if (keptStyle === "motion" || keptStyle === "chat") setStyle(keptStyle);
       if (localStorage.getItem(MASCOT_KEY) === "off") setMascot(false);
       if (localStorage.getItem(CARRY_KEY) === "off") setCarry(false);
       if (localStorage.getItem(MUSIC_KEY) === "off") setMusic(false);
-      const on = festivalOn();
-      setFestival(on);
-      const kept = readTheme(localStorage.getItem(THEME_KEY));
-      const off = localStorage.getItem(FESTIVAL_OFF_KEY) === on?.first;
-      setTheme(on && !off ? "festival" : kept === "festival" ? DEFAULT_THEME : kept);
+      // ธีมเทศกาล left the form (owner chose ก, 2026-11-20): readTheme reads a kept "festival" as the default
+      setTheme(readTheme(localStorage.getItem(THEME_KEY)));
       const l = localStorage.getItem(LENGTH_KEY);
       if (l === "short" || l === "long" || l === "max") setLength(l);
       const b = JSON.parse(localStorage.getItem(BRIEF_KEY) ?? "null") as Partial<VideoBrief> | null;
@@ -393,10 +499,6 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
       if (t) setTell(t);
     } catch { /* storage closed: the defaults stand */ }
   }, []);
-  function pickStyle(v: VideoStyle) {
-    setStyle(v);
-    try { localStorage.setItem(STYLE_KEY, v); } catch { /* not remembered, still used */ }
-  }
   function pickMascot(on: boolean) {
     setMascot(on);
     try { localStorage.setItem(MASCOT_KEY, on ? "on" : "off"); } catch { /* not remembered, still used */ }
@@ -411,14 +513,7 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
   }
   function pickTheme(v: ThemeKey) {
     setTheme(v);
-    try {
-      localStorage.setItem(THEME_KEY, v);
-      // another look picked in a festival's days turns ธีมเทศกาล off until the next festival
-      if (festival) {
-        if (v === "festival") localStorage.removeItem(FESTIVAL_OFF_KEY);
-        else localStorage.setItem(FESTIVAL_OFF_KEY, festival.first);
-      }
-    } catch { /* not remembered, still used */ }
+    try { localStorage.setItem(THEME_KEY, v); } catch { /* not remembered, still used */ }
   }
   function pickTell(v: Tell) {
     setTell(v);
@@ -431,7 +526,7 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
   // where the clip begins: a sum (or plan), or what the customer can save each month / year
   const [source, setSource] = useState<"sum" | "month" | "year">("sum");
   // Life Protect's riders, from its page or picked on this form; a budget pays for them too (owner, 2026-11-18, 1ก)
-  const lpRiders = product === "LIFEPROTECT" ? riders : undefined;
+  const lpRiders = product === "LIFEPROTECT" || product === "TWELVEPL" ? riders : undefined;
   const [budget, setBudget] = useState("3,000");
   // การเล่า stands only for a portrait Life Protect Motion clip, Thai, without riders or a budget, where the quote on
   // the form fits a recipe; the server says which fit (previewQuote) and makes the standing clip if one stops fitting
@@ -445,7 +540,13 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
   // a recipe clip is kept as the 15-second clip and priced as one (recipes.ts recipeInput)
   const length: VideoLength = recipeOn ? "short" : baseLength;
   // an FHC summary has its own price, whatever its look (owner, 2026-10-12: ฿3); a quote clip its look's and length's
-  const line = costLine(cost, kind === "fhc" ? "videoFhc" : videoPriceKey(style, length), kind === "fhc" || !preview || "error" in preview ? undefined : preview.clipSatang);
+  const lineKey: PriceKey = kind === "fhc" ? "videoFhc" : videoPriceKey(style, length);
+  const clipTotal = kind === "fhc" || !preview || "error" in preview ? undefined : preview.clipSatang;
+  // รูปลูกค้า redrawn by the AI is paid from the wallet on top, on a free clip too (owner, 2026-12-21: หักจากตัวแทน)
+  const polish = photoOn && photo?.ai && (cost?.kind === "wallet" || cost?.kind === "free") ? prices.photoPolish : 0;
+  const polishPay = cost?.kind === "wallet" || cost?.kind === "free" ? `+${priceBaht(prices.photoPolish)} บาท หักจากกระเป๋า` : undefined;
+  const line0 = costLine(cost, lineKey, polish && cost?.kind === "wallet" ? (clipTotal ?? cost.prices[lineKey]?.satang ?? 0) + polish : clipTotal);
+  const line = line0 && polish && cost?.kind === "free" ? { ...line0, text: `${line0.text} · AI ปรับรูปลูกค้า ${priceBaht(polish)} บาท หักจากกระเป๋า` } : line0;
 
   const budgetOf = () => (source === "sum" ? undefined : { baht: Number(budget.replace(/[^\d]/g, "")), per: source });
   // the music only means something on a clip with the new look, which the server decides (make.ts createVideo)
@@ -464,6 +565,7 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
     return foreign
       ? { ...quiet, narrator, ...(gemini ? { gemini } : {}), style, ...themed, length, size, budget: budgetOf() }
       : { ...quiet, narrator, ...(voice ? { voice } : {}), ...(gemini ? { gemini } : {}), style, ...themed, length: asRecipe ? length : baseLength, size, budget: budgetOf(),
+          ...(art && style === "classic" ? { art: pickedArt === "whiteboard" ? "whiteboard" as const : "stick" as const } : {}),
           ...(asRecipe ? {} : { brief, ...(script?.lines ? { lines: script.lines } : {}) }),
           // a picked recipe goes with every ask; สุ่มให้'s is chosen at the press of สร้าง (make)
           ...(chosen ? { recipe: chosen } : {}) };
@@ -487,8 +589,22 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
         : product === "PLB"
           ? { product, variant: variant as PlbVariant, sex, age: Number(age), sumAssured: Number(sum.replace(/[^\d]/g, "")), ...look }
         : product === "GSAVING"
-          // a budget works the premium out itself
-          ? { product, sex, age: Number(age), premium: Number(gsPremium.replace(/[^\d]/g, "")), rate: gsRate, ...(gsPlan === "25/5" ? { plan: gsPlan } : {}), ...look }
+          // paid yearly only: the premium typed is the whole ask, no budget
+          ? { product, sex, age: Number(age), premium: Number(gsPremium.replace(/[^\d]/g, "")), rate: gsRate, ...(gsPlan === "25/5" ? { plan: gsPlan } : {}), ...look, budget: undefined }
+        : product === "EASYPROTECT"
+          ? { product, sex, age: Number(age), sumAssured: Number(sum.replace(/[^\d]/g, "")), ...look }
+        : product === "LIFETREASURE"
+          ? { product, variant: variant as LifeTreasureVariant, sex, age: Number(age), sumAssured: Number(sum.replace(/[^\d]/g, "")), ...look }
+        : product === "CI123" || product === "CANCER"
+          ? { product, sex, age: Number(age), sumAssured: Number(sum.replace(/[^\d]/g, "")), ...look }
+        : product === "TWELVEPL"
+          ? { product, sex, age: Number(age), sumAssured: Number(sum.replace(/[^\d]/g, "")), dividend, ...(lpRiders ? { riders: lpRiders } : {}), ...look }
+        // PA asks no age or sex, and takes no budget: the plan is picked
+        : product === "PA"
+          ? { product, plan: paCode, cls: paCls, ...look, budget: undefined }
+        // ประกันกลุ่ม asks no age or sex either, and takes no budget: every group, the first as edited here
+        : product === "GROUP"
+          ? { product, kind: grKind, groups: grAll, ...look, budget: undefined }
           : { product, variant, sex, age: Number(age), sumAssured: Number(sum.replace(/[^\d]/g, "")), ...(lpRiders ? { riders: lpRiders } : {}), ...look };
   };
 
@@ -498,7 +614,16 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
     setAge((a) => String(Math.min(ages[p].max, Math.max(ages[p].min, Number(a) || 35))));
     if (termed(p)) setVariant(DEFAULT_TERM[p]);
     // Protection Life's sums are its page's steps: anything else opens on its page's 1 ล้าน
+    if (p === "EASYPROTECT") setSum((was) => (EASYPROTECT_SUMS.includes(Number(was.replace(/[^\d]/g, ""))) ? was : "1,000,000"));
+    // ไลฟ์เทรเชอร์'s sums start at ten million: anything else opens on its page's first
+    if (p === "LIFETREASURE") setSum((was) => (LIFETREASURE_SUMS.includes(Number(was.replace(/[^\d]/g, ""))) ? was : "10,000,000"));
     if (p === "PLB") setSum((was) => (PLB_SUMS.includes(Number(was.replace(/[^\d]/g, ""))) ? was : "1,000,000"));
+    // CI 123's sums are its page's seven: anything else opens on its page's 1 ล้าน
+    if (p === "CI123") setSum((was) => (CI123_SUMS.includes(Number(was.replace(/[^\d]/g, ""))) ? was : "1,000,000"));
+    // the cancer plan's sums are its page's eight packages: anything else opens on its 1 ล้าน
+    if (p === "CANCER") setSum((was) => (CANCER_SUMS.includes(Number(was.replace(/[^\d]/g, ""))) ? was : "1,000,000"));
+    // PA is never worked out from a budget (owner, 2026-11-26), nor is Global Savings: its yearly premium is typed (owner, 2026-12-20)
+    if (p === "PA" || p === "GROUP" || p === "GSAVING") setSource("sum");
   }
   function toggleCompare(code: string) {
     if (code === plan) return;
@@ -511,18 +636,21 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
     const n = ++seq.current;
     if (kind === "fhc") return;
     const t = setTimeout(() => {
-      previewQuote(input()).then((p) => { if (n === seq.current) setPreview(p); }).catch(() => undefined);
+      // the figures need no script: the lines shown were written for what the form held before this change, and a
+      // child's lines sent with an adult's age are refused (found 2026-12-20: age 10 → ดูสคริปต์ → age 50 showed the
+      // refusal where the price belongs, and no stories)
+      previewQuote({ ...input(), lines: undefined }).then((p) => { if (n === seq.current) setPreview(p); }).catch(() => undefined);
     }, 400);
     return () => clearTimeout(t);
-    // style and length too: the price under the button is the clip's whole (clipSatang), and a recipe changes the length
+    // style, length and voice too: the price under the button is the clip's whole (clipSatang), and a recipe changes the length
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind, product, sex, age, sum, variant, plan, compare, source, budget, pensionStart, pay, monthly, pensionSum, tier, setup, lpRiders, all4, lang, style, length]);
+  }, [kind, product, sex, age, sum, variant, plan, compare, source, budget, pensionStart, pay, monthly, pensionSum, tier, gsPremium, gsRate, gsPlan, setup, lpRiders, dividend, all4, lang, style, length, voice, paCode, paCls, grKind, grGroups, grCount]);
 
   // the script shown is the one for what the form holds: anything changed, and it is written again
   useEffect(() => {
     setScript(null);
     setScriptError(null);
-  }, [kind, product, sex, age, sum, variant, plan, compare, source, budget, pensionStart, pay, monthly, pensionSum, length, brief, customer, narrator, voice, gemini, setup, lang, lpRiders, all4, recipeOn, tell]);
+  }, [kind, product, sex, age, sum, variant, plan, compare, source, budget, pensionStart, pay, monthly, pensionSum, tier, gsPremium, gsRate, gsPlan, length, brief, customer, narrator, voice, gemini, setup, lang, lpRiders, dividend, all4, recipeOn, tell, paCode, paCls, grKind, grGroups, grCount]);
 
   /** ดูสคริปต์: written to the brief (again: another try), or the agent's edits read back */
   async function showScript(again: boolean) {
@@ -545,7 +673,7 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
   }
 
   // links renewed when the agent comes back to a board left open past the hour they last
-  useFreshLinks(() => { myVideos().then(setItems).catch(() => undefined); });
+  useFreshLinks(() => { myVideos("quote", shelfSize("quote")).then(setItems).catch(() => undefined); });
   // a clip still being made is asked after every few seconds, alone (useClipWatch); when it ends:
   useClipWatch("quote", items, setItems, () => {
     // a clip that ended may have given a free clip or money back, or found the voice used up
@@ -553,24 +681,32 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
     refreshQuota();
   });
 
-  async function make() {
+  async function make(dupOk = false) {
+    if (!pressing.free()) return;
+    // the photo goes only with แบบธรรมดา's card, and only with the agent's word that the customer agreed
+    const sendPhoto = kind === "quote" && photoOn && photo ? photo : null;
+    if (sendPhoto && !sendPhoto.consent) { setError({ text: PHOTO_CONSENT }); return; }
     setBusy(true);
     setError(null);
     // สุ่มให้: one of the recipes that fit, never the one this browser made last where another fits
     const recipe = chosen ?? (recipeOn ? nextRecipe(fitting, () => localStorage.getItem(LAST_RECIPE_KEY), Math.random()) : undefined);
     try {
-      const r = kind === "fhc"
-        ? await makeFhcVideo(fhcId, withName, { narrator, ...(voice ? { voice } : {}), ...(gemini ? { gemini } : {}), size, theme, ...(mascot ? { mascot: true } : {}), ...(fx && !music ? { noMusic: true } : {}) })
-        : await makeVideo(recipe ? { ...input(true), recipe } : input(), customer);
+      const r = await pressing.run((press, ok) => kind === "fhc"
+        ? makeFhcVideo(fhcId, withName, { narrator, ...(voice ? { voice } : {}), ...(gemini ? { gemini } : {}), size, theme, ...(mascot ? { mascot: true } : {}), ...(fx && !music ? { noMusic: true } : {}) }, press, ok)
+        : makeVideo(recipe ? { ...input(true), recipe } : input(), customer, press, ok, sendPhoto ?? undefined), dupOk);
+      if (!r) return;
       if (!r.ok) {
-        setError({ text: r.error, contact: r.needContact });
+        // the same clip still being made is a question (DuplicateAsk), not an error
+        if (!r.duplicate) setError({ text: r.error, contact: r.needContact });
         refreshQuota();
       } else {
         if (recipe) try { localStorage.setItem(LAST_RECIPE_KEY, recipe); } catch { /* not remembered: the next pick may repeat it */ }
-        setItems(await myVideos());
+        setItems(await myVideos("quote", shelfSize("quote")));
         // the next clip gets its own three tries
         setRewrites(REWRITES);
         setScript(null);
+        // one customer's photo never carries over to the next clip
+        setPhoto(null);
       }
       setCost(await myCost());
     } catch {
@@ -607,10 +743,9 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
   const notice = voice && !foreign && elevenIsOff ? ELEVEN_TO_GOOGLE : quota && (!voice || foreign) ? voiceNotice(quota, !foreign) : null;
   const voiceBlocked = Boolean(notice?.blocked);
   const named = geminiOf({ narrator, gemini });
+  const paxaNow = paxaOf({ narrator, gemini, paxa }, paxaOn, foreign ? lang : "th");
   const voiceWord = voice && !foreign ? eleven.find((v) => v.id === voice)?.name ?? "ElevenLabs"
-    : named.name !== GEMINI_DEFAULT[named.sex] ? `เสียง ${named.name}` : narrator === "M" ? "เสียงชาย" : "เสียงหญิง";
-  /** a look's name: ธีมเทศกาล by the festival on */
-  const themeName = (k: ThemeKey) => (k === "festival" && festival ? `ธีม${festival.name}` : THEME_LABELS[k].name);
+    : paxaNow ? `เสียง ${paxaNow.name}` : named.name !== GEMINI_DEFAULT[named.sex] ? `เสียง ${named.name}` : narrator === "M" ? "เสียงชาย" : "เสียงหญิง";
   // the Motion Graphic look: วิดีโอนำเสนอ's in Motion, and สรุป FHC's (owner, 2026-10-17)
   // ลูกเล่นคลิปใหม่ (fx.ts): every look gets the music, so its switch stands apart from the Motion Graphic's chips
   const musicChips = fx ? (
@@ -627,14 +762,14 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
     <div>
       <span className={label}>ธีม</span>
       <div className="flex flex-wrap gap-2">
-        {[...STANDING_THEMES, ...(festival ? ["festival" as const] : [])].map((k) => (
-          <button key={k} type="button" className={chip(theme === k)} onClick={() => pickTheme(k)}>
-            <span aria-hidden className="inline-block h-3.5 w-5 shrink-0 rounded-[3px] border border-black/15" style={{ background: k === "festival" && festival ? VIDEO_FESTIVAL_COLORS[festival.key].ground : THEME_LABELS[k].swatch }} />
-            {themeName(k)}
+        {STANDING_THEMES.map((k) => (
+          <button key={k} type="button" aria-pressed={theme === k} className={chip(theme === k)} onClick={() => pickTheme(k)}>
+            <span aria-hidden className="inline-block h-3.5 w-5 shrink-0 rounded-[3px] border border-black/15" style={{ background: THEME_LABELS[k].swatch }} />
+            {THEME_LABELS[k].name}
           </button>
         ))}
       </div>
-      <p className="mt-1 text-xs text-[var(--ct-mute)]">{theme === "festival" && festival ? `สีและของประดับ${festival.name} คำอวยพร “${festival.greeting}” ด้านบน · กดธีมอื่นเพื่อปิด` : THEME_LABELS[theme].note} · ราคาเท่ากันทุกธีม</p>
+      <p className="mt-1 text-xs text-[var(--ct-mute)]">{THEME_LABELS[theme].note} · ราคาเท่ากันทุกธีม</p>
       <div className="mt-2">
         <span className={label}>น้องโล่</span>
         <div className="flex flex-wrap gap-2">
@@ -689,6 +824,9 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
     what: kind === "fhc" ? "สรุป FHC" : `${product === "GSAVING" ? gsPlanName(gsPlan) : PRODUCTS.find((p) => p.code === product)?.name ?? ""}${foreign ? ` · ${LANG_NAME[lang]}` : ""}`,
     who: kind === "fhc"
       ? fhcPick?.name ?? ""
+      : product === "PA" || product === "GROUP"
+        // no age or sex for PA or a group: the customer's name, if one is typed
+        ? (customer.trim() && length !== "short" ? `คุณ${customer.trim()}` : "ไม่ต้องใส่อายุ เพศ")
       : `${sex === "M" ? "ชาย" : "หญิง"} ${age}${customer.trim() && length !== "short" ? ` · ${foreign ? "" : "คุณ"}${customer.trim()}` : ""}`,
     plan: product === "IHEALTHY"
       ? allOn ? `เทียบ 4 แผน · ${ALL4_MODES.find((m) => m.mode === all4)?.name ?? ""}`
@@ -697,10 +835,23 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
         ? `${source === "sum" ? `บำนาญเดือนละ ${monthly}` : `งบ${source === "month" ? "เดือน" : "ปี"}ละ ${budget}`} · รับ ${pensionStart} · ${pay === "6" ? "จ่าย 6 ปี" : "จ่ายจนรับ"}`
       : product === "LEGACY"
         ? (source === "sum" ? `มรดก ${tier} ล้าน` : `งบ${source === "month" ? "เดือน" : "ปี"}ละ ${budget}`)
+      : product === "CI123"
+        ? (source === "sum" ? `ทุน ${ciSumWords(Number(sum.replace(/[^\d]/g, "")) || 0)}` : `งบ${source === "month" ? "เดือน" : "ปี"}ละ ${budget}`)
+      : product === "CANCER"
+        ? (source === "sum" ? cancerWord(Number(sum.replace(/[^\d]/g, "")) || 0) : `งบ${source === "month" ? "เดือน" : "ปี"}ละ ${budget}`)
+      : product === "PA"
+        ? `${paPicked.plan.name} · อาชีพชั้น ${paCls}`
+      : product === "GROUP"
+        ? `${GROUP_KIND_SHORT[grKind]} ${groupPlanWord(grKind, grFirst)} · ${grAll.length > 1 ? `${grAll.length} กลุ่ม ` : ""}${grTotal.toLocaleString("en-US")} คน`
+      : product === "GSAVING"
+        ? `เบี้ยปีละ ${gsPremium}`
+      : product === "TWELVEPL" || product === "EASYPROTECT"
+        ? `${source === "sum" ? sumWord(Number(sum.replace(/[^\d]/g, "")) || 0) : `งบ${source === "month" ? "เดือน" : "ปี"}ละ ${budget}`} · ${product === "EASYPROTECT" ? 6 : 12} ปี`
       : `${source === "sum" ? sumWord(Number(sum.replace(/[^\d]/g, "")) || 0) : `งบ${source === "month" ? "เดือน" : "ปี"}ละ ${budget}`} · ${termWord(variant)}`,
     look: [
       kind === "quote" && !recipeOn ? ({ short: "สั้น", full: "เต็ม", long: "90 วิ", max: "2 นาที" } as const)[length] : "",
-      kind === "quote" ? (style === "motion" ? "Motion" : style === "chat" && !foreign ? "แชท" : "ปกติ") : themeName(theme),
+      kind === "quote" ? (style === "motion" ? "Motion" : art ? (pickedArt === "whiteboard" ? "ไวท์บอร์ด" : "แอนิเมชัน") : "ปกติ") : THEME_LABELS[theme].name,
+      kind === "quote" && style === "motion" && !recipeOn && theme === "cinematic" ? THEME_LABELS[theme].name : "",
       // the recipe, as the finished clip's card names it
       recipeOn ? (chosen ? RECIPE_NAMES[chosen] : "สุ่มสูตร") : "",
       SIZE_CHOICES.find((c) => c.size === shownSize)?.name.split(" ")[0] ?? "",
@@ -727,6 +878,16 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
         )}
         {kind === "quote" && !allOn && (
           <>
+            {!foreign && <div>
+              <span className={label}>สไตล์</span>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={chip(!art)} onClick={() => pickArt("card")} aria-pressed={!art}>แบบธรรมดา</button>
+                <button type="button" className={chip(art && pickedArt === "stick")} onClick={() => pickArt("stick")} aria-pressed={art && pickedArt === "stick"}>แอนิเมชันแบบใหม่</button>
+                <button type="button" className={chip(art && pickedArt === "whiteboard")} onClick={() => pickArt("whiteboard")} aria-pressed={art && pickedArt === "whiteboard"}>✍️ ไวท์บอร์ด</button>
+              </div>
+              <p className="mt-1 text-xs text-[var(--ct-mute)]">{!art ? "การ์ด รูปครอบครัว และตารางมูลค่า แบบเดียวกับใบเสนอ" : pickedArt === "whiteboard" ? "มือจริงวาดรูปคนลายเส้นบนไวท์บอร์ด เขียนตัวเลขทีละตัวด้วยหมึกดำ น้ำเงิน แดง ตามเสียงพากย์ · แนวตั้งเท่านั้น ราคาเท่าเดิม" : "ตัวการ์ตูนเส้นบนเวทีมืด เล่าเรื่องตามเสียงพากย์ ตัวเลขทองขึ้นตามที่พูด · แนวตั้งเท่านั้น ราคาเท่าเดิม"}</p>
+            </div>}
+            {photoOn && <CustomerPhoto value={photo} onChange={setPhoto} label={label} aiPay={polishPay} />}
             {/* a recipe has its own length: the row folds into the line under การเล่า */}
             {!recipeOn && <div>
               <span className={label}>ความยาว</span>
@@ -739,16 +900,6 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
               </div>
               <p className="mt-1 text-xs text-[var(--ct-mute)]">{LENGTH_CHOICES.find((c) => c.length === length)?.hint}</p>
             </div>}
-            <div>
-              <span className={label}>สไตล์</span>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" className={chip(style === "classic" || (style === "chat" && foreign))} onClick={() => pickStyle("classic")}>แบบปกติ · {priceBaht(prices[videoPriceKey("classic", baseLength)])} บาท</button>
-                <button type="button" className={chip(style === "motion")} onClick={() => pickStyle("motion")}>Motion Graphic · {priceBaht(prices[videoPriceKey("motion", length)])} บาท</button>
-                {/* แชทถาม-ตอบ (owner, 2026-10-20): the customer asks in Thai, so Thai clips only */}
-                {!foreign && <button type="button" className={chip(style === "chat")} onClick={() => pickStyle("chat")}>แชทถาม-ตอบ · {priceBaht(prices[videoPriceKey("chat", baseLength)])} บาท</button>}
-              </div>
-              <p className="mt-1 text-xs text-[var(--ct-mute)]">{style === "motion" ? "ไอคอนและกราฟเคลื่อนไหวอธิบายทีละเรื่อง ใช้เวลาสร้างนานกว่าเล็กน้อย" : style === "chat" && !foreign ? "หน้าจอแชท ลูกค้าถาม ตัวแทนตอบ พร้อมส่งการ์ดราคา ตาราง และนามบัตรในแชท" : "การ์ด รูปครอบครัว และตารางมูลค่า แบบเดียวกับใบเสนอ"}</p>
-            </div>
             {/* one cell, so on a wide screen the fold line stays under the tiles, beside สไตล์ */}
             {tellRow && (
               <div className="space-y-3">
@@ -762,14 +913,14 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
         )}
         {kind === "fhc" && themeChips}
         {kind === "fhc" && musicChips}
-        {!allOn && <SizePicker size={size} pick={pickSize} />}
+        {!allOn && !art && <SizePicker size={size} pick={pickSize} />}
         <VoicePicker
-          id="qv-voice" pick={{ narrator, voice, gemini }} eleven={eleven} extraBaht={priceBaht(prices.elevenExtra)} foreign={foreign}
-          onPick={(p) => { pickVoice(p.voice); if (!p.voice) { pickNarrator(p.narrator); pickGemini(p.gemini); } }}
+          id="qv-voice" pick={{ narrator, voice, paxa, gemini }} eleven={eleven} paxa={paxaOn} lang={foreign ? lang : "th"} extraBaht={priceBaht(prices.elevenExtra)} foreign={foreign}
+          onPick={(p) => { pickVoice(p.voice); if (!p.voice) { pickNarrator(p.narrator); pickPaxa(p.paxa); pickGemini(p.gemini); } }}
           sampleOf={(g) => sampleIn(g, foreign ? lang : "th")}
           note={`${foreign
-            ? `เสียง AI ของ Google พูด ${LANG_NAME[lang]} · เสียง ElevenLabs ซ่อนไว้ เพราะเป็นเสียงคนไทย`
-            : voice ? `เสียงเหมือนคนพูด ใช้เสียงในบัญชี ElevenLabs · +${priceBaht(prices.elevenExtra)} บาท` : "เสียง AI ของ Google ราคาเดิม"} · ครั้งหน้าเปิดมาเป็นค่าเดิมทั้งขั้นนี้`}
+            ? `เสียง AI ของ ${paxaNow ? "Paxa Labs" : "Google"} พูด ${LANG_NAME[lang]} · เสียง ElevenLabs ซ่อนไว้ เพราะเป็นเสียงคนไทย`
+            : voice ? `เสียงเหมือนคนพูด ใช้เสียงในบัญชี ElevenLabs · +${priceBaht(prices.elevenExtra)} บาท` : paxaNow ? PAXA_NOTE : "เสียง AI ของ Google ราคาเดิม"} · ครั้งหน้าเปิดมาเป็นค่าเดิมทั้งขั้นนี้`}
         />
       </div>
     </Step>
@@ -788,9 +939,27 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
         <div className="xl:grid xl:grid-cols-2">
         <div className="min-w-0 xl:pr-5">
         <Step n={1} title="ทำวิดีโอเรื่อง" summary={summary.what} first>
-          <div className="flex flex-wrap gap-2">
-            {PRODUCTS.map((p) => <button key={p.code} type="button" className={chip(kind === "quote" && product === p.code)} onClick={() => { setKind("quote"); pickProduct(p.code); }}>{p.name}</button>)}
-            <button type="button" className={chip(kind === "fhc")} onClick={() => setKind("fhc")}>สรุป FHC</button>
+          {/* one dropdown instead of 15 buttons (owner, 2026-12-17: "อยากได้เป็น drop down") */}
+          <div>
+            <label htmlFor="qv-plan" className={label}>แผน</label>
+            <select
+              id="qv-plan"
+              className={`${field} min-h-11`}
+              value={kind === "fhc" ? PICK_FHC : product}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v === PICK_FHC) { setKind("fhc"); return; }
+                setKind("quote");
+                pickProduct(v as Product);
+              }}
+            >
+              <optgroup label="แผนประกัน">
+                {PRODUCTS.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
+              </optgroup>
+              <optgroup label="อื่นๆ">
+                <option value={PICK_FHC}>สรุป FHC</option>
+              </optgroup>
+            </select>
           </div>
           {kind === "quote" && product === "IHEALTHY" && (
             <div>
@@ -844,6 +1013,11 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
         ) : (
           <>
             <Step n={2} title="ลูกค้า" summary={summary.who}>
+              {product === "PA" ? (
+                <p className="text-xs text-[var(--ct-mute)]">PA ราคาตามแผนและขั้นอาชีพ เท่ากันทุกอายุ ไม่ต้องใส่อายุ เพศ · คลิปไม่บอกอายุ เพศ</p>
+              ) : product === "GROUP" ? (
+                <p className="text-xs text-[var(--ct-mute)]">ประกันกลุ่มเล่าให้เจ้าของกิจการฟัง ราคาตามแผน ลักษณะธุรกิจ และจำนวนพนักงาน ไม่ต้องใส่อายุ เพศ · ชื่อลูกค้าคือชื่อผู้ติดต่อของบริษัท</p>
+              ) : (
               <div className="grid gap-4 @sm:grid-cols-2">
                 <div>
                   <span className={label}>เพศ</span>
@@ -861,6 +1035,7 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
                   </select>
                 </div>
               </div>
+              )}
               {length !== "short" ? (
                 <div>
                   <label htmlFor="qv-customer" className={label}>ชื่อลูกค้า (ไม่บังคับ)</label>
@@ -923,15 +1098,91 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
                   </div>
                 </div>
               )}
-              <div>
-                <span className={label}>เริ่มจาก</span>
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" className={chip(source === "sum")} onClick={() => setSource("sum")}>{product === "IHEALTHY" ? "เลือกแผนเอง" : product === "PENSION" ? "บำนาญต่อเดือน" : product === "LEGACY" ? "ขนาดมรดก" : product === "PLB" ? "ทุน" : product === "GSAVING" ? "เบี้ยต่อปี" : "ทุนประกัน"}</button>
-                  {/* a monthly budget is said as a monthly amount: not offered to an agent who hid the monthly instalment */}
-                  {!hide.includes("monthly") && <button type="button" className={chip(source === "month")} onClick={() => setSource("month")}>{product === "LEGACY" || product === "PLB" ? "งบเดือน" : "งบต่อเดือน"}</button>}
-                  <button type="button" className={chip(source === "year")} onClick={() => setSource("year")}>{product === "LEGACY" || product === "PLB" ? "งบปี" : "งบต่อปี"}</button>
+              {product === "GROUP" ? (
+                <div className="space-y-4">
+                  <div>
+                    <span className={label}>แบบ</span>
+                    <div className="flex flex-wrap gap-2" role="group" aria-label="แบบประกันกลุ่ม">
+                      {(["health", "pa"] as const).map((k) => <button key={k} type="button" aria-pressed={grKind === k} className={chip(grKind === k)} onClick={() => pickGrKind(k)}>{GROUP_KIND_SHORT[k]}</button>)}
+                    </div>
+                    <p className="mt-1 text-xs text-[var(--ct-mute)]">{GROUP_KIND_NAME[grKind]} รับ {PRODUCT_LIMITS[grKind].min.toLocaleString("en-US")}–{PRODUCT_LIMITS[grKind].max.toLocaleString("en-US")} คน (รวมทุกกลุ่ม) · ราคาต่อคนตามจำนวนคนรวม</p>
+                  </div>
+                  <div>
+                    <span className={label}>ลักษณะธุรกิจ</span>
+                    <div className="flex flex-wrap gap-2" role="group" aria-label="ลักษณะธุรกิจ">
+                      {GROUP_BIZ.map((b, i) => <button key={b} type="button" aria-pressed={grFirst.biz === b} className={chip(grFirst.biz === b)} onClick={() => patchGroup({ biz: b })}>ธุรกิจ {i + 1}</button>)}
+                    </div>
+                    {grKind === "health" ? <p className="mt-1 text-xs text-[var(--ct-mute)]">{GI.healthBizTypes.find((b) => b.value === grFirst.biz)?.desc}</p> : null}
+                  </div>
+                  <div>
+                    <label htmlFor="qv-gr-count" className={label}>{grAll.length > 1 ? "จำนวนพนักงาน กลุ่มแรก (คน)" : "จำนวนพนักงาน (คน)"}</label>
+                    <input id="qv-gr-count" className={field} inputMode="numeric" value={grCount} maxLength={4} onChange={(e) => setGrCount(e.target.value.replace(/\D/g, ""))} />
+                  </div>
+                  <div>
+                    <span className={label}>{grKind === "pa" ? "แผนหลัก" : "แผน (นอนโรงพยาบาล)"}</span>
+                    <div className="flex flex-wrap gap-2" role="group" aria-label="แผน">
+                      {[1, 2, 3, 4, 5, 6].map((n) => <button key={n} type="button" aria-pressed={grFirst.plan === n} className={chip(grFirst.plan === n)} onClick={() => patchGroup({ plan: n })}>{grKind === "pa" ? `P${n}` : n}</button>)}
+                    </div>
+                  </div>
+                  <div>
+                    <span className={label}>{grKind === "pa" ? "ค่ารักษาต่ออุบัติเหตุ (ME)" : "ผู้ป่วยนอก (OPD)"}</span>
+                    <div className="flex flex-wrap gap-2" role="group" aria-label={grKind === "pa" ? "ME" : "OPD"}>
+                      <button type="button" aria-pressed={grFirst.rider === undefined} className={chip(grFirst.rider === undefined)} onClick={() => patchGroup({ rider: undefined })}>ไม่มี</button>
+                      {[1, 2, 3, 4, 5, 6].map((n) => (
+                        <button key={n} type="button" aria-pressed={grFirst.rider === n} disabled={n > grFirst.plan + 1} className={`${chip(grFirst.rider === n)} disabled:cursor-not-allowed disabled:opacity-40`} onClick={() => patchGroup({ rider: n })}>
+                          {grKind === "pa" ? GI.paMeCoverLevels[n - 1] : `แผน ${n}`}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="mt-1 text-xs text-[var(--ct-mute)]">{grKind === "pa" ? "ME" : "OPD"} สูงกว่าแผนหลักได้ไม่เกิน 1 แผน · ไม่มี{grKind === "pa" ? " ME คลิปไม่มีฉากค่ารักษา" : " OPD คลิปไม่มีฉากผู้ป่วยนอก"}</p>
+                  </div>
+                  {grAll.length > 1 ? (
+                    <div className="rounded-lg border border-[var(--ct-line)] p-3 text-xs text-[var(--ct-mute)]">
+                      <p>จากหน้าประกันกลุ่ม: อีก {grAll.length - 1} กลุ่ม · รวม {grAll.length} กลุ่ม {grTotal.toLocaleString("en-US")} คน · คลิปเล่าแผนของกลุ่มแรก และบอกจำนวนคนกับยอดรวมทั้งบริษัท</p>
+                      <button type="button" className="mt-2 underline" onClick={() => setGrGroups((was) => [was[0]])}>ใช้กลุ่มแรกกลุ่มเดียว</button>
+                    </div>
+                  ) : null}
                 </div>
-              </div>
+              ) : product === "PA" ? (
+                <div className="space-y-4">
+                  <div>
+                    <span className={label}>แบบ</span>
+                    <div className="flex flex-wrap gap-2" role="group" aria-label="แบบ PA">
+                      {PA_FAMILIES.map((x) => <button key={x.id} type="button" aria-pressed={paPicked.family.id === x.id} className={chip(paPicked.family.id === x.id)} onClick={() => pickPaFamily(x.id)}>{x.name}</button>)}
+                    </div>
+                    <p className="mt-1 text-xs text-[var(--ct-mute)]">{paPicked.family.tagline} · รับอายุ {paPicked.family.ageMin === 0 ? "แรกเกิด" : paPicked.family.ageMin}–{paPicked.family.ageMax} ปี</p>
+                  </div>
+                  <div>
+                    <span className={label}>แผน · ทุนอุบัติเหตุ</span>
+                    <div className="flex flex-wrap gap-2" role="group" aria-label="แผน PA">
+                      {paPicked.family.plans.map((x) => (
+                        <button key={x.code} type="button" aria-pressed={paCode === x.code} className={chip(paCode === x.code)} onClick={() => pickPaPlan(x.code)}>
+                          {`${x.name.replace(/^(Classic|Platinum|Max) /, "")} · ${paPlanWord(x.death)}`}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <span className={label}>ขั้นอาชีพ</span>
+                    <div className="flex flex-wrap gap-2" role="group" aria-label="ขั้นอาชีพ">
+                      {paClassesTaken(paPicked.plan).map((c) => <button key={c} type="button" aria-pressed={paCls === c} className={chip(paCls === c)} onClick={() => setPaCls(c)}>ชั้น {c}</button>)}
+                    </div>
+                    <p className="mt-1 text-xs text-[var(--ct-mute)]">{paPicked.plan.name} รับขั้นอาชีพ {paClassesTaken(paPicked.plan).join(", ")} · ขั้น 4 ไม่รับทุกแบบ{paPicked.family.id === "max" ? " · Max ไม่มีค่ารักษาและชดเชยรายสัปดาห์ คลิปจึงมี 5 ฉาก" : paPicked.family.id === "classic" ? " · Classic ไม่มีชดเชยรายสัปดาห์" : ""}</p>
+                  </div>
+                </div>
+              ) : (<>
+              {/* Global Savings is paid once a year and its premium is typed as it is: no budget to start from (owner, 2026-12-20) */}
+              {product !== "GSAVING" && (
+                <div>
+                  <span className={label}>เริ่มจาก</span>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" className={chip(source === "sum")} onClick={() => setSource("sum")}>{product === "IHEALTHY" ? "เลือกแผนเอง" : product === "PENSION" ? "บำนาญต่อเดือน" : product === "LEGACY" ? "ขนาดมรดก" : product === "PLB" ? "ทุน" : "ทุนประกัน"}</button>
+                    {/* a monthly budget is said as a monthly amount: not offered to an agent who hid the monthly instalment */}
+                    {!hide.includes("monthly") && <button type="button" className={chip(source === "month")} onClick={() => setSource("month")}>{product === "LEGACY" || product === "PLB" ? "งบเดือน" : "งบต่อเดือน"}</button>}
+                    <button type="button" className={chip(source === "year")} onClick={() => setSource("year")}>{product === "LEGACY" || product === "PLB" ? "งบปี" : "งบต่อปี"}</button>
+                  </div>
+                </div>
+              )}
               {product === "LEGACY" && source === "sum" && (
                 <div>
                   <span className={label}>ขนาดมรดก</span>
@@ -952,7 +1203,9 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
                       <p className="mt-1 text-xs text-[var(--ct-mute)]">{product === "IHEALTHY" ? "ระบบเลือกแผนที่วงเงินสูงสุดที่เบี้ยไม่เกินงบ" : product === "PENSION" ? "ระบบคิดทุนจากงบนี้ ด้วยเครื่องคิดเดียวกับหน้า บำนาญ 95"
                         : product === "LEGACY" ? "ระบบเลือกขนาดมรดกที่ใหญ่ที่สุดที่ค่าใช้จ่ายปีแรกไม่เกินงบ · รายเดือนขั้นต่ำ 1,000 บาท"
                         : product === "PLB" ? "ระบบเลือกทุนสูงสุด (ตามขั้นของหน้า Protection Life) ที่ค่าใช้จ่ายไม่เกินงบ ในระยะที่เลือก · รายเดือนขั้นต่ำ 1,000 บาท"
-                        : product === "GSAVING" ? "แบบนี้จ่ายรายปี งบต่อเดือนคิดเป็นเบี้ยปีละ 12 เท่า · ขั้นต่ำปีละ 20,000 บาท" : "ระบบเลือกทุนสูงสุด (ทีละ 50,000) ที่เบี้ยไม่เกินงบ"}</p>
+                        : product === "CI123" ? "ระบบเลือกทุน CI 123 สูงสุด (ตามขั้นของหน้า CI 123) ที่ยอดออมปีแรกไม่เกินงบ · รายเดือนขั้นต่ำ 1,000 บาท"
+                        : product === "CANCER" ? "ระบบเลือกแพ็กสูงสุด (ตามแพ็กของหน้าประกันมะเร็ง) ที่ยอดออมปีแรกไม่เกินงบ · รายเดือนขั้นต่ำ 1,000 บาท"
+                        : product === "TWELVEPL" || product === "EASYPROTECT" || product === "LIFETREASURE" ? `ระบบเลือกทุนสูงสุด (ตามขั้นของหน้า ${product === "TWELVEPL" ? "12PL" : product === "EASYPROTECT" ? "Easy Protect 6" : "Life Treasure"}) ที่เบี้ยไม่เกินงบ${product === "LIFETREASURE" ? " ในระยะจ่ายที่เลือก" : ""}` : "ระบบเลือกทุนสูงสุด (ทีละ 50,000) ที่เบี้ยไม่เกินงบ"}</p>
                     </div>
                   ) : product === "PENSION" ? (
                     <div>
@@ -966,6 +1219,22 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
                       <input id="qv-gs-premium" inputMode="numeric" className={field} value={gsPremium} onChange={(e) => setGsPremium(money(e))} />
                       <p className="mt-1 text-xs text-[var(--ct-mute)]">ขั้นต่ำ 20,000 · {gsPlanTerms(gsPlan)}</p>
                     </div>
+                  ) : product === "CI123" ? (
+                    <div>
+                      <span className={label}>ทุน CI 123</span>
+                      <div className="flex flex-wrap gap-2">
+                        {CI123_SUMS.map((n) => <button key={n} type="button" className={chip(Number(sum.replace(/[^\d]/g, "")) === n)} onClick={() => setSum(n.toLocaleString("en-US"))}>{ciSumWords(n)}</button>)}
+                      </div>
+                      <p className="mt-1 text-xs text-[var(--ct-mute)]">คู่แบบหลัก Life Protect x2 ทุน 150,000 · รับอายุแรกเกิด–75 ปี</p>
+                    </div>
+                  ) : product === "CANCER" ? (
+                    <div className="@sm:col-span-2">
+                      <span className={label}>แพ็กประกันมะเร็ง</span>
+                      <div className="flex flex-wrap gap-2">
+                        {CANCER_SUMS.map((n) => <button key={n} type="button" className={chip(Number(sum.replace(/[^\d]/g, "")) === n)} onClick={() => setSum(n.toLocaleString("en-US"))}>{cancerWord(n)}</button>)}
+                      </div>
+                      <p className="mt-1 text-xs text-[var(--ct-mute)]">ทุนมะเร็ง · ชดเชยนอนโรงพยาบาลต่อวัน · คู่แบบหลัก Life Protect x2 · รับอายุแรกเกิด–{ages.CANCER.max} ปี</p>
+                    </div>
                   ) : product === "PLB" ? (
                     <div>
                       <span className={label}>ทุนประกัน</span>
@@ -978,7 +1247,7 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
                     <div>
                       <label htmlFor="qv-sum" className={label}>ทุนประกัน (บาท)</label>
                       <input id="qv-sum" inputMode="numeric" className={field} value={sum} onChange={(e) => setSum(money(e))} />
-                      <p className="mt-1 text-xs text-[var(--ct-mute)]">ทีละ 50,000</p>
+                      <p className="mt-1 text-xs text-[var(--ct-mute)]">{product === "LIFEPROTECT" ? "150,000 – 50,000,000 ใส่ได้ทุกบาท เหมือนหน้า Life Protect" : product === "EASYPROTECT" ? "500,000 – 10,000,000 ทีละแสน เกิน 3 ล้านทีละห้าแสน · รับอายุ 0–80 ปี" : product === "LIFETREASURE" ? "10,000,000 – 50,000,000 ทีละล้าน เกิน 30 ล้านทีละ 5 ล้าน · รับอายุ 0–70 ปี" : product === "TWELVEPL" ? "100,000 – 50,000,000 เหมือนหน้า 12PL · รับอายุ 0–60 ปี" : "ทีละ 50,000"}</p>
                     </div>
                   )}
                   {termed(product) && (
@@ -991,6 +1260,7 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
                   )}
                 </div>
               )}
+              </>)}
               {product === "GSAVING" && (
                 <div>
                   <span className={label}>แบบ</span>
@@ -1006,6 +1276,24 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
                     {GS_RATE_CHOICES.map((r) => <button key={r} type="button" aria-pressed={gsRate === r} className={chip(gsRate === r)} onClick={() => setGsRate(r)}>{gsRateWord(r)}</button>)}
                   </div>
                   <p className="mt-1 text-xs text-[var(--ct-mute)]">ใช้กับโบนัสในฉากที่ 4 และเสียง · ส่วนการันตีเท่าเดิมทุกค่า · คลิปบอกว่า “ประมาณ” และ “ไม่การันตี” ทุกครั้ง</p>
+                </div>
+              )}
+              {product === "TWELVEPL" && (
+                <div>
+                  <span className={label}>เงินปันผลในคลิป (ไม่การันตี)</span>
+                  <div className="flex flex-wrap gap-2" role="group" aria-label="เงินปันผลในคลิป">
+                    {TP_DIVIDENDS.map((x) => <button key={x.value} type="button" aria-pressed={dividend === x.value} className={chip(dividend === x.value)} onClick={() => setDividend(x.value)}>{x.name}</button>)}
+                  </div>
+                  <p className="mt-1 text-xs text-[var(--ct-mute)]">คลิปบอกว่า “ประมาณ” และ “ไม่การันตี” ทุกครั้ง · ส่วนการันตีเท่าเดิมทุกตัวเลือก</p>
+                </div>
+              )}
+              {product === "TWELVEPL" && tpRiderMenu && (
+                <div className="space-y-1">
+                  <LpRiderPicker
+                    menu={tpRiderMenu} age={Number(age)} value={riders} onChange={setRiders}
+                    baseSum={source === "sum" ? Number(sum.replace(/[^\d]/g, "")) || undefined : undefined}
+                  />
+                  {riders && ok?.riders && <p className="text-xs text-[var(--ct-mute)]">ในคลิป: {ok.riders}</p>}
                 </div>
               )}
               {product === "LIFEPROTECT" && riderMenu && (
@@ -1106,7 +1394,7 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
         {kind === "quote" && !foreign && !allOn && !recipeOn && (
           <Step n={4} title="โจทย์การเล่า" summary={summary.brief}>
             <StoryBrief
-              brief={brief} setBrief={setBrief} stories={ok?.stories ?? []} longClip={length === "long" || length === "max"}
+              brief={brief} setBrief={setBrief} stories={ok?.stories ?? []} stage={ok?.stage} longClip={length === "long" || length === "max"}
               script={script} setLines={(l: WrittenLines) => setScript((was) => (was ? { ...was, lines: l } : was))}
               busy={scriptBusy} rewritesLeft={rewrites} onPreview={(again) => void showScript(again)} error={scriptError}
             />
@@ -1127,6 +1415,10 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
               {error.contact && <Link href="/studio/account" className="font-medium underline">ไปที่บัญชีของฉัน</Link>}
             </p>
           )}
+          {/* why the button is off, beside it: the price box that also says so may be scrolled away (owner, 2026-11-20) */}
+          {kind === "quote" && !error && preview && "error" in preview && (
+            <p role="alert" className="rounded-lg bg-[var(--ct-alert-bg)] px-3 py-2 text-sm text-[var(--ct-alert)]">{preview.error}</p>
+          )}
           {notice && (
             <p role="status" className={notice.ok ? "rounded-lg bg-[var(--ct-soft)] px-3 py-2 text-sm text-[var(--ct-accent)]" : "rounded-lg border border-[var(--ct-warn-line)] bg-[var(--ct-warn-bg)] px-3 py-2 text-sm text-[var(--ct-warn-ink)]"}>
               {notice.text}
@@ -1143,18 +1435,19 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
           )}
           <p className="hidden text-xs text-[var(--ct-mute)] xl:block">ใช้เวลาประมาณ 1–2 นาที ปิดหน้านี้ได้ คลิปจะขึ้นบนโต๊ะ</p>
           </div>
+          {pressing.dup && <DuplicateAsk words={pressing.dup} onNo={pressing.clearDup} onAgain={() => void make(true)} />}
           <button
-            type="button" onClick={make} disabled={busy || (kind === "fhc" ? !fhcPick : !ok) || Boolean(line?.blocked) || voiceBlocked}
-            className="w-full rounded-lg bg-[var(--ct-solid)] px-5 py-2.5 text-sm font-medium text-[var(--ct-solid-ink)] hover:opacity-90 disabled:opacity-50"
+            type="button" onClick={() => void make()} disabled={busy || pressing.started || Boolean(pressing.dup) || (kind === "fhc" ? !fhcPick : !ok) || Boolean(line?.blocked) || voiceBlocked}
+            className={`w-full rounded-lg bg-[var(--ct-solid)] px-5 py-2.5 text-sm font-medium text-[var(--ct-solid-ink)] hover:opacity-90 disabled:opacity-50 ${pressing.started ? STARTED_TONE : ""}`}
           >
-            {busy ? "กำลังเริ่ม…" : "สร้างวิดีโอ"}
+            {pressWords(busy, pressing.started, "สร้างวิดีโอ")}
           </button>
           <p className="hidden text-xs text-[var(--ct-mute)] lg:block xl:hidden">ใช้เวลาประมาณ 1–2 นาที ปิดหน้านี้ได้ คลิปจะขึ้นบนโต๊ะ</p>
         </div>
       </aside>
 
       <section aria-label="วิดีโอที่สร้างแล้ว" className="studio-desk min-w-0 rounded-xl border border-[var(--ct-hair)] p-3 lg:min-h-[70dvh] lg:self-stretch">
-        <ClipList items={items} setItems={setItems} pages={pages} />
+        <ClipList board="quote" items={items} setItems={setItems} pages={pages} />
       </section>
     </div>
   );

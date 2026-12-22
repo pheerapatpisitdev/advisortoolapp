@@ -1,0 +1,5 @@
+# คลังรูปไวท์บอร์ด lives in ins_wb_art and the quote-video bucket (seed.test.ts puts it there); these are its working copies
+raw/
+raw-old/
+art/
+strokes/

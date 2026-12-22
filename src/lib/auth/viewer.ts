@@ -13,7 +13,7 @@ import { sessionNotBefore } from "./epoch";
 import { CALC_PATHS, type CalcPath } from "./calc-paths";
 import { safeNext } from "./next";
 import { printing } from "./print-pass";
-import { admitAgent, refusalOf } from "./special";
+import { admitAgent, hasFreeUse, refusalOf, withFreeUse } from "./special";
 import { readSession } from "./session";
 
 export type { Perm, Viewer } from "./access";
@@ -125,11 +125,11 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
   if (!session) return null;
   // the บัญชีสาธิต (2026-11-11): no UnitOS row and no sign-out stamp, since its customers share it
   if (session.agentId === DEMO_ID) return admitDemo(await demoRow(), session.issuedAt);
-  const [agent, staff, notBefore] = await Promise.all([
-    agentById(session.agentId), staffRow(session.agentId), sessionNotBefore(session.agentId),
+  const [agent, staff, notBefore, free] = await Promise.all([
+    agentById(session.agentId), staffRow(session.agentId), sessionNotBefore(session.agentId), hasFreeUse(session.agentId),
   ]);
   if (notBefore !== null && session.issuedAt < notBefore) return null;
-  if (agent) return admitAgent((await movedToKingclub(agent)) ?? agent, staff, session.issuedAt);
+  if (agent) return withFreeUse(await admitAgent((await movedToKingclub(agent)) ?? agent, staff, session.issuedAt), free);
   // not UnitClub's: a member who signed up here (owner, 2026-10-01), the Super Admin
   // (2026-10-15), Bluewealth's agent (2026-10-24), KingClub's (2026-11-11), or nobody. The two
   // other projects are asked last, so nobody else's request waits on them
@@ -138,8 +138,25 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
   const superAdmin = await superAdminById(session.agentId);
   if (superAdmin) return admitSuper(superAdmin, session.issuedAt);
   const outside = await outsideAgentById(session.agentId);
-  return outside ? admitAgent(outside, staff, session.issuedAt) : null;
+  return outside ? withFreeUse(await admitAgent(outside, staff, session.issuedAt), free) : null;
 });
+
+/**
+ * An agent or member as the app would see them signed in now, by id, with no session: for work
+ * started outside a browser — a clip ordered in the agent's own LINE chat, linked by เชื่อม LINE
+ * ของฉัน (src/lib/line/clip-order-run.ts). The same rows decide as getViewer's: an agent removed in
+ * UnitOS, a closed room or a locked tier is null. Never the บัญชีสาธิต or the Super Admin.
+ */
+export async function viewerOfAgent(agentId: string): Promise<Viewer | null> {
+  if (agentId === DEMO_ID) return null;
+  const now = Date.now();
+  const [agent, staff, free] = await Promise.all([agentById(agentId), staffRow(agentId), hasFreeUse(agentId)]);
+  if (agent) return withFreeUse(await admitAgent((await movedToKingclub(agent)) ?? agent, staff, now), free);
+  const member = await memberById(agentId);
+  if (member) return admitMember(member, now);
+  const outside = await outsideAgentById(agentId);
+  return outside ? withFreeUse(await admitAgent(outside, staff, now), free) : null;
+}
 
 /**
  * Why a session that no longer lets anybody in was turned away, when it is for UnitClub's tier
@@ -191,9 +208,9 @@ const under = (next: string, path: string) => next === path || next.startsWith(`
 
 /**
  * the pages an outside member needs a live pass for: หน้าหลัก, ถาม AI and Studio (owner,
- * 2026-10-13; /ask since 2026-10-14), and the calculators (2026-10-20)
+ * 2026-10-13; /ask since 2026-10-14), the calculators (2026-10-20) and โรงพยาบาลในเครือ (2026-11-25)
  */
-const passPage = (next: string) => ["/home", "/ask", "/studio", ...CALC_PATHS].some((p) => under(next, p));
+const passPage = (next: string) => ["/home", "/ask", "/studio", "/hospitals", ...CALC_PATHS].some((p) => under(next, p));
 
 /** สมัครสมาชิก: where a member gives their name and สำนักงาน before anything else (owner, 2026-10-27) */
 export const PROFILE_PAGE = "/signup";

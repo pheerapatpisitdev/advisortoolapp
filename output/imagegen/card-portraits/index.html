@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ภาพประกอบตามช่วงวัย · Advisor Tool</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#132f40;background:#f7f6f1;font:16px/1.55 "Thonburi","Leelawadee UI",sans-serif}main{max-width:1130px;margin:auto;padding:28px 5% 64px}header,nav,.row,.sizes{display:flex;align-items:center;justify-content:space-between;gap:12px}header{border-bottom:2px solid;padding-bottom:12px}small,header{font:600 12px/1.6 "Avenir Next",sans-serif;letter-spacing:.16em}header strong{font:italic bold 22px Georgia;letter-spacing:-.04em}section{display:grid;grid-template-columns:1fr 1fr;background:white;margin:30px 0 44px}article{padding:clamp(16px,4vw,48px)}h1{font-size:clamp(24px,3.2vw,38px);line-height:1.4;margin:6px 0 10px}p{color:#526778;margin:0 0 20px}input,button,select{font:inherit;accent-color:#126657;color:inherit;cursor:pointer}button,select,input[type=number]{background:white;border:1px solid #cad3d3;padding:8px 12px;border-radius:6px}button:hover,button[aria-pressed=true]{border-color:#126657;color:#126657;background:#edf8f5}nav{flex-wrap:wrap;margin-top:16px}nav button{flex:1;font-size:14px;white-space:nowrap}.row>*{flex:1}select,input[type=number]{width:100%;display:block;margin-top:5px}input[type=range]{width:100%;margin:18px 0}.sizes{justify-content:start;align-items:end;font-size:12px;color:#536675;gap:28px}figure{margin:0;text-align:center}img{display:block;margin:auto}aside{display:flex;align-items:center;justify-content:center;flex-direction:column;padding:26px 12px;gap:18px}aside img{width:100%;max-width:394px}a{color:#126657;text-underline-offset:5px}h2{font-size:21px;margin-bottom:10px}#grid{display:grid;grid-template-columns:repeat(5,1fr);gap:16px 12px}#grid img{width:100%;margin-bottom:10px}#grid a{text-decoration:none;color:#18394a;font-size:14px}#grid a:hover{text-decoration:underline}#grid span{font:italic 17px Georgia;color:#896d37}#match{font-weight:bold}footer{margin-top:30px;border-top:1px solid #bccac8;padding-top:16px;font-size:14px}@media(max-width:740px){section{grid-template-columns:1fr}#grid{grid-template-columns:repeat(2,1fr)}aside{padding-top:0}aside img{max-width:246px}header{font-size:10px}article{padding:20px}main{padding-top:12px}}
+
+#frame{width:min(100%,360px);aspect-ratio:700/540;overflow:hidden;outline:1px solid #e8edec}
+#hero{width:100%;height:100%;object-fit:contain;transform-origin:center 22%;max-width:none}
+aside{gap:12px}#actual{font-size:22px}#ratio{max-width:240px}
+.zoom{font-size:14px;color:#526778}.zoom input{vertical-align:middle}
+#match{color:#126657;margin-bottom:12px}
+#grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:740px){#grid{grid-template-columns:repeat(2,minmax(0,1fr))}#frame{width:80%}section{grid-template-columns:minmax(0,1fr)}nav button{padding:7px}#grid a{font-size:13px}}
+</style>
+<main><header><strong>Advisor Tool</strong> PORTRAIT STUDY &nbsp; / &nbsp; 21</header>
+<section><article><small>CLASSIC VIDEO</small><h1>ภาพประกอบตามช่วงวัย</h1><p>เลือกเพศและอายุผู้เอาประกันตั้งแต่ 0–70 ปี เพื่อดูภาพสำหรับฉากเปิดวิดีโอแบบปกติ</p>
+<div class="row"><label>เพศ<select id="sex"><option value="m">ชาย</option><option value="f">หญิง</option><option value="">ไม่ระบุ</option></select></label><label>อายุ (ปี)<input type="number" id="age" min="0" max="70" value="35" inputmode="numeric"></label></div>
+<nav><button data-example="m35">ชาย 35 ปี</button><button data-example="f60">หญิง 60 ปี</button></nav>
+<input aria-label="เลื่อนอายุ" id="slider" type="range" min="0" max="70" value="35">
+<div id="match" aria-live="polite"></div>
+<div class="sizes"><figure><img id="sm" width="68" height="68" alt="">มือถือ · 68 px</figure><figure><img id="md" width="96" height="96" alt="">จอใหญ่ · 96 px</figure></div>
+</article><aside><small>ตัวอย่างกรอบภาพในวิดีโอ</small><div id="frame"><img id="hero" alt=""></div><strong id="actual"></strong><label class="zoom"><input id="zoom" type="checkbox"> จำลองซูม 12% เมื่อจบฉาก</label><select id="ratio" aria-label="สัดส่วนวิดีโอ"><option value="700/540">วิดีโอแนวตั้ง · 9∶16</option><option value="460/560">วิดีโอจัตุรัส · 1∶1</option><option value="760/620">วิดีโอแนวนอน · 16∶9</option></select><a id="file" download>ดาวน์โหลดภาพ JPG</a></aside></section>
+<h2>ภาพทั้งหมด</h2><p>กดที่ภาพเพื่อเปิดไฟล์ต้นฉบับ PNG</p>
+<div id="grid"></div><footer>ภาพบุคคลสมมติที่สร้างด้วย AI สำหรับประกอบการนำเสนอ · ภาพทารกใช้ร่วมกันทั้งสองเพศ หากข้อมูลไม่ครบจะใช้ภาพครอบครัวเดิม ช่วงวัยที่แบ่งไว้ใช้เลือกภาพเท่านั้น</footer></main>
+<script>
+const items=[{"id":"01-family","th":"ครอบครัวมีลูกเล็ก"},{"id":"02-first-home","th":"คู่รักเริ่มสร้างบ้าน"},{"id":"03-newborn","th":"พ่อแม่มือใหม่"},{"id":"04-mother-daughter","th":"แม่ดูแลลูก"},{"id":"05-father-son","th":"พ่อวางแผนอนาคตให้ลูก"},{"id":"06-m-18","th":"ชาย 18–29 ปี"},{"id":"07-f-18","th":"หญิง 18–29 ปี"},{"id":"08-m-30","th":"ชาย 30–39 ปี"},{"id":"09-f-30","th":"หญิง 30–39 ปี"},{"id":"10-m-40","th":"ชาย 40–49 ปี"},{"id":"11-f-40","th":"หญิง 40–49 ปี"},{"id":"12-m-50","th":"ชาย 50–59 ปี"},{"id":"13-f-50","th":"หญิง 50–59 ปี"},{"id":"14-m-60","th":"ชาย 60–70 ปี"},{"id":"15-f-60","th":"หญิง 60–70 ปี"},{"id":"16-m-02","th":"เด็กชาย 2–5 ปี"},{"id":"17-f-02","th":"เด็กหญิง 2–5 ปี"},{"id":"18-m-06","th":"เด็กชาย 6–11 ปี"},{"id":"19-f-06","th":"เด็กหญิง 6–11 ปี"},{"id":"20-m-12","th":"วัยรุ่นชาย 12–17 ปี"},{"id":"21-f-12","th":"วัยรุ่นหญิง 12–17 ปี"}]
+const get=id=>document.getElementById(id)
+for(const {id,th} of [items[2],...items.slice(15),...items.slice(5,15),items[0],items[1],items[3],items[4]]){
+ const a=document.createElement('a')
+ a.href='originals/'+id+'.png'
+ a.innerHTML='<img alt="'+th+'" src="jpg/'+id+'.jpg"><span>'+id.slice(0,2)+'</span> &nbsp;'+th
+ get('grid').append(a)
+}
+function update(){
+ const a=get('age').valueAsNumber,s=get('sex').value
+ const valid=Number.isInteger(a)&&a>=0&&a<=70
+ if(valid)get('slider').value=a
+ const lo=[60,50,40,30,18,12,6,2].find(n=>a>=n)
+ const current=valid && (a<2 ? items[2] : s && items.find(i=>i.id.endsWith('-'+s+'-'+String(lo).padStart(2,'0'))))
+ const path=current?'jpg/'+current.id+'.jpg':'family.jpg'
+ get('match').textContent=current ? (a<2 ? 'ทารก 0–1 ปี · ใช้ภาพร่วมกัน' : current.th) : valid?'ไม่ระบุเพศ · ใช้ภาพครอบครัวเดิม':'กรอกอายุเต็มปีตั้งแต่ 0 ถึง 70 ปี'
+ get('actual').textContent=valid ? (s==='m'?'ชาย ':s==='f'?'หญิง ':'')+'อายุ '+a+' ปี' : 'ยังไม่ได้ระบุอายุ'
+ get('hero').alt=get('match').textContent
+ for(const id of ['hero','sm','md'])get(id).src=path
+ get('file').href=path
+ for(const b of document.querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.example===s+a)
+}
+get('ratio').onchange=e=>get('frame').style.aspectRatio=e.target.value
+get('zoom').onchange=e=>get('hero').style.transform=e.target.checked?'scale(1.12)':'none'
+get('sex').onchange=get('age').oninput=update
+get('slider').oninput=e=>{get('age').value=e.target.value;update()}
+for(const b of document.querySelectorAll('button'))b.onclick=()=>{get('sex').value=b.dataset.example[0];get('age').value=b.dataset.example.slice(1);update()}
+update()
+</script></html>

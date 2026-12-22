@@ -34,3 +34,14 @@
 @media print {
   .gs-tool [style*="background"] { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
+
+/* Both the bars and their rate labels scroll as one unit. Each track must
+   accommodate the widest unbroken total, including thousands separators. */
+.gs-chart-width {
+  width: min-content;
+  min-width: 100%;
+}
+
+.gs-bars {
+  grid-template-columns: repeat(5, minmax(max-content, 1fr));
+}

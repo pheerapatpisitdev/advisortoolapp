@@ -3,6 +3,8 @@ import { join } from "node:path";
 import type React from "react";
 import { Children, cloneElement, Fragment, isValidElement, type ReactElement, type ReactNode } from "react";
 import { myColorPalette, QUOTE_VIDEO_COLORS as C, VIDEO_FESTIVAL_COLORS, VIDEO_THEME_COLORS, type MyColor, type VideoThemePalette } from "@/lib/card-theme";
+import { frameRoom } from "@/lib/prompt-story/stage/layouts";
+import { stagePalette } from "@/lib/prompt-story/stage/palette";
 import { abs, MOTION_BG_H, setPenMode } from "./motion";
 import { clearOf, holdsText, layer, mute, ownText } from "./pen-layers";
 import type { FestivalKey } from "./festival";
@@ -115,6 +117,8 @@ function ground(p: Palette, raw: string, s: Surface): string {
     case GOLD: return p.fill;
     case WHITE: return p.card;
     case NAVY: return s === "fill" ? p.onFill : p.ink;
+    case RED: return p.statusFill?.red ?? p.red;
+    case GREEN: return p.statusFill?.green ?? p.green;
     default: return ink(p, raw, s);
   }
 }
@@ -145,7 +149,8 @@ function repaint(node: ReactNode, p: Palette, under: Surface, st: Turn = { note:
   const kids = props.children as ReactNode;
   if ((el.type as unknown) === Fragment) return cloneElement(el, {}, ...Children.toArray(kids).map((k) => repaint(k, p, under, st)));
   const style = props.style as Record<string, unknown> | undefined;
-  const own = surfaceOf(style?.background ?? style?.backgroundColor, under);
+  // A caption can sit on a colored SVG shape even when its own HTML background is transparent.
+  const own = props["data-quote-surface"] === "fill" ? "fill" : surfaceOf(style?.background ?? style?.backgroundColor, under);
   const next: Record<string, unknown> = {};
   let tape = false;
   if (style) {
@@ -245,6 +250,10 @@ const texture = () => (paperFile ??= readFile(join(process.cwd(), "public/collag
 export async function themeBackground(t: ThemeKey, size: { w: number; h: number }, bgH: number, look?: LookOf): Promise<ReactNode | null> {
   const p = paletteOf(t, look);
   if (!p) return null;
+  if (t === "cinematic") {
+    const pal = stagePalette("cinematic");
+    return <div style={{ display: "flex", width: size.w, height: bgH, background: pal.backdrop ?? pal.ground }} />;
+  }
   if (p.texture) {
     const paper = await texture();
     return (
@@ -282,6 +291,9 @@ export async function themeBackground(t: ThemeKey, size: { w: number; h: number 
  * screen the scene sits in. The header above it and the subtitle below it stay on the ground. Nothing for the others.
  */
 export function themeBack(t: ThemeKey | undefined, w: number, h: number, look?: LookOf): ReactNode {
+  if (t === "cinematic") {
+    return frameRoom(stagePalette("cinematic"), w === h ? "square" : w > h ? "landscape" : "portrait");
+  }
   const p = paletteOf(t, look);
   if (!p?.glass) return null;
   const portrait = h > w;

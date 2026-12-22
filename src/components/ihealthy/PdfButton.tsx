@@ -24,12 +24,14 @@ const onPhone = () => window.matchMedia("(pointer: coarse)").matches;
  * usually ends with the file ready and the button asking for a second one.
  */
 export function PdfButton(
-  { path, filename, className, words }: {
+  { path, filename, className, words, print = () => window.print() }: {
     /** the PDF route's address for the arrangement on screen; none where no price is shown */
     path?: string;
     filename: string;
     className: string;
     words: { idle: string; making: string; ready: string; failed: string };
+    /** a computer's own print dialog, with the page this button is for already in place */
+    print?: () => void;
   },
 ) {
   const [state, setState] = useState<State>({ at: "idle" });
@@ -54,7 +56,7 @@ export function PdfButton(
 
   const click = async () => {
     if (!path || !onPhone()) {
-      window.print();
+      print();
       return;
     }
     if (state.at === "making") return;

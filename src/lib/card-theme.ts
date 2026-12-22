@@ -182,7 +182,7 @@ export const NOTE_BUBBLE = {
 export const NOTE_BIG = 36 / 32;
 
 /** Bump when a card gains or removes visible content without changing its palette. */
-const DRAWING_REVISION = "29";
+const DRAWING_REVISION = "31";
 
 /** The fingerprint of the palette and layout this card will be drawn in. */
 export function cardVersionFor(): string {
@@ -292,6 +292,29 @@ export const QUOTE_VIDEO_COLORS = {
   motionBluePen: "#8cc4ff",
   coinSide: "#e8b923",
   coinTop: "#ffe680",
+  /* แบบปกติ's life road (owner, 2026-12-17): the empty track, and the years the plan pays out in gold */
+  roadTrack: "#e3e6ee",
+  roadGive: "#e0a800",
+} as const;
+
+/**
+ * วิดีโอนำเสนอ's แอนิเมชันแบบใหม่ (owner, 2026-12-17: "ใช้แนวนี้ต่อ", "ปรับใช้ทุกประกันได้เลยไหมครับ"; quote-video/stick.tsx):
+ * a black stage under a spotlight, the figure and the words in warm white, one gold for what the plan gives
+ */
+export const STICK_COLORS = {
+  ink: "#F3EFE6",
+  gold: "#F4B740",
+  goldDeep: "#7a5512",
+  onGold: "#1a1408",
+  dim: "#3A3D45",
+  mute: "#8C8F98",
+  soft: "#C9C6BE",
+  faint: "#5d6068",
+  stageTop: "#15171C",
+  stageEdge: "#040506",
+  black: "#000000",
+  cone: "#fff5e0",
+  pool: "#fff2d6",
 } as const;
 
 /** iHealthy Ultra's plan colours (the company's sheet, as /ihealthy-ultra's theme.css has them), for วิดีโอเทียบ 4 แผน */
@@ -402,6 +425,20 @@ export const STORY_CLIP_COLORS = {
   bpAmber: "#ffd27a",
   bpMuted: "#a9c8ee",
   bpSub: "#0f3d78",
+  /* โมชันกราฟิก (owner, 2026-11-26, prompt-story design "motion"): navy ground and gradient, cream card, gold, coral, teal, ink, grey, the quieter words, the subtitle's scrim */
+  mgNavy: "#06235f",
+  mgNavy2: "#0d3a8c",
+  mgCream: "#fbf6ec",
+  mgDot: "rgba(6,35,95,0.09)",
+  mgGold: "#f2c75c",
+  mgCoral: "#e4572e",
+  mgRed: "#c2412d",
+  mgTeal: "#2f9c97",
+  mgInk: "#1d2433",
+  mgGrey: "#e6dfd2",
+  mgMute: "#8a8f9c",
+  mgScrim: "rgba(6,14,36,0.78)",
+  mgFoot: "rgba(255,255,255,0.55)",
   /* การ์ตูนลายเส้น (story-motion.tsx line): its clean ground, the smudge a figure stands on, the word being spoken */
   lineGround: "#fbfaf6",
   lineSmudge: "#e3e1da",
@@ -413,6 +450,186 @@ export const STORY_CLIP_COLORS = {
   dollShoe: "#3a3531",
   dollCoin: "#e2b24a",
   dollGone: "#8b8c90",
+  /* ละครตัวเส้น (owner, 2026-11-29, prompt-story design "stage", mockup v2): the near-black stage; the red, gold and white
+     spotlights as rgb triples (a cone fades them down); the gold words' gradient; the stick figure, dry and soaked;
+     the red pill and its words, the gold pill and its words; the storm cloud and its edge; the rain; the divider
+     between two stages; a tick; the agent's name and LINE */
+  stGround: "#05070b",
+  stRed: "214,54,46",
+  stGold: "240,176,40",
+  stWhite: "235,235,240",
+  stGoldTop: "#ffd36b",
+  stGoldBottom: "#e79b16",
+  stFigure: "#f4efe2",
+  stWet: "#96c4f5",
+  stRedPill: "#e0574c",
+  stRedWords: "#ffb4ab",
+  stGoldPill: "#e5aa2e",
+  stGoldWords: "#ffe2a3",
+  stCloud: "#2b3343",
+  stCloudEdge: "#5a6680",
+  stRain: "rgba(210,220,235,0.5)",
+  stLine: "#7d8696",
+  stTick: "#6fd39d",
+  stContact: "#e8d6a8",
+  /* the mockup's in-between shades the dark look draws with (stage/palette.ts): plain words on the dark, a soaked
+     figure's puddle, the cloud in its own lightning, an umbrella's ribs and a gold edge, words on gold, a bill's paper
+     and its printed lines, a dark window or ribbon */
+  stWords: "#f2f4f8",
+  stPuddle: "#5d7ea8",
+  stFlash: "#55617a",
+  stGoldDeep: "#c98a12",
+  stOnGold: "#3a2600",
+  stPaper: "#e9e4d6",
+  stPaperLine: "#9a927f",
+  stDark: "#0d1118",
+  /* round 1's see-through shades and light triples (were pieces.tsx STAGE_INK; stage/palette.ts dark): the warm, cold
+     and gold glows, under a pill, the sky in lightning, a dust mote's and a shop window's light as rgb triples, the
+     subtitle's faint pill and the name pill's back */
+  stWarmGlow: "rgba(255,240,210,0.7)",
+  stColdGlow: "rgba(140,180,230,0.7)",
+  stGoldGlow: "rgba(242,181,58,0.6)",
+  stPillBack: "rgba(0,0,0,0.35)",
+  stFlashSky: "rgba(200,215,240,0.35)",
+  stDust: "255,238,212",
+  stShopLight: "255,214,120",
+  stSubBack: "rgba(255,255,255,0.08)",
+  stContactBack: "rgba(255,255,255,0.06)",
+  /* ละครตัวเส้น's white look (owner, 2026-11-30, round 2 "Minimalist Stickman", stage/palette.ts): the off-white
+     ground, the black ink, the soft line, the one orange-gold accent and its deep shade for small words on white
+     (and its pale one, a flame's heart); the red that says danger; white paper; a tick; a blanket; the agent's
+     name; the rain's grey lines, the subtitle's dark pill, the name pill's back and a storm's flash on white */
+  stwGround: "#f7f6f2",
+  stwInk: "#1c1c1c",
+  stwSoft: "#d8d4ca",
+  stwAccent: "#e8892b",
+  stwAccentDeep: "#a95a16",
+  stwAccentPale: "#f6c890",
+  stwRed: "#c8463c",
+  stwPaper: "#ffffff",
+  stwTick: "#2f8f5b",
+  stwBlanket: "#cfe0ef",
+  stwContact: "#6b5a3a",
+  stwRain: "rgba(28,28,28,0.3)",
+  stwSub: "rgba(28,28,28,0.82)",
+  stwPillBack: "rgba(255,255,255,0.85)",
+  stwFlashSky: "rgba(232,137,43,0.12)",
+  /* the accent as an rgb triple (a lit shop window), and an umbrella's soft ribs */
+  stwAccentRgb: "232,137,43",
+  stwRib: "#f3b06c",
+  /* ละครตัวเส้น round 2's props (stage/sets.tsx): a parcel's cardboard, the same in both looks (the storyboard mockup's) */
+  stBox: "#d8a465",
+} as const;
+
+const CINEMATIC_COLORS = {
+  ground: "#121b29",
+  skyGlow: "#42536a",
+  words: "#f1f5ff",
+  goldTop: "#ffe4ad",
+  goldBottom: "#efa450",
+} as const;
+
+/** Colors for the reference-inspired stages, shared by previews and video renders. */
+export const STAGE_LOOK_COLORS = {
+  reflection: {
+    ground: "#080807",
+    backdrop: "radial-gradient(ellipse at 50% 64%, #211a14 0%, #080807 66%)",
+    words: "#f7f1e7",
+    ink: "#fff6e8",
+    soft: "#63564b",
+    accent: "#ffb052",
+    glow: { warm: "rgba(255,228,186,0.54)", cold: STORY_CLIP_COLORS.stColdGlow, gold: "rgba(255,174,78,0.63)", fire: `rgba(${STORY_CLIP_COLORS.stRed},0.8)` },
+    cones: { red: "237,86,59", gold: "255,176,82", white: "237,223,199" },
+    goldTop: "#ffe2a6",
+    goldBottom: "#f29947",
+    goldSolid: "#ffb052",
+    goldDeep: "#ae5b27",
+    goldEdge: "#ffb052",
+    goldWords: "#ffe2a6",
+    rain: "rgba(181,199,219,0.35)",
+    subBack: "rgba(255,244,218,0.09)",
+    subNow: "#ffe2a6",
+    contact: "#e8d1ab",
+    contactEdge: "rgba(255,176,82,0.55)",
+  },
+  cream: {
+    ground: "#efe5ce",
+    backdrop: "radial-gradient(ellipse at 47% 34%, #f9f2df 8%, #eee2c7 67%, #d6c3a3 100%)",
+    words: "#302820",
+    ink: "#302820",
+    wet: "#302820",
+    sweat: "#685040",
+    soft: "#b8a487",
+    shadow: "#c9b89d",
+    solid: "#e2d2b8",
+    puddle: "#9eb8bb",
+    accent: "#a15321",
+    goldFill: "#8a4c21",
+    goldTop: "#8a4c21",
+    goldBottom: "#e6bb7d",
+    goldSolid: "#e6bb7d",
+    goldDeep: "#674429",
+    ribs: "#bd8b51",
+    smallGold: "#804420",
+    windowWords: "#302820",
+    onGold: "#302820",
+    redEdge: "#9b3f2d",
+    redWords: "#9b3f2d",
+    onRed: "#fff4df",
+    goldEdge: "#ad703e",
+    goldWords: "#804420",
+    pillBack: "rgba(255,248,229,0.9)",
+    tick: "#397363",
+    cloud: "#c4beb0",
+    cloudEdge: "#685040",
+    paper: "#fff4df",
+    paperLine: "#685040",
+    paperEdge: "#685040",
+    blanket: "#a7c2c3",
+    box: "#c49a68",
+    rain: "rgba(65,96,103,0.35)",
+    subBack: "#382b22",
+    subNow: "#f4c681",
+    contact: "#594332",
+    contactBack: "rgba(255,248,229,0.9)",
+    contactEdge: "#ad703e",
+  },
+  cinematic: {
+    ground: CINEMATIC_COLORS.ground,
+    backdrop: `radial-gradient(ellipse at 50% 62%, ${CINEMATIC_COLORS.skyGlow} 0%, #27374e 45%, #101925 100%)`,
+    depth: {
+      floorFar: "#495266",
+      floorNear: "#142031",
+      haze: "#b2cce9",
+      castShadow: "#081019",
+      figureShade: "#68788e",
+      setFront: "#414e62",
+      setSide: "#263244",
+      setTop: "#78869b",
+    },
+    words: CINEMATIC_COLORS.words,
+    ink: "#eee0c9",
+    soft: "#8e9eb2",
+    wet: "#adcce5",
+    accent: "#edac55",
+    glow: null,
+    dust: null,
+    cones: { red: "239,136,97", gold: "255,186,100", white: "235,216,185" },
+    goldTop: CINEMATIC_COLORS.goldTop,
+    goldBottom: CINEMATIC_COLORS.goldBottom,
+    goldSolid: "#d49145",
+    goldDeep: "#805326",
+    ribs: "#805326",
+    redEdge: "#d37162",
+    redWords: "#ffbbb0",
+    goldEdge: "#edac55",
+    goldWords: "#ffe0a6",
+    subBack: "rgba(10,18,30,0.85)",
+    subNow: "#ffd898",
+    contact: "#e5e8f3",
+    contactBack: "rgba(10,18,30,0.72)",
+    contactEdge: "#8899b3",
+  },
 } as const;
 
 /**
@@ -430,6 +647,8 @@ export interface VideoThemePalette {
   /** a white card, and the words on it */
   card: string; onCard: string; onCardRgb: string;
   second: string; red: string; green: string; pen: string; bluePen: string;
+  /** Darker status fills when those colors sit behind light text. */
+  statusFill?: { red: string; green: string };
   /** the subtitle's band, its words and the word being said */
   subBg: string; subInk: string; subRgb: string; subAccent: string;
   /** the face every word is set in: Plex unless the theme has its own (renderPng loads it) */
@@ -453,6 +672,13 @@ export interface VideoThemePalette {
 }
 
 export const VIDEO_THEME_COLORS = {
+  cinematic: {
+    ink: CINEMATIC_COLORS.words, inkRgb: "241,245,255", accent: CINEMATIC_COLORS.goldTop, fill: "#eeb166", onFill: "#22202a",
+    card: "#f5f1e8", onCard: "#172436", onCardRgb: "23,36,54", second: "#a9c8e9", red: "#ffb9aa", green: "#9fe2c3", pen: "#9f3e2e", bluePen: "#315883",
+    statusFill: { red: "#883d35", green: "#225a4b" },
+    subBg: "rgba(10,18,30,0.88)", subInk: CINEMATIC_COLORS.words, subRgb: "241,245,255", subAccent: CINEMATIC_COLORS.goldTop,
+    ground: CINEMATIC_COLORS.ground, shapes: [],
+  },
   paper: {
     ink: "#22252b", inkRgb: "34,37,43", accent: "#c2412d", fill: "#f2c75c", onFill: "#22252b",
     card: "#fbf8f0", onCard: "#22252b", onCardRgb: "34,37,43", second: "#d6a63a", red: "#c2412d", green: "#2f7d4f", pen: "#c2412d", bluePen: "#2f5fa8",
@@ -568,6 +794,25 @@ export const RECIPE_COLORS = {
   versus: { sheet: "#fbfaf7", ink: "#1b2a4a", blue: "#1e56d6", onBlue: "#fff", grey: "#c9d2e3", pale: "#e9edf5", pill: "#ff5a3c", onPill: "#fff", foot: "rgba(27,42,74,0.6)", footOnBlue: "rgba(255,255,255,0.7)" },
 } as const;
 
+/**
+ * วิดีโอโฆษณา's photo scenes (owner, 2026-11-22; ad-video/draw.tsx): the photo darkened toward the foot so the white
+ * words and the Motion clip's gold read over any picture, the figure's band, the agent's white card in the clip's
+ * navy, and the regulator's line on a dark pill that reads over a photo, the navy ground and the white board alike
+ */
+export const AD_COLORS = {
+  ground: "#000000",
+  scrimClear: "rgba(0,0,0,0)",
+  scrim: "rgba(0,0,0,0.82)",
+  shadow: "0 4px 18px rgba(0,0,0,0.6)",
+  band: "rgba(0,0,0,0.58)",
+  ink: QUOTE_VIDEO_COLORS.paper,
+  gold: QUOTE_VIDEO_COLORS.motionGold,
+  card: QUOTE_VIDEO_COLORS.paper,
+  onCard: QUOTE_VIDEO_COLORS.motionNavy,
+  noPhoto: QUOTE_VIDEO_COLORS.noPhoto,
+  note: "rgba(0,0,0,0.55)",
+} as const;
+
 /** แชทถาม-ตอบ (owner, 2026-10-20; quote-video/chat.tsx): a plain chat, nobody's brand */
 export const CHAT_COLORS = {
   ground: "#eef1f6", head: "#022162", headInk: "#ffffff", online: "#4ade80", avatar: "#f5e6c8",
@@ -604,7 +849,11 @@ export const MASCOT_COLORS = { body: "#1f5bd6", rim: "#c6bc99", eye: "#ffffff", 
 
 /** the rest a theme draws in: each theme's chip in the form */
 export const VIDEO_THEME_EXTRA = {
-  swatch: { navy: "#022162", paper: "#ece8df", festival: "#e0457b", kinetic: "#facc15", board: "#fbfbf8", mine: "#0f5132", glass: "#3a4fa8", sticky: "#ffe36e" },
+  swatch: {
+    navy: "#022162", paper: "#ece8df", festival: "#e0457b", kinetic: "#facc15", board: "#fbfbf8", mine: "#0f5132", glass: "#3a4fa8", sticky: "#ffe36e",
+    cinematic: `linear-gradient(135deg,${CINEMATIC_COLORS.ground} 15%,${CINEMATIC_COLORS.skyGlow} 65%,${CINEMATIC_COLORS.goldBottom})`,
+  },
+  cinematicShieldFace: "#546a86",
   /** ไวท์บอร์ด's marker: its body, cap band and tip */
   marker: { body: "#022162", band: "#c2412d", tip: "#1a1a1a" },
 } as const;

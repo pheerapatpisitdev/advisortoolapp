@@ -120,7 +120,7 @@ const { createVideo, finishVideo, produce } = await import("@/lib/quote-video/ma
 
 const agent = { kind: "unitos", agentId: "a1", name: "ตัวแทน", staff: null } as unknown as Viewer;
 const owner = { ...agent, staff: { owner: true, publish: true, connect: true, admin: true } } as unknown as Viewer;
-const lp = (over: Partial<VideoInput> = {}): VideoInput => ({ product: "LIFEPROTECT", variant: "WLF19H", age: 35, sex: "M", sumAssured: 1_000_000, style: "motion", theme: "sticky", ...over } as VideoInput);
+const lp = (over: Partial<VideoInput> = {}): VideoInput => ({ product: "LIFEPROTECT", variant: "WLF19H", age: 35, sex: "M", sumAssured: 1_000_000, style: "motion", theme: "navy", ...over } as VideoInput);
 const ih = (over: Partial<VideoInput> = {}): VideoInput => ({
   product: "IHEALTHY", age: 40, sex: "F", plan: "BRONZE", compare: ["SILVER", "GOLD"],
   setup: "base=WLF99H&sa=150000&area=&cover=&r=MEB%3A1000&r=DCI%3A%3A200000", style: "motion", theme: "navy", ...over,
@@ -194,6 +194,16 @@ describe("createVideo: every clip is Remotion's (owner, 2026-10-20: \"ให้�
         expect((rowOf((made as { id: string }).id).input as { engine?: string }).engine).toBe("remotion");
       }
     }
+  });
+});
+
+describe("createVideo for an agent given ใช้ฟรี (owner, 2026-12-20)", () => {
+  it("keeps the clip as nobody's to pay, with no hold, while the same agent without it pays", async () => {
+    const made = await createVideo({ ...agent, freeUse: true }, lp(), "");
+    expect(rowOf((made as { id: string }).id)).toMatchObject({ paid_by: "staff" });
+    expect(rowOf((made as { id: string }).id).held_satang ?? null).toBeNull();
+    const usual = await createVideo(agent, lp(), "");
+    expect(rowOf((usual as { id: string }).id).paid_by).not.toBe("staff");
   });
 });
 
@@ -302,7 +312,7 @@ describe("produce, drawn by Remotion", () => {
     const payload = JSON.parse(db.files.get(`${id}/job.json`)!.toString());
     const props = payload.remotion.props as ClipProps;
     expect(props.scenes.map((s) => s.key)).toEqual(["lead", "price", "cover", "value", "contact"]);
-    expect(props.theme).toBe("sticky");
+    expect(props.theme).toBe("navy");
     expect(props.drawing).toBe(REMOTION_DRAWING);
     expect(props.facts.lead.amount).toBe("2,000,000");
     expect(props.audio).toBe(`https://x/${id}/voice.wav`);
@@ -313,14 +323,14 @@ describe("produce, drawn by Remotion", () => {
     expect(rowOf(id).status).toBe("done");
   });
 
-  it("a ธีมเทศกาล clip carries its festival and greeting to the Remotion job", async () => {
+  it("a clip asked for in ธีมเทศกาล, taken away 2026-11-20 (owner chose ก), is drawn in ไวท์บอร์ด with no festival", async () => {
     const made = await createVideo(agent, lp({ theme: "festival", festival: "cny" }), "");
     const id = (made as { id: string }).id;
     await produce(id, "ตัวแทน");
     expect(rowOf(id).error).toBeNull();
     const props = JSON.parse(db.files.get(`${id}/job.json`)!.toString()).remotion.props as ClipProps;
-    expect(props.theme).toBe("festival");
-    expect(props.festival).toEqual({ key: "cny", greeting: "ซินเจียยู่อี่ ซินนี้ฮวดไช้" });
+    expect(props.theme).toBe("board");
+    expect(props.festival).toBeUndefined();
   });
 
   it("an iHealthy clip goes the same way, its riders in the facts, with no script face in Thai", async () => {

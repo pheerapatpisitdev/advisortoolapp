@@ -11,6 +11,7 @@
  */
 
 const GRAPH = "https://graph.facebook.com/v23.0";
+const GRAPH_VIDEO = "https://graph-video.facebook.com/v23.0";
 
 /** Facebook takes a schedule from ten minutes ahead; fifteen, so the time spent sending cannot tip it under */
 export const MIN_AHEAD_MS = 15 * 60_000;
@@ -100,6 +101,14 @@ async function fetchWithError<T extends Record<string, unknown>>(
   return body;
 }
 
+interface VideoPost {
+  pageId: string;
+  token: string;
+  fileUrl: string;
+  caption: string;
+  at?: Date;
+}
+
 /**
  * A clip as a Reel (owner, 2026-10-02): start, hand Facebook the file's link to fetch, finish.
  * The bytes never pass through here — a 300MB clip would not fit a function's request, and the
@@ -108,7 +117,7 @@ async function fetchWithError<T extends Record<string, unknown>>(
  * Nothing is on the Page until finish is answered, so every failure before it is sure; a finish
  * Graph did not answer (a gateway's page, no `success`) may have gone up, and is unsure.
  */
-export async function postReel(opts: { pageId: string; token: string; fileUrl: string; caption: string; at?: Date }): Promise<Posted> {
+export async function postReel(opts: VideoPost): Promise<Posted> {
   const endpoint = `${GRAPH}/${encodeURIComponent(opts.pageId)}/video_reels`;
   const auth = { Authorization: `Bearer ${opts.token}` };
 
@@ -155,15 +164,44 @@ export async function postReel(opts: { pageId: string; token: string; fileUrl: s
   return { id: videoId };
 }
 
+/** Facebook fetches the original clip through the signed URL and holds scheduled uploads. */
+export async function postPageVideo({ pageId, token, fileUrl, caption, at }: VideoPost): Promise<Posted> {
+  const form = new FormData();
+  form.append("file_url", fileUrl);
+  form.append("description", caption);
+  form.append("published", at ? "false" : "true");
+  if (at) {
+    form.append("unpublished_content_type", "SCHEDULED");
+    form.append("scheduled_publish_time", String(Math.floor(at.getTime() / 1000)));
+  }
+  const unsure = "Facebook ตอบกลับไม่ชัดว่ารับวิดีโอแล้วหรือยัง ลองเช็กในเพจก่อนกดใหม่";
+  const result = await fetchWithError<{ id?: string }>(
+    () => fetch(`${GRAPH_VIDEO}/${encodeURIComponent(pageId)}/videos`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: form,
+      signal: AbortSignal.timeout(200_000),
+    }),
+    unsure,
+    true,
+  );
+  if (!result.id) throw new PublishError(unsure, undefined, true);
+  return { id: result.id };
+}
+
 /** Where a Reel can be seen. */
 export function reelLink(videoId: string): string {
   return `https://www.facebook.com/reel/${encodeURIComponent(videoId)}`;
 }
 
+export function pageVideoLink(videoId: string): string {
+  return `https://www.facebook.com/watch/?v=${encodeURIComponent(videoId)}`;
+}
+
 /** What Facebook says of a Reel: up, failed in its processing, or not decided yet. */
 export type ReelState = "published" | "failed" | "unknown";
 
-interface ReelStatus {
+interface VideoStatus {
   status?: {
     video_status?: string;
     processing_phase?: { status?: string };
@@ -177,7 +215,20 @@ interface ReelStatus {
  * errors throw, as postState's do.
  */
 export async function reelState(videoId: string, token: string): Promise<ReelState> {
-  const { status } = await graphGet<ReelStatus>(videoId, "status", token);
+  const video = await graphGet<VideoStatus>(videoId, "status", token);
+  return videoState(video);
+}
+
+export async function pageVideoState(videoId: string, token: string): Promise<ReelState> {
+  const video = await graphGet<VideoStatus & { published?: boolean }>(videoId, "status,published", token);
+  const state = videoState(video);
+  // Page videos may return only the encoding status under status. Ready alone is not public.
+  if (state === "unknown" && !video.status?.publishing_phase?.publish_status
+    && video.status?.video_status === "ready" && video.published === true) return "published";
+  return state;
+}
+
+function videoState({ status }: VideoStatus): ReelState {
   if (!status) return "unknown";
   if (status.video_status === "error" || status.video_status === "upload_failed"
     || status.processing_phase?.status === "error" || status.publishing_phase?.status === "error"

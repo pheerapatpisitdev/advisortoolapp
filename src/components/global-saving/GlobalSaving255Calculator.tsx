@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { readCalcStart } from "@/lib/calc-start";
+import { displayedAmount, type QuoteInput } from "./quote-input";
 import { MoneyInput } from "@/components/MoneyInput";
 import { Highlighted } from "@/components/Highlighted";
 import { Watermark } from "@/components/sales/Watermark";
@@ -31,6 +32,8 @@ const baht = (n: number) => Math.round(n).toLocaleString("en-US");
 /** a premium worked back from a sum keeps its satang, as the company's own quote does */
 const premium = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
 const pct = (r: number) => `${r >= 0 ? "+" : "−"}${+(Math.abs(r) * 100).toFixed(2)}%`;
+/** Table 1 shows the +4% index alone beside the banks (owner chose ก ก, 2026-11-27); the chart and Table 2 keep all five. */
+const onlyPlus4 = (s: { rate: number }) => Math.abs(s.rate - 0.04) < 1e-9;
 const field = "mt-1 w-full rounded border px-3 py-2";
 
 /** the bonus part of each bar, lighter for a weak index and deeper for a strong one, all on the page's navy */
@@ -52,28 +55,30 @@ function Tag({ guaranteed }: { guaranteed: boolean }) {
 export function GlobalSaving255Calculator() {
   const [age, setAge] = useState(35);
   const [basis, setBasis] = useState<Gs25Basis>("premium");
-  const [amount, setAmount] = useState<number | "">(100_000);
+  const [input, setInput] = useState<QuoteInput>({ basis: "premium", amount: 100_000 });
+  /**
+   * Table 2's five index columns show either the bonus paid in years 10, 15, 20 and 25, or the
+   * surrender value with the index share riding on it, from a switch above the table (owner chose
+   * ข, 2026-11-28). Printing gives whichever is showing.
+   */
+  const [bonusView, setBonusView] = useState<"paid" | "surrender">("paid");
 
   // a link may open this with the customer's age and yearly budget, as it does 15/8 (src/lib/calc-start.ts)
   useEffect(() => {
     const s = readCalcStart(window.location.search, { min: GS25_AGE_MIN, max: GS25_AGE_MAX }, { min: GS25_MIN_SA, max: GS25_MAX_SA });
     if (s.age !== undefined) setAge(s.age);
-    if (s.premium !== undefined) { setBasis("premium"); setAmount(s.premium); }
+    if (s.premium !== undefined) { setBasis("premium"); setInput({ basis: "premium", amount: s.premium }); }
   }, []);
 
-  const q = useMemo(() => (amount === "" || amount <= 0 ? null : quoteGlobalSaving255({ basis, amount, age })), [basis, amount, age]);
-
-  // switching keeps the same plan on screen: the new box starts at the figure the old one came to
-  function switchBasis(next: Gs25Basis) {
-    if (next === basis) return;
-    if (q) setAmount(next === "premium" ? Math.ceil(q.premium) : q.sa);
-    setBasis(next);
-  }
+  const q = useMemo(() => input.amount === "" || input.amount <= 0
+    ? null
+    : quoteGlobalSaving255({ basis: input.basis, amount: input.amount, age }), [input, age]);
+  const amount = displayedAmount(input, basis, q);
 
   // ส่งให้ลูกค้า: the whole page as one picture and the quote as text, only for a quote the plan allows
   const sendable = q && !q.warnings.length ? q : null;
   const copyText = sendable ? gs255QuoteText(age, sendable) : undefined;
-  const tableCard = sendable && amount !== "" ? gsaving255CardPath({ age, basis, amount }) : undefined;
+  const tableCard = sendable && input.amount !== "" ? gsaving255CardPath({ age, basis: input.basis, amount: input.amount }) : undefined;
   const videoHref = sendable ? videoStartHref({ product: "GSAVING", gsPlan: "25/5", age, premium: Math.ceil(sendable.premium) }) : undefined;
 
   const top = q ? Math.max(...q.scenarios.map((s) => s.total)) * 1.12 : 1;
@@ -82,14 +87,15 @@ export function GlobalSaving255Calculator() {
   // the pen notes (lib/global-saving-pens.ts), aimed by measuring the table and the bars as drawn
   const yearly = useRef<HTMLTableElement>(null);
   const bars = useRef<HTMLDivElement>(null);
-  const penKey = q ? `${q.sa}|${q.premium}|${age}` : "";
+  const penKey = q ? `${q.sa}|${q.premium}|${age}|${bonusView}` : "";
   const drawTable = (el: HTMLElement) => {
     const rows = (el as HTMLTableElement).tBodies[0]?.rows;
     if (!q || !rows || rows.length < GS25_TERM) return null;
     return tablePens(
       { cell: (y, c) => boxIn(rows[y - 1].cells[c], el), text: (y, c) => textIn(rows[y - 1].cells[c], el) },
       { premYears: GS25_PREM_YEARS, term: GS25_TERM, payback: q.scenarios[0].rows[0].payback, maturity: q.scenarios[0].maturity,
-        bonusYears, maturityPct: 501, columns: GS25_TABLE_COLUMNS },
+        // the bonus notes name a payout, so they are left off when the columns hold surrender values
+        bonusYears: bonusView === "paid" ? bonusYears : [], maturityPct: 501, columns: GS25_TABLE_COLUMNS },
     );
   };
   const drawBars = (el: HTMLElement) => {
@@ -107,51 +113,58 @@ export function GlobalSaving255Calculator() {
     <div className="gs-tool flex flex-col gap-8">
       <div className="calc-split flex flex-col gap-6">
         <div className="calc-side contents">
-          <div className="space-y-4 rounded-lg border border-[var(--lg-panel-line)] bg-[var(--lg-raise)] p-4">
-            <div>
-              <label htmlFor="gs25-age" className="block text-sm font-medium">อายุ</label>
-              <select id="gs25-age" className={field} value={age} onChange={(e) => setAge(Number(e.target.value))}>
-                {Array.from({ length: GS25_AGE_MAX - GS25_AGE_MIN + 1 }, (_, i) => GS25_AGE_MIN + i).map((a) => (
-                  <option key={a} value={a}>{a} ปี</option>
-                ))}
-              </select>
-              <p className="mt-1 text-xs text-[var(--lg-mute)]">อายุ 66 ปีขึ้นไปเบี้ยสูงขึ้น · อายุมีผลกับมูลค่าเวนคืน</p>
-            </div>
-            <div>
-              <span className="block text-sm font-medium">คำนวณจาก</span>
-              <div role="radiogroup" aria-label="คำนวณจาก" className="mt-1 grid grid-cols-2 gap-1 rounded-lg border border-[var(--lg-panel-line)] p-1">
-                {(["premium", "sumAssured"] as const).map((b) => (
-                  <button key={b} type="button" role="radio" aria-checked={basis === b} onClick={() => switchBasis(b)}
-                          className={`rounded-md px-2 py-2 text-sm font-medium ${basis === b
-                            ? "bg-[var(--bot-navy)] text-white" : "text-[var(--lg-white)]"}`}>
-                    {b === "premium" ? "เบี้ยต่อปี" : "ทุนประกัน"}
-                  </button>
-                ))}
+          <div className="advisor-card grid min-w-0 grid-cols-1 gap-4 p-4 md:max-lg:grid-cols-2">
+            <div className="min-w-0 space-y-4">
+              <div>
+                <label htmlFor="gs25-age" className="block text-sm font-medium">อายุ</label>
+                <select id="gs25-age" className={field} value={age} onChange={(e) => {
+                    setInput({ basis, amount });
+                    setAge(Number(e.target.value));
+                  }}>
+                  {Array.from({ length: GS25_AGE_MAX - GS25_AGE_MIN + 1 }, (_, i) => GS25_AGE_MIN + i).map((a) => (
+                    <option key={a} value={a}>{a} ปี</option>
+                  ))}
+                </select>
+                <p className="mt-1 text-xs text-[var(--lg-mute)]">อายุ 66 ปีขึ้นไปเบี้ยสูงขึ้น · อายุมีผลกับมูลค่าเวนคืน</p>
+              </div>
+              <div>
+                <span className="block text-sm font-medium">คำนวณจาก</span>
+                <div role="radiogroup" aria-label="คำนวณจาก" className="mt-1 grid grid-cols-2 gap-1 rounded-2xl bg-[var(--bot-band)] p-1">
+                  {(["premium", "sumAssured"] as const).map((b) => (
+                    <button key={b} type="button" role="radio" aria-checked={basis === b} onClick={() => setBasis(b)}
+                            className={`min-h-[46px] rounded-xl px-2 py-2 text-sm font-medium ${basis === b
+                              ? "bg-[var(--bot-navy)] text-white" : "text-[var(--lg-white)]"}`}>
+                      {b === "premium" ? "เบี้ยต่อปี" : "ทุนประกัน"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label htmlFor="gs25-amount" className="block text-sm font-medium">{basis === "premium" ? "เบี้ยต่อปี" : "ทุนประกัน"} (บาท)</label>
+                <MoneyInput id="gs25-amount" value={amount} onChange={(value) => setInput({ basis, amount: value })} className={field} max={GS25_MAX_SA}
+                            hint={`ทุนประกัน ${GS25_MIN_SA.toLocaleString("en-US")} – ${GS25_MAX_SA.toLocaleString("en-US")} บาท`} />
               </div>
             </div>
-            <div>
-              <label className="block text-sm font-medium">{basis === "premium" ? "เบี้ยต่อปี" : "ทุนประกัน"} (บาท)</label>
-              <MoneyInput value={amount} onChange={setAmount} className={field} max={GS25_MAX_SA}
-                          hint={`ทุนประกัน ${GS25_MIN_SA.toLocaleString("en-US")} – ${GS25_MAX_SA.toLocaleString("en-US")} บาท`} />
-            </div>
-            {q && (
-              <div className="rounded-md bg-[var(--lg-panel)] px-3 py-2 text-sm">
-                {basis === "premium"
-                  ? <>ได้ทุนประกัน <b className="text-base tabular-nums">{baht(q.sa)}</b> บาท</>
-                  : <>เบี้ยต่อปี <b className="text-base tabular-nums">{premium(q.premium)}</b> บาท</>}
+            <div className="min-w-0 space-y-4">
+              {q && (
+                <div className="advisor-hero p-4 text-sm">
+                  {basis === "premium"
+                    ? <>ได้ทุนประกัน <b className="text-base tabular-nums">{baht(q.sa)}</b> บาท</>
+                    : <>เบี้ยต่อปี <b className="text-base tabular-nums">{premium(q.premium)}</b> บาท</>}
+                </div>
+              )}
+              {q?.warnings.map((w) => (
+                <div key={w} role="alert" className="rounded-md bg-[var(--bot-red-soft)] px-3 py-2 text-sm text-[var(--bot-red-ink)]">{w}</div>
+              ))}
+              {q?.notes.map((n) => (
+                <div key={n} className="rounded-md bg-[var(--bot-sand-soft)] px-3 py-2 text-xs leading-relaxed text-[var(--bot-sand-ink)]">{n}</div>
+              ))}
+              {q ? <ContactButtons copyText={copyText} tableCardPath={tableCard} tableLabel="ตาราง + ดัชนี" videoHref={videoHref} /> : null}
+              <div className="space-y-0.5 border-t border-[var(--lg-hair)] pt-3 text-xs leading-relaxed text-[var(--lg-mute)]">
+                <div>รหัสแบบ {GS25_CODE} · กรุงไทย-แอกซา</div>
+                <div>เงินคืน 1% ของทุนทุกปี · ครบสัญญา 501% ของทุน</div>
+                <div>โบนัสดัชนี (ไม่การันตี) จ่ายสิ้นปี 10, 15, 20 และครบสัญญา</div>
               </div>
-            )}
-            {q?.warnings.map((w) => (
-              <div key={w} role="alert" className="rounded-md bg-[var(--bot-red-soft)] px-3 py-2 text-sm text-[var(--bot-red-ink)]">{w}</div>
-            ))}
-            {q?.notes.map((n) => (
-              <div key={n} className="rounded-md bg-[var(--bot-sand-soft)] px-3 py-2 text-xs leading-relaxed text-[var(--bot-sand-ink)]">{n}</div>
-            ))}
-            {q ? <ContactButtons copyText={copyText} tableCardPath={tableCard} tableLabel="ตาราง + ดัชนี" videoHref={videoHref} /> : null}
-            <div className="space-y-0.5 border-t border-[var(--lg-hair)] pt-3 text-xs leading-relaxed text-[var(--lg-mute)]">
-              <div>รหัสแบบ {GS25_CODE} · กรุงไทย-แอกซา</div>
-              <div>เงินคืน 1% ของทุนทุกปี · ครบสัญญา 501% ของทุน</div>
-              <div>โบนัสดัชนี (ไม่การันตี) จ่ายสิ้นปี 10, 15, 20 และครบสัญญา</div>
             </div>
           </div>
         </div>
@@ -176,33 +189,37 @@ export function GlobalSaving255Calculator() {
               <h2 className="text-base font-semibold">
                 เงินรับรวมเมื่อถือครบ {GS25_TERM} ปี <span className="ml-1 text-sm font-normal text-[var(--lg-mute)]">แยกตามผลตอบแทนดัชนีต่อปี</span>
               </h2>
-              <div className="relative mt-3">
-              <div ref={bars} className="grid h-56 grid-cols-5 items-end gap-1.5 border-b border-[var(--lg-panel-line)] pt-12 sm:h-64 sm:gap-2.5" aria-hidden>
-                {q.scenarios.map((s, i) => {
-                  const bonus = s.total - q.guaranteed;
-                  return (
-                    <div key={s.rate} data-bar className="flex h-full flex-col justify-end text-center">
-                      <div data-total className="mb-1 text-xs font-semibold tabular-nums sm:text-sm">{baht(s.total)}</div>
-                      {bonus > 0 && (
-                        <div data-bonus className="flex justify-center rounded-t pt-0.5 text-[10px] tabular-nums sm:text-xs"
-                             style={{ height: `${bonus / top * 100}%`, background: BONUS_FILL[i], color: BONUS_INK[i] }}>
-                          +{baht(bonus)}
-                        </div>
-                      )}
-                      <div data-guaranteed className="flex items-center justify-center bg-[var(--bot-navy)] text-[10px] text-white sm:text-xs"
-                           style={{ height: `${q.guaranteed / top * 100}%` }}>
-                        {i === 0 ? "การันตี" : ""}
-                      </div>
+              <div role="region" aria-label="กราฟเปรียบเทียบผลตอบแทนดัชนี" tabIndex={0} className="mt-3 overflow-x-auto print:overflow-visible">
+                <div className="gs-chart-width">
+                  <div className="relative">
+                    <div ref={bars} className="grid h-56 gs-bars items-end gap-1.5 border-b border-[var(--lg-panel-line)] pt-12 sm:h-64 sm:gap-2.5" aria-hidden>
+                      {q.scenarios.map((s, i) => {
+                        const bonus = s.total - q.guaranteed;
+                        return (
+                          <div key={s.rate} data-bar className="flex h-full flex-col justify-end text-center">
+                            <div data-total className="mb-1 whitespace-nowrap text-xs font-semibold tabular-nums sm:text-sm">{baht(s.total)}</div>
+                            {bonus > 0 && (
+                              <div data-bonus className="flex justify-center rounded-t pt-0.5 text-[10px] tabular-nums sm:text-xs"
+                                   style={{ height: `${bonus / top * 100}%`, background: BONUS_FILL[i], color: BONUS_INK[i] }}>
+                                +{baht(bonus)}
+                              </div>
+                            )}
+                            <div data-guaranteed className="flex items-center justify-center bg-[var(--bot-navy)] text-[10px] text-white sm:text-xs"
+                                 style={{ height: `${q.guaranteed / top * 100}%` }}>
+                              {i === 0 ? "การันตี" : ""}
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
-                  );
-                })}
-              </div>
-              <GsPens over={bars} draw={drawBars} deps={penKey} />
-              </div>
-              <div className="mt-1.5 grid grid-cols-5 gap-1.5 text-center text-xs text-[var(--lg-mute)] sm:gap-2.5 sm:text-sm">
-                {q.scenarios.map((s) => (
-                  <div key={s.rate}>ดัชนี {pct(s.rate)}<br /><b className="text-[var(--lg-white)]">IRR {s.irr.toFixed(2)}%</b></div>
-                ))}
+                    <GsPens over={bars} draw={drawBars} deps={penKey} />
+                  </div>
+                  <div className="mt-1.5 grid grid-cols-5 gap-1.5 text-center text-xs text-[var(--lg-mute)] sm:gap-2.5 sm:text-sm">
+                    {q.scenarios.map((s) => (
+                      <div key={s.rate}>ดัชนี {pct(s.rate)}<br /><b className="text-[var(--lg-white)]">IRR {s.irr.toFixed(2)}%</b></div>
+                    ))}
+                  </div>
+                </div>
               </div>
               <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-[var(--lg-mute)]">
                 <span><i className="mr-1.5 inline-block h-2.5 w-2.5 bg-[var(--bot-navy)] align-[-1px]" />เงินการันตี เท่ากันทุกแท่ง</span>
@@ -225,25 +242,25 @@ export function GlobalSaving255Calculator() {
                 <thead>
                   <tr>
                     <th scope="col" className={`${TH} !border-l-0 !text-left`}>รายการผลประโยชน์</th>
-                    {q.scenarios.map((s) => <th key={s.rate} scope="col" className={`${TH} whitespace-nowrap`}>ดัชนี {pct(s.rate)}</th>)}
+                    {q.scenarios.filter(onlyPlus4).map((s) => <th key={s.rate} scope="col" className={`${TH} whitespace-nowrap`}>ดัชนี {pct(s.rate)}</th>)}
                     {q.banks.map((b) => <th key={b.rate} scope="col" className={`${TH} gs-bank whitespace-nowrap`}>ฝากธนาคาร {+(b.rate * 100).toFixed(2)}%</th>)}
                   </tr>
                 </thead>
                 <tbody>
                   <Row label={<>เงินคืนรายปี (สิ้นปี 1–{GS25_TERM - 1})<Tag guaranteed /></>}
-                       cells={q.scenarios.map((s) => baht(s.paybackTotal))} banks={q.banks.map(() => "—")} />
+                       cells={q.scenarios.filter(onlyPlus4).map((s) => baht(s.paybackTotal))} banks={q.banks.map(() => "—")} />
                   <Row label={<>เงินครบสัญญา (สิ้นปี {GS25_TERM})<Tag guaranteed /></>}
-                       cells={q.scenarios.map((s) => baht(s.maturity))} banks={q.banks.map((b) => baht(b.total))} />
+                       cells={q.scenarios.filter(onlyPlus4).map((s) => baht(s.maturity))} banks={q.banks.map((b) => baht(b.total))} />
                   {q.scenarios[0].bonuses.map((b, bi) => (
                     <Row key={b.year} bonus
                          label={<>โบนัสดัชนี · {b.year === GS25_TERM ? "ครบสัญญา" : `สิ้นปี ${b.year}`}<Tag guaranteed={false} /></>}
-                         cells={q.scenarios.map((s) => (s.bonuses[bi].value > 0 ? baht(s.bonuses[bi].value) : "—"))}
+                         cells={q.scenarios.filter(onlyPlus4).map((s) => (s.bonuses[bi].value > 0 ? baht(s.bonuses[bi].value) : "—"))}
                          banks={q.banks.map(() => "—")} />
                   ))}
                   <Row total label="รวมรับทั้งหมดตลอดสัญญา"
-                       cells={q.scenarios.map((s) => baht(s.total))} banks={q.banks.map((b) => baht(b.total))} />
+                       cells={q.scenarios.filter(onlyPlus4).map((s) => baht(s.total))} banks={q.banks.map((b) => baht(b.total))} />
                   <Row strong label="ผลตอบแทนเฉลี่ยต่อปี (IRR)"
-                       cells={q.scenarios.map((s) => `${s.irr.toFixed(2)}%`)} banks={q.banks.map((b) => `${+(b.rate * 100).toFixed(2)}%`)} />
+                       cells={q.scenarios.filter(onlyPlus4).map((s) => `${s.irr.toFixed(2)}%`)} banks={q.banks.map((b) => `${+(b.rate * 100).toFixed(2)}%`)} />
                 </tbody>
               </table>
             </div>
@@ -254,6 +271,14 @@ export function GlobalSaving255Calculator() {
             <h2 className="text-base font-semibold">
               ตารางที่ 2 · ผลประโยชน์รายปี <span className="ml-1 text-sm font-normal text-[var(--lg-mute)]">ปีที่ 1–{GS25_TERM}</span>
             </h2>
+            <div role="group" aria-label="ช่องดัชนีในตาราง" className="mt-2 inline-flex gap-1 rounded-full border border-[var(--lg-panel-line)] p-1 text-sm print:hidden">
+              {([["paid", "โบนัสที่ได้รับ"], ["surrender", "มูลค่าเวนคืนรวมโบนัส"]] as const).map(([v, label]) => (
+                <button key={v} type="button" aria-pressed={bonusView === v} onClick={() => setBonusView(v)}
+                  className={`rounded-full px-3.5 py-1 ${bonusView === v ? "bg-[var(--bot-navy)] font-semibold text-white" : "font-medium text-[var(--bot-ink)] hover:bg-[var(--lg-panel)]"}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
             <Watermark>
             <div className="mt-2 overflow-x-auto rounded-lg border border-[var(--lg-panel-line)]">
               {/* the pen notes are drawn over the table and scroll with it */}
@@ -263,7 +288,9 @@ export function GlobalSaving255Calculator() {
                   <tr>
                     <th colSpan={2} className="bg-[var(--bot-navy-deep)] print:!bg-transparent" />
                     <th colSpan={5} scope="colgroup" className={`${TH} !bg-[var(--bot-navy-deep)] !text-center text-xs`}>ส่วนการันตี</th>
-                    <th colSpan={q.scenarios.length} scope="colgroup" className={`${TH} !bg-[var(--bot-navy-lift)] !text-center text-xs`}>โบนัสดัชนี (ไม่การันตี)</th>
+                    <th colSpan={q.scenarios.length} scope="colgroup" className={`${TH} !bg-[var(--bot-navy-lift)] !text-center text-xs`}>
+                      {bonusView === "paid" ? "โบนัสดัชนี (ไม่การันตี)" : "มูลค่าเวนคืนรวมโบนัสดัชนี (ไม่การันตี)"}
+                    </th>
                     <th className="border-l border-l-white/35 bg-[var(--bot-navy-deep)] print:!bg-transparent" />
                   </tr>
                   <tr>
@@ -287,7 +314,11 @@ export function GlobalSaving255Calculator() {
                       </td>
                       <td className={TD}>{baht(r.death)}</td>
                       <td className={TD}>{r.surrender > 0 ? baht(r.surrender) : "—"}</td>
-                      {q.scenarios.map((s) => {
+                      {bonusView === "surrender" && q.scenarios.map((s) => {
+                        const row = s.rows[r.year - 1];
+                        return <td key={s.rate} className={TD}>{row.surrender > 0 ? baht(row.surrender + row.surrenderBonus) : "—"}</td>;
+                      })}
+                      {bonusView === "paid" && q.scenarios.map((s) => {
                         const b = s.bonuses.find((x) => x.year === r.year);
                         return (
                           <td key={s.rate} className={`${TD} ${b ? "font-semibold text-[var(--bot-navy-lift)]" : ""}`}>
@@ -306,7 +337,8 @@ export function GlobalSaving255Calculator() {
                     <td className={TD}>{baht(q.guaranteed)}</td>
                     <td className={TD} />
                     <td className={TD} />
-                    {q.scenarios.map((s) => <td key={s.rate} className={TD}>{baht(s.total)}</td>)}
+                    {/* a surrender value is not added up over the years, so those columns stay empty here */}
+                    {q.scenarios.map((s) => <td key={s.rate} className={TD}>{bonusView === "paid" ? baht(s.total) : ""}</td>)}
                     <td className={TD}>{baht(GS25_PREM_YEARS * Math.min(q.premium, GS25_TAX_CAP))}</td>
                   </tr>
                 </tbody>
@@ -326,7 +358,10 @@ export function GlobalSaving255Calculator() {
                 (ปี 10 จ่าย 5% · ปี 15 จ่าย 10% · ปี 20 จ่าย 15% · ครบสัญญาจ่าย 70%) ดัชนีติดลบได้ 0 ไม่ถูกหักเงิน
               </li>
               <li>ดัชนี −1%, +3% และ +5% ตรงกับตัวอย่างในใบเสนอขายของบริษัท ส่วน +2% และ +4% จำลองด้วยสูตรเดียวกัน</li>
-              <li>มูลค่าเวนคืนเป็นส่วนการันตี ยังไม่รวมโบนัสดัชนีที่อาจได้เพิ่มเมื่อเวนคืนตั้งแต่ปีที่ 6</li>
+              <li>
+                มูลค่าเวนคืนเป็นส่วนการันตี ยังไม่รวมโบนัสดัชนีที่อาจได้เพิ่มเมื่อเวนคืนตั้งแต่ปีที่ 6
+                กด “มูลค่าเวนคืนรวมโบนัส” เหนือตารางเพื่อดูยอดรวมตามแต่ละอัตราดัชนี (ไม่การันตี)
+              </li>
               <li>คุ้มครองชีวิตปีที่ 1–2 จ่าย 102% ของเบี้ยที่ชำระแล้ว ปีที่ 3 จ่าย 315% ปีที่ 4 จ่าย 420% และตั้งแต่ปีที่ 5 จ่าย 535% ของทุน</li>
             </ul>
           </section>

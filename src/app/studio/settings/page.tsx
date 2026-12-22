@@ -7,8 +7,8 @@ import { getAgentPrefs } from "@/lib/pay-prefs-store";
 import { SHARE_PLAN_KEYS, SHARE_PLANS, type SharePlan } from "@/lib/share-text/plans";
 import { samplePreview, shareSample } from "@/lib/share-text/samples";
 import { ARRANGES_PER_DAY, arrangesLeft, myShareTexts } from "@/lib/share-text/store";
-import { agentLine } from "@/lib/line/agent-line";
-import { lineViewOf, type LineView } from "@/lib/line/link-view";
+import type { LineView } from "@/lib/line/link-view";
+import { lineViewFor } from "@/lib/line/agent-line-view";
 import { LineLinkForm } from "./LineLinkForm";
 import { PayPrefsForm } from "./PayPrefsForm";
 import { ShareTextForm, type SharePlanView, type ShareTextView } from "./ShareTextForm";
@@ -21,7 +21,8 @@ export const metadata: Metadata = { title: "ตั้งค่าส่วนต
  * every agent's own display choices, under บัญชีของฉัน in the account box. First ones: whether
  * their quotes show the monthly and the half-yearly premium, and whether their tables carry the
  * pen notes (src/lib/pay-prefs.ts). เชื่อม LINE ของฉัน (owner chose ข, 2026-11-19): the agent's own LINE
- * for their alerts (src/lib/line/agent-line.ts).
+ * for their alerts (src/lib/line/agent-line.ts). ลิงก์ฟอร์มใบคำขอของฉัน was
+ * here (2026-11-27) and came out with the form in LINE (owner, 2026-12-08); ins_agent_prefs.form_link is kept.
  */
 export default async function SettingsPage() {
   const viewer = await gatePage("/studio/settings");
@@ -36,7 +37,7 @@ export default async function SettingsPage() {
     arrangesLeft(viewer.agentId).catch((e) => { console.error("share allowance not read:", e); return ARRANGES_PER_DAY; }),
   ]);
   // เชื่อม LINE ของฉัน (owner chose ข, 2026-11-19): what cannot be read shows as "อ่านไม่ได้"
-  const line: LineView | null = demo ? null : await agentLine(viewer.agentId).then(lineViewOf).catch((e) => {
+  const line: LineView | null = demo ? null : await lineViewFor(viewer).catch((e) => {
     console.error("agent line not read:", e);
     return null;
   });

@@ -15,7 +15,7 @@ import { forPage } from "./people-pages";
  * with no Page yet get that card too, saying the owner ties Pages to them.
  */
 
-export type HomeTileKey = "write" | "ads" | "calendar" | "hooks" | "people" | "settings";
+export type HomeTileKey = "write" | "calendar" | "hooks" | "people" | "settings";
 
 export interface HomeTile {
   key: HomeTileKey;
@@ -46,7 +46,7 @@ export interface HomeInput {
   name: string;
   /** may post to the Pages, and so may open the calendar */
   publish: boolean;
-  /** the owner: Ads Studio is theirs alone, so only their cards carry its tile */
+  /** the owner: the formula library is theirs alone, so only their cards carry its tile */
   owner: boolean;
   /** sees every Page (owner or admin); posting staff see only their own (src/lib/auth/pages.ts) */
   admin: boolean;
@@ -61,8 +61,6 @@ export interface HomeInput {
   hooks: number | null;
   /** the people library, each with their Page (src/lib/content/people-pages.ts) */
   people: { pageId: string | null }[] | null;
-  /** each Page's campaigns and the pieces launched from them; null when not read (the tile says เปิดดู) */
-  adCampaigns: Map<string, { campaigns: number; launched: number }> | null;
 }
 
 const count = (n: number | null, some: (n: number) => string, none: string) =>
@@ -98,17 +96,11 @@ export function homeCards(input: HomeInput): HomeCard[] {
     key: "write", href: pageId ? `/studio/write?page=${encodeURIComponent(pageId)}` : "/studio/write", label: "Organic Studio",
     status: count(pageId ? input.draftsByPage && (input.draftsByPage.get(pageId) ?? 0) : input.drafts, (n) => `ร่าง ${n} ชิ้น`, "ยังไม่มีร่าง"),
   });
-  const ads = (pageId: string): HomeTile => {
-    const c = input.adCampaigns && (input.adCampaigns.get(pageId) ?? { campaigns: 0, launched: 0 });
-    return {
-      key: "ads", href: `/studio/ads?page=${encodeURIComponent(pageId)}`, label: "Ads Studio",
-      status: c === null ? "เปิดดู" : c.campaigns === 0 ? "ยังไม่มีแคมเปญ" : c.launched > 0 ? `${c.campaigns} แคมเปญ · ยิงแล้ว ${c.launched}` : `${c.campaigns} แคมเปญ`,
-    };
-  };
-  const hooks: HomeTile = {
+  // the formula library is the owner's alone since 2026-11-20 (owner chose ก): no tile for anyone else
+  const hooks: HomeTile[] = input.owner ? [{
     key: "hooks", href: "/studio/hooks", label: "คลังสูตรประโยคเปิด",
     status: count(input.hooks, (n) => `${n} สูตร`, "ยังไม่มีสูตร"),
-  };
+  }] : [];
   const people = (pageId?: string): HomeTile => ({
     key: "people", href: pageId ? `/studio/people?page=${encodeURIComponent(pageId)}` : "/studio/people", label: "คลังบุคคล",
     status: count(
@@ -126,12 +118,11 @@ export function homeCards(input: HomeInput): HomeCard[] {
       picture: pagePicture(p.pageId),
       tiles: [
         write(p.pageId),
-        ...(input.owner ? [ads(p.pageId)] : []),
         {
           key: "calendar", href: `/studio/calendar?page=${encodeURIComponent(p.pageId)}`, label: "ปฏิทินโพสต์",
           status: count(input.scheduled.get(p.pageId) ?? 0, (n) => `ตั้งเวลาไว้ ${n} โพสต์`, "ยังไม่มีรายการตั้งเวลา"),
         },
-        hooks,
+        ...hooks,
         people(p.pageId),
         // the การตั้งค่า tile (/admin/posting) went with the back office to the Super Admin (2026-10-15)
       ],
@@ -144,7 +135,7 @@ export function homeCards(input: HomeInput): HomeCard[] {
     subtitle: `Studio ของ ${input.name}`,
     initials: initials(input.room),
     picture: null,
-    tiles: [write(), hooks, people()],
+    tiles: [write(), ...hooks, people()],
   };
   // posting staff with nothing to show: the way to connect a Page, or word that the list failed
   // posting staff with no Page of their own: the owner ties Pages to them on /admin/team

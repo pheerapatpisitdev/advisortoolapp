@@ -5,7 +5,7 @@ import type { QuoteVideoFacts, SceneKey } from "./script";
 import type { OverlayState } from "./timeline";
 
 /**
- * Where ลูกเล่นคลิปใหม่'s sound effects fall (fx.ts), clip by clip: a whoosh at each join, a ding as a figure finishes
+ * Where ลูกเล่นคลิปใหม่'s sound effects fall (fx.ts), clip by clip: a click at each join, a ding as a figure finishes
  * counting up, coins as the price's coins stack, a pop as a picture or an icon pops in.
  */
 

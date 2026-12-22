@@ -34,6 +34,10 @@ export async function readProfit(from: Date, to: Date): Promise<Profit> {
   if (owners.error) throw new Error(`owners: ${owners.error.message}`);
   if (supers.error) throw new Error(`super admins: ${supers.error.message}`);
 
+  // agents given ใช้ฟรี on /admin/team are the owner's own cost too (2026-12-20); unreadable leaves them out
+  const free = await db.from("ins_special_access").select("agent_id").eq("free_use", true);
+  if (free.error) console.error("ai profit: free-use agents not read:", free.error.message);
+
   // a refund's row names the pass it cancels; what it takes back is what that pass was sold for
   const revokes = passes.filter((p) => p.kind === "revoked" && p.revokes != null).map((p) => Number(p.revokes));
   const sold = new Map<number, number>();
@@ -45,7 +49,7 @@ export async function readProfit(from: Date, to: Date): Promise<Profit> {
 
   return buildProfit({
     providerOf: providerMap((models.data ?? []) as { provider: string; model_name: string }[]),
-    owners: new Set([...(owners.data ?? []).map((r) => String(r.agent_id)), ...(supers.data ?? []).map((r) => String(r.id))]),
+    owners: new Set([...(owners.data ?? []).map((r) => String(r.agent_id)), ...(supers.data ?? []).map((r) => String(r.id)), ...(free.data ?? []).map((r) => String(r.agent_id))]),
     ledger: ledger.map((r) => ({ model: typeof r.model === "string" ? r.model : null, task: typeof r.task === "string" ? r.task : "", agentId: typeof r.agent_id === "string" ? r.agent_id : null, thb: Number(r.cost_thb ?? 0) })),
     charges: chargesOf(wallet),
     passes: passes.map((p) => ({

@@ -15,6 +15,9 @@ import { openConversation, openLead, record, type RecordedEvent } from "@/lib/ch
 import { WANTS_IN } from "@/lib/assistant/common";
 import { RECRUIT_PRODUCT } from "@/lib/crm/plans";
 import { GATHER_MS, botTurn, gathered, keepTranscript } from "@/lib/chat/transcript";
+import { withoutForm } from "@/lib/line/no-form";
+import { answerClipChat } from "@/lib/line/clip-order-run";
+import { asksForClip, startsClip, startsOrder } from "@/lib/line/clip-order";
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** the wait for a burst; a test sets GATHER_MS=0 rather than wait five seconds a turn */
@@ -110,11 +113,44 @@ async function say(replyToken: string, userId: string, messages: LineMessage[]):
 }
 
 /**
+ * สั่งคลิปในแชท (ทาง ค, owner chose ก ก ก, 2026-11-27): a linked agent ordering a clip, answering the
+ * bot's questions about one, pressing the card's buttons or asking "ขอคลิป" (src/lib/line/clip-order-run.ts).
+ * True when this turn was that; a customer, or words about nothing of the kind, goes on to the brains.
+ * No lead is opened.
+ */
+async function answeredClipChat(
+  asked: string, userId: string, replyToken: string,
+  session: Awaited<ReturnType<typeof loadSession>>,
+  thread: Parameters<typeof keepTranscript>[0],
+): Promise<boolean> {
+  const messages = await answerClipChat(asked, userId, session.slots).catch((e) => {
+    console.error("[line] clip order not answered:", e);
+    // an order the bot failed on is still answered as one, not handed to the sales bot
+    return startsOrder(asked) || asksForClip(asked) || startsClip(asked) ? [{ type: "text" as const, text: CLIP_ORDER_FAILED }] : null;
+  });
+  if (!messages) return false;
+  await say(replyToken, userId, messages);
+  const texts = messages.map((m) => (m.type === "text" ? m.text : m.type === "flex" ? m.altText : m.type === "video" ? "[วิดีโอ]" : "")).filter(Boolean);
+  const said = texts.map((text) => ({ text }));
+  await keepTranscript({ ...thread, product: productOf(session.slots) }, [botTurn(said, undefined)]);
+  await saveTurn("line", thread.userHash, {
+    base: session,
+    added: [{ role: "user", content: asked }, { role: "assistant", content: texts.join("\n\n") }],
+    slots: session.slots,
+    conversationId: thread.conversationId,
+  });
+  return true;
+}
+
+const CLIP_ORDER_FAILED = "ขออภัยครับ ระบบสั่งคลิปขัดข้องชั่วคราว ลองอีกครั้ง หรือสั่งที่หน้าวิดีโอนำเสนอ advisortool.app/studio/quote-video";
+
+/**
  * `destination` is the account's own id, from the webhook body. It stands where Messenger puts
  * the Page's id, so the report can tell which account a conversation came in on. `startedAt`
- * is when the batch began, as on Messenger.
+ * is when the batch began, as on Messenger; `tail` shortens the turn's clock to a Worker's tail
+ * (src/lib/chat/batch.ts).
  */
-export async function handle(event: LineEvent, destination = "", opts: { startedAt?: number; followed?: boolean } = {}): Promise<void> {
+export async function handle(event: LineEvent, destination = "", opts: { startedAt?: number; followed?: boolean; tail?: boolean } = {}): Promise<void> {
   // a person, one to one: a group or a room is not a customer asking for a quotation
   if (event.source?.type && event.source.type !== "user") return;
   if (event.type !== "message" || event.message?.type !== "text") return;
@@ -175,12 +211,20 @@ export async function handle(event: LineEvent, destination = "", opts: { started
   }
   const asked = burst.text;
 
+  // a linked agent ordering a clip in the chat, or asking ขอคลิป (src/lib/line/clip-order.ts)
+  if (await answeredClipChat(asked, userId, replyToken, session, thread)) {
+    await record(conversationId, ledger, productOf(session.slots));
+    return;
+  }
+
   const wantsIn = asked === WANTS_IN;
   const history: ChatMessage[] = [...session.messages, { role: "user", content: asked }];
 
   await showLoading(userId).catch(() => {});
   try {
-    const answer = await answered(history, session.slots, turnBudgetMs(opts.startedAt));
+    const got = await answered(history, session.slots, turnBudgetMs(opts.startedAt, Date.now(), opts.tail));
+    // no form in LINE (owner, 2026-12-08): the admin gets in touch here instead (src/lib/line/no-form.ts)
+    const answer = { ...got, messages: withoutForm(got.messages) };
     if (answer.taught) countLessonHit(answer.taught);
 
     // the words first and each card after the words it belongs to, as on Messenger
@@ -215,8 +259,8 @@ export async function handle(event: LineEvent, destination = "", opts: { started
     // a would-be agent is filed under หาทีม, whatever plan the thread was about before
     const product = answer.recruit ? RECRUIT_PRODUCT : productOf(answer.slots);
     if (answer.priced) ledger.push({ kind: "quoted", data: { ...answer.quote } });
-    if (wantsIn) ledger.push({ kind: "handover" });
-    if (justSent) ledger.push({ kind: "form_sent" });
+    // no form goes out in LINE: a customer who decides is handed to the admin, not sent a form
+    if (wantsIn || justSent) ledger.push({ kind: "handover" });
     if (answer.formDone) ledger.push({ kind: "form_done" });
     if (answer.recruit) ledger.push({ kind: "recruit_interest" });
 
@@ -226,7 +270,7 @@ export async function handle(event: LineEvent, destination = "", opts: { started
     if (answer.recruit) {
       await openLead(conversationId, userId, "interested", product);
     } else if (wantsIn || formSent || answer.formDone) {
-      const stage = answer.formDone ? "form_done" : formSent ? "form_sent" : "interested";
+      const stage = answer.formDone ? "form_done" : "interested";
       await openLead(conversationId, userId, stage, product);
     }
   } catch (e) {

@@ -5,12 +5,12 @@
  */
 export const TOOL_LOGOS = {
   qv: "Qv", // วิดีโอนำเสนอ · Quote video
+  av: "Av", // วิดีโอโฆษณา · Ad video
   sc: "Sc", // คลิปเล่าเรื่อง · Story clip
   pc: "Pc", // คลิปตามโจทย์ · Prompt clip
   og: "Og", // Organic Studio
   th: "Th", // ภาพปกคลิป · Thumbnail
   dp: "Dp", // ถอดรูปเป็น prompt · Describe picture
-  ad: "Ad", // Ads Studio
   ca: "Ca", // ปฏิทินโพสต์ · Calendar
   hk: "Hk", // คลังสูตรประโยคเปิด · Hooks
   pe: "Pe", // คลังบุคคล · People

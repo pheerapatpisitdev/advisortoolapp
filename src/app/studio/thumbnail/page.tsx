@@ -34,7 +34,7 @@ export default async function ThumbnailPage() {
       return null;
     }),
     // what is left to draw with, as Organic shows it (contentSpend); unreadable leaves the line out
-    owner ? Promise.resolve(null) : Promise.all([allowanceOf(viewer), walletView(viewer.agentId)])
+    owner ? Promise.resolve(null) : viewer.freeUse ? Promise.resolve<Rounds>({ used: 0, limit: 0, free: true }) : Promise.all([allowanceOf(viewer), walletView(viewer.agentId)])
       .then(([a, wallet]): Rounds | null => (a.limit === null ? null : { used: a.used, limit: a.limit, wallet }))
       .catch(() => null),
   ]);
