@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
+import { useLayoutEffect, useRef } from "react";
 import type { QuoteVideoFacts } from "./script";
 import type { SpokenFigure } from "./classic-fill";
 import { bahtOf, type StickPlan, type StickScene, type StickShot } from "./stick-plan";
@@ -763,18 +763,33 @@ export class IpadBook {
     this.sheets.set(print, c);
     return c;
   }
-  /** a page as far as the pen has got at T */
-  draw(g: CanvasRenderingContext2D, page: IpadPage, T: number) {
-    g.clearRect(0, 0, PW * K, PH * K);
-    if (page.print) g.drawImage(this.printed(page.print), 0, 0);
-    for (const m of page.marks) {
-      if (T <= m.at) continue;
-      const { ink, whole } = this.wet(m), p = (T - m.at) / m.dur;
-      // over white a highlighter darkens what it crosses; on black it goes behind the light ink
-      g.globalCompositeOperation = !isHi(m) ? "source-over" : this.dark ? "destination-over" : "multiply";
-      g.drawImage(p >= 1 ? whole : painted(ink, (this.dark ? NIGHT : INKS)[m.ink], p), ink.x, ink.y);
-    }
+  private stamp(g: CanvasRenderingContext2D, m: IpadMark, p: number) {
+    const { ink, whole } = this.wet(m);
+    // over white a highlighter darkens what it crosses; on black it goes behind the light ink
+    g.globalCompositeOperation = !isHi(m) ? "source-over" : this.dark ? "destination-over" : "multiply";
+    g.drawImage(p >= 1 ? whole : painted(ink, (this.dark ? NIGHT : INKS)[m.ink], p), ink.x, ink.y);
     g.globalCompositeOperation = "source-over";
+  }
+  private dry = new Map<IpadPage, { n: number; c: HTMLCanvasElement; g: CanvasRenderingContext2D }>();
+  /** the page's first n marks, all written: kept, so a page with a hundred marks costs a frame no more than one with ten */
+  private written(page: IpadPage, n: number): HTMLCanvasElement {
+    let hit = this.dry.get(page);
+    if (!hit || hit.n > n) {
+      hit = { n: 0, ...sheet(PW * K, PH * K) };
+      if (page.print) hit.g.drawImage(this.printed(page.print), 0, 0);
+      this.dry.set(page, hit);
+    }
+    for (; hit.n < n; hit.n++) this.stamp(hit.g, page.marks[hit.n], 1);
+    return hit.c;
+  }
+  /** a page as far as the pen has got at T, on a cleared canvas */
+  draw(g: CanvasRenderingContext2D, page: IpadPage, T: number) {
+    const got = (m: IpadMark) => (T <= m.at ? 0 : (T - m.at) / m.dur);
+    let n = 0;
+    while (n < page.marks.length && got(page.marks[n]) >= 1) n++;
+    g.clearRect(0, 0, g.canvas.width, g.canvas.height);
+    g.drawImage(this.written(page, n), 0, 0);
+    for (const m of page.marks.slice(n)) if (T > m.at) this.stamp(g, m, got(m));
   }
   /** where the pen's tip is at T, on the page (page units), and how far it is off the glass (0 on it, 1 lifted) */
   pen(T: number): { x: number; y: number; up: number } {
@@ -826,12 +841,16 @@ export function cameraAt(T: number): M3 {
   return mul(LEAN, [c, -s, W / 2 + wx - c * cx + s * cy, s, c, H / 2 + wy - s * cx - c * cy, 0, 0, 1]);
 }
 const through = (m: M3, x: number, y: number): [number, number] => { const w = m[6] * x + m[7] * y + m[8]; return [(m[0] * x + m[1] * y + m[2]) / w, (m[3] * x + m[4] * y + m[5]) / w]; };
-const css3 = (m: M3) => `matrix3d(${[m[0], m[3], 0, m[6], m[1], m[4], 0, m[7], 0, 0, 1, 0, m[2], m[5], 0, m[8]].map((v) => v.toFixed(9)).join(",")})`;
+/** the way back: from the frame to the plan */
+function inverse([a, b, c, d, e, f, g, h, i]: M3): M3 {
+  const A = e * i - f * h, B = f * g - d * i, C = d * h - e * g, q = 1 / (a * A + b * B + c * C);
+  return [A, c * h - b * i, b * f - c * e, B, a * i - c * g, c * d - a * f, C, b * g - a * h, a * e - b * d].map((v) => v * q);
+}
 
 // ------------------------------------------------------------------ the frame
 /** hand.webp: its stylus's tip, and the elbow end of the arm, which lags behind the fingers */
 const HAND = { w: 1024, h: 1536, tip: [35.5, 33.5], elbow: [960, 1500], scale: 1.17, /** the room round its shadows' pictures */ pad: 160 };
-function handAt(book: IpadBook, T: number, cam: M3): { matrix: string; up: number } {
+function handAt(book: IpadBook, T: number, cam: M3): { matrix: [number, number, number, number, number, number]; up: number } {
   const on = (t: number) => { const p = book.pen(t); return { up: p.up, xy: through(cam, PLANE.x + p.x, PLANE.y + p.y) }; };
   const now = on(T), tip = [now.xy[0] + 2 * now.up, now.xy[1] - 7 * now.up];
   // the arm follows where the writing goes, not every stroke of it
@@ -843,70 +862,141 @@ function handAt(book: IpadBook, T: number, cam: M3): { matrix: string; up: numbe
   // the picture turned and sized so its tip and its elbow both land where they should
   const vx = HAND.elbow[0] - HAND.tip[0], vy = HAND.elbow[1] - HAND.tip[1], ux = elbow[0] - tip[0], uy = elbow[1] - tip[1], q = vx * vx + vy * vy;
   const a = (ux * vx + uy * vy) / q, b = (uy * vx - ux * vy) / q;
-  return { matrix: `matrix(${[a, b, -b, a, tip[0] - a * HAND.tip[0] + b * HAND.tip[1], tip[1] - b * HAND.tip[0] - a * HAND.tip[1]].map((v) => v.toFixed(5)).join(",")})`, up: now.up };
+  return { matrix: [a, b, -b, a, tip[0] - a * HAND.tip[0] + b * HAND.tip[1], tip[1] - b * HAND.tip[0] - a * HAND.tip[1]], up: now.up };
 }
 
-const fillAll: CSSProperties = { position: "absolute", left: 0, top: 0 };
-function Sheet({ book, page, T, dx }: { book: IpadBook; page: IpadPage; T: number; dx: number }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useLayoutEffect(() => { const g = ref.current?.getContext("2d"); if (g) book.draw(g, page, T); }, [book, page, T]);
-  return <canvas ref={ref} width={PW * K} height={PH * K} style={{ ...fillAll, width: PW, height: PH, transform: `translateX(${dx}px)` }} />;
+/** the pictures a frame is made of besides the ink: the tablet on its table from above, the hand, its two shadows */
+export interface IpadRoom { table: CanvasImageSource; hand: CanvasImageSource; shadows: [near: CanvasImageSource, far: CanvasImageSource] }
+/** the plan's own pixels, K to a unit; half a pixel down, so the page's top left corner falls on a whole one */
+const FLAT = { w: PLANE.w * K, h: Math.ceil(PLANE.h * K) + 1, dy: 0.5, x: PLANE.x * K, y: PLANE.y * K + 0.5, pw: Math.floor(PW * K), ph: Math.floor(PH * K) };
+const pixels = (g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) => new Int32Array(g.getImageData(x, y, w, h).data.buffer);
+/** a CSS linear-gradient's line across a w by h box */
+function across(g: CanvasRenderingContext2D, w: number, h: number, deg: number) {
+  const a = (deg * Math.PI) / 180, l = (Math.abs(w * Math.sin(a)) + Math.abs(h * Math.cos(a))) / 2, x = Math.sin(a) * l, y = -Math.cos(a) * l;
+  return g.createLinearGradient(w / 2 - x, h / 2 - y, w / 2 + x, h / 2 + y);
 }
 
-/** the note book's own bar and colour tray, drawn for this clip and no real app's */
-function Chrome({ ink, dark }: { ink: IpadInk; dark: boolean }) {
-  const g = dark ? "#c3c8d0" : "#626874", on = trayOf(ink), step = 66, x0 = PW / 2 - ((TRAY.length - 1) * step) / 2;
-  return (
-    <svg width={PW} height={PH} style={fillAll}>
-      <rect width={PW} height={72} fill={dark ? "#1d2025" : "#f4f4f3"} /><line x1={0} y1={72} x2={PW} y2={72} stroke={dark ? "#33373e" : "#dedede"} strokeWidth={1.5} />
-      <g stroke={g} strokeWidth={4} fill="none" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M48 24 L35 37 L48 50" /><path d="M90 28 H116 M90 38 H116 M90 48 H116" />
-        <path d={`M${PW - 194} 44 a15 15 0 1 0 6 -17`} /><path d={`M${PW - 196} 24 l7 4 l-5 8`} /><path d={`M${PW - 122} 25 V49 M${PW - 134} 37 H${PW - 110}`} />
-      </g>
-      {[0, 1, 2].map((i) => <circle key={i} cx={PW - 62 + i * 12} cy={37} r={3.2} fill={g} />)}
-      <rect x={x0 - 54} y={1428} width={(TRAY.length - 1) * step + 108} height={78} rx={39} fill={dark ? "#2a2e35" : "#ffffff"} stroke={dark ? "#454a53" : "#d6d8dc"} strokeWidth={2.5} />
-      {TRAY.map((t, i) => (
-        <g key={t}>
-          {t === on ? <circle cx={x0 + i * step} cy={1467} r={29} fill="none" stroke="#78808c" strokeWidth={3} /> : null}
-          <circle cx={x0 + i * step} cy={1467} r={t === on ? 22 : 18} fill={dark && !t.startsWith("hi") ? NIGHT[t] : INKS[t]} />
-        </g>
-      ))}
-    </svg>
-  );
+/**
+ * A frame, painted pixel by pixel. The machine on Google Cloud has no graphics card, and a browser there takes a
+ * second and more over one frame of leaning, turning layers: a clip of two minutes ran past the job's fifteen (seen
+ * 2026-12-25, five to seven seconds a second of clip). So the plan is kept flat in memory, the page on it is brought
+ * up to date, the camera is one pass over the frame's pixels, and the hand goes on top: all on one plain canvas.
+ */
+export class IpadPainter {
+  private plan: Int32Array;
+  private bare: HTMLCanvasElement;
+  private glass = sheet(FLAT.pw, FLAT.ph);
+  private leaf = sheet(FLAT.pw, FLAT.ph);
+  private light: HTMLCanvasElement;
+  private edge: HTMLCanvasElement;
+  private trays = new Map<IpadInk, HTMLCanvasElement>();
+  private frame = new ImageData(W, H);
+  constructor(private book: IpadBook, private contact: WbContact, private room: IpadRoom) {
+    const { c, g } = sheet(FLAT.w, FLAT.h), dark = book.dark;
+    g.fillStyle = "#8a6440"; g.fillRect(0, 0, FLAT.w, FLAT.h);
+    g.imageSmoothingQuality = "high";
+    g.drawImage(room.table, 0, FLAT.dy, PLANE.w * K, PLANE.h * K);
+    // the page's paper and its dots
+    g.save(); g.translate(FLAT.x, FLAT.y);
+    // a hair wider than the page, over the bright rim of the empty one in the picture
+    g.fillStyle = dark ? "#121418" : "#fcfcfa"; g.beginPath(); g.roundRect(-3, -3, FLAT.pw + 6, FLAT.ph + 6, 30 * K); g.fill();
+    this.rounded(g);
+    g.scale(K, K);
+    for (let y = 21; y < PH + 34; y += 34) for (let x = 31 - 34; x < PW + 34; x += 34) {
+      const dot = g.createRadialGradient(x, y, 0, x, y, 2), rgb = dark ? "52,57,66" : "207,210,215";
+      dot.addColorStop(0.7, `rgb(${rgb})`); dot.addColorStop(1, `rgba(${rgb},0)`);
+      g.fillStyle = dot; g.fillRect(x - 2, y - 2, 4, 4);
+    }
+    g.restore();
+    this.plan = pixels(g, 0, 0, FLAT.w, FLAT.h);
+    const bare = sheet(FLAT.pw, FLAT.ph); bare.g.drawImage(c, -FLAT.x, -FLAT.y); this.bare = bare.c;
+    // the room's light across the glass, and the frame's darker rim
+    const light = sheet(FLAT.pw, FLAT.ph), shine = across(light.g, FLAT.pw, FLAT.ph, 125);
+    shine.addColorStop(0, "rgba(255,255,255,0.10)"); shine.addColorStop(0.55, "rgba(60,50,40,0.02)"); shine.addColorStop(1, "rgba(60,50,40,0.08)");
+    this.rounded(light.g); light.g.fillStyle = shine; light.g.fillRect(0, 0, FLAT.pw, FLAT.ph); this.light = light.c;
+    const edge = sheet(W, H), rim = edge.g.createRadialGradient(0, 0, 0, 0, 0, 1);
+    rim.addColorStop(0.6, "rgba(40,25,10,0)"); rim.addColorStop(1, "rgba(40,25,10,0.20)");
+    edge.g.translate(W * 0.48, H * 0.46); edge.g.scale(W * 0.75, H * 0.7); edge.g.fillStyle = rim; edge.g.fillRect(-2, -2, 4, 4); this.edge = edge.c;
+  }
+  private rounded(g: CanvasRenderingContext2D) { g.beginPath(); g.roundRect(0, 0, FLAT.pw, FLAT.ph, 30 * K); g.clip(); }
+  /** the note book's own bar and colour tray, drawn for this clip and no real app's */
+  private tray(ink: IpadInk): HTMLCanvasElement {
+    const on = trayOf(ink), hit = this.trays.get(on);
+    if (hit) return hit;
+    const { dark } = this.book, { c, g } = sheet(FLAT.pw, FLAT.ph), step = 66, x0 = PW / 2 - ((TRAY.length - 1) * step) / 2;
+    const disc = (x: number, y: number, r: number) => { g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); };
+    this.rounded(g); g.scale(K, K);
+    g.fillStyle = dark ? "#1d2025" : "#f4f4f3"; g.fillRect(0, 0, PW, 72);
+    g.fillStyle = dark ? "#33373e" : "#dedede"; g.fillRect(0, 71.25, PW, 1.5);
+    g.strokeStyle = g.fillStyle = dark ? "#c3c8d0" : "#626874"; g.lineWidth = 4; g.lineCap = "round"; g.lineJoin = "round";
+    for (const d of ["M48 24 L35 37 L48 50", "M90 28 H116 M90 38 H116 M90 48 H116", `M${PW - 194} 44 a15 15 0 1 0 6 -17`, `M${PW - 196} 24 l7 4 l-5 8`, `M${PW - 122} 25 V49 M${PW - 134} 37 H${PW - 110}`]) g.stroke(new Path2D(d));
+    for (const i of [0, 1, 2]) { disc(PW - 62 + i * 12, 37, 3.2); g.fill(); }
+    g.beginPath(); g.roundRect(x0 - 54, 1428, (TRAY.length - 1) * step + 108, 78, 39);
+    g.fillStyle = dark ? "#2a2e35" : "#ffffff"; g.fill(); g.strokeStyle = dark ? "#454a53" : "#d6d8dc"; g.lineWidth = 2.5; g.stroke();
+    TRAY.forEach((t, i) => {
+      if (t === on) { disc(x0 + i * step, 1467, 29); g.strokeStyle = "#78808c"; g.lineWidth = 3; g.stroke(); }
+      disc(x0 + i * step, 1467, t === on ? 22 : 18); g.fillStyle = dark && !t.startsWith("hi") ? NIGHT[t] : INKS[t]; g.fill();
+    });
+    this.trays.set(on, c);
+    return c;
+  }
+  /** the plan as the camera sees it: each of the frame's pixels from the four of the plan's around where it looks */
+  private look(cam: M3) {
+    const m = inverse(cam), out = new Int32Array(this.frame.data.buffer), { plan } = this, w = FLAT.w, maxX = FLAT.w - 2, maxY = FLAT.h - 2;
+    for (let y = 0, o = 0; y < H; y++) {
+      let u = m[0] * 0.5 + m[1] * (y + 0.5) + m[2], v = m[3] * 0.5 + m[4] * (y + 0.5) + m[5], q = m[6] * 0.5 + m[7] * (y + 0.5) + m[8];
+      for (let x = 0; x < W; x++, o++, u += m[0], v += m[3], q += m[6]) {
+        const fx = Math.min(maxX, Math.max(0, (u / q) * K - 0.5)), fy = Math.min(maxY, Math.max(0, (v / q) * K + FLAT.dy - 0.5));
+        // two colours at a time and the way between pixels in 128ths, so whole numbers all the way
+        const px = fx | 0, py = fy | 0, a = ((fx - px) * 128) | 0, b = ((fy - py) * 128) | 0, i = py * w + px, p = plan[i], r = plan[i + 1], s = plan[i + w], t = plan[i + w + 1];
+        const top = (((p & 0xff00ff) * (128 - a) + (r & 0xff00ff) * a + 0x400040) >>> 7) & 0xff00ff, foot = (((s & 0xff00ff) * (128 - a) + (t & 0xff00ff) * a + 0x400040) >>> 7) & 0xff00ff;
+        const gt = ((p >>> 8) & 255) * (128 - a) + ((r >>> 8) & 255) * a, gf = ((s >>> 8) & 255) * (128 - a) + ((t >>> 8) & 255) * a;
+        out[o] = -16777216 | (((top * (128 - b) + foot * b + 0x400040) >>> 7) & 0xff00ff) | (((gt * (128 - b) + gf * b + 8192) >> 14) << 8);
+      }
+    }
+  }
+  /** the frame at clip time T */
+  draw(g: CanvasRenderingContext2D, T: number) {
+    const { book, glass, leaf } = this, { pages } = book, found = pages.findIndex((p) => T >= p.start && T < p.end), i = found < 0 ? pages.length - 1 : found, page = pages[i];
+    const swipe = i > 0 ? ease((T - page.start) / SWIPE) : 1, cam = cameraAt(T), h = handAt(book, T, cam);
+    const doing = page.marks.find((m) => T < m.at + m.dur) ?? page.marks[page.marks.length - 1];
+    glass.g.drawImage(this.bare, 0, 0);
+    if (i > 0 && swipe < 1) { book.draw(leaf.g, pages[i - 1], T); glass.g.drawImage(leaf.c, -PW * K * swipe, 0); }
+    book.draw(leaf.g, page, T); glass.g.drawImage(leaf.c, PW * K * (1 - swipe), 0);
+    glass.g.drawImage(this.tray(doing?.ink ?? "navy"), 0, 0);
+    glass.g.drawImage(this.light, 0, 0);
+    const now = pixels(glass.g, 0, 0, FLAT.pw, FLAT.ph);
+    for (let y = 0; y < FLAT.ph; y++) this.plan.set(now.subarray(y * FLAT.pw, (y + 1) * FLAT.pw), (FLAT.y + y) * FLAT.w + FLAT.x);
+    this.look(cam);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.putImageData(this.frame, 0, 0);
+    this.credit(g);
+    // the hand's shadow on the table and the glass: one close under it, one wide
+    [{ x: -10 - 14 * h.up, y: 20 + 16 * h.up, o: 0.34 - 0.08 * h.up }, { x: -34, y: 54, o: 0.24 }].forEach((s, k) => {
+      g.setTransform(1, 0, 0, 1, s.x, s.y); g.transform(...h.matrix); g.globalAlpha = s.o;
+      g.drawImage(this.room.shadows[k], -HAND.pad, -HAND.pad, HAND.w + 2 * HAND.pad, HAND.h + 2 * HAND.pad);
+    });
+    g.globalAlpha = 1; g.setTransform(...h.matrix);
+    g.drawImage(this.room.hand, 0, 0, HAND.w, HAND.h);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.drawImage(this.edge, 0, 0);
+  }
+  /** the agent's own credit line (บัญชีของฉัน), as on every other clip; none when they set none */
+  private credit(g: CanvasRenderingContext2D) {
+    let line = this.contact.credit?.trim() ?? "";
+    if (!line) return;
+    g.save();
+    g.font = `600 32px ${FONT}, sans-serif`; g.textAlign = "center"; g.fillStyle = "#fff7ea";
+    if (g.measureText(line).width > W - 120) { const all = letters(line); while (all.length && g.measureText(`${all.join("")}…`).width > W - 120) all.pop(); line = `${all.join("")}…`; }
+    g.shadowColor = "rgba(40,24,10,0.65)"; g.shadowBlur = 6; g.shadowOffsetY = 2;
+    g.fillText(line, W / 2, 1838 + g.measureText(line).fontBoundingBoxAscent);
+    g.restore();
+  }
 }
 
 /** the frame at clip time T */
-export function IpadFrame({ book, contact, T, table, hand, shadows }: { book: IpadBook; contact: WbContact; T: number; table: string; hand: string; shadows: [near: string, far: string] }) {
-  const { pages } = book, found = pages.findIndex((p) => T >= p.start && T < p.end), i = found < 0 ? pages.length - 1 : found, page = pages[i];
-  const swipe = i > 0 ? ease((T - page.start) / SWIPE) : 1, cam = cameraAt(T);
-  const h = useMemo(() => handAt(book, T, cam), [book, T]); // eslint-disable-line react-hooks/exhaustive-deps
-  const doing = page.marks.find((m) => T < m.at + m.dur) ?? page.marks[page.marks.length - 1];
-  const img: CSSProperties = { ...fillAll, width: HAND.w, height: HAND.h, transformOrigin: "0 0", transform: h.matrix };
-  return (
-    <div style={{ position: "absolute", inset: 0, width: W, height: H, overflow: "hidden", background: "#8a6440" }}>
-      <div style={{ ...fillAll, width: PLANE.w, height: PLANE.h, transformOrigin: "0 0", transform: css3(cam) }}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- drawn by Remotion, not served by Next */}
-        <img src={table} alt="" style={{ ...fillAll, width: PLANE.w, height: PLANE.h }} />
-        <div style={{ position: "absolute", left: PLANE.x, top: PLANE.y, width: PW, height: PH, borderRadius: 30, overflow: "hidden", isolation: "isolate", background: book.dark ? "#121418" : "#fcfcfa", backgroundImage: book.dark ? "radial-gradient(circle, #343942 1.4px, rgba(52,57,66,0) 2px)" : "radial-gradient(circle, #cfd2d7 1.4px, rgba(207,210,215,0) 2px)", backgroundSize: "34px 34px", backgroundPosition: "14px 4px" }}>
-          {i > 0 && swipe < 1 ? <Sheet key={pages[i - 1].key} book={book} page={pages[i - 1]} T={T} dx={-PW * swipe} /> : null}
-          <Sheet key={page.key} book={book} page={page} T={T} dx={PW * (1 - swipe)} />
-          <Chrome ink={doing?.ink ?? "navy"} dark={book.dark} />
-          {/* the room's light across the glass */}
-          <div style={{ ...fillAll, width: PW, height: PH, background: "linear-gradient(125deg, rgba(255,255,255,0.10), rgba(60,50,40,0.02) 55%, rgba(60,50,40,0.08))" }} />
-        </div>
-      </div>
-      {/* the agent's own credit line (บัญชีของฉัน), as on every other clip; none when they set none */}
-      {contact.credit?.trim() ? (
-        <div style={{ position: "absolute", left: 60, top: 1838, width: W - 120, textAlign: "center", fontFamily: FONT, fontWeight: 600, fontSize: 32, color: "#fff7ea", textShadow: "0 2px 6px rgba(40,24,10,0.65)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{contact.credit.trim()}</div>
-      ) : null}
-      {/* the hand's shadow on the table and the glass: one close under it, one wide */}
-      {[{ x: -10 - 14 * h.up, y: 20 + 16 * h.up, o: 0.34 - 0.08 * h.up }, { x: -34, y: 54, o: 0.24 }].map((s, k) => (
-        // eslint-disable-next-line @next/next/no-img-element -- drawn by Remotion, not served by Next
-        <img key={k} src={shadows[k]} alt="" style={{ ...fillAll, width: HAND.w + 2 * HAND.pad, height: HAND.h + 2 * HAND.pad, transformOrigin: "0 0", transform: `translate(${s.x}px, ${s.y}px) ${h.matrix} translate(${-HAND.pad}px, ${-HAND.pad}px)`, opacity: s.o }} />
-      ))}
-      {/* eslint-disable-next-line @next/next/no-img-element -- drawn by Remotion, not served by Next */}
-      <img src={hand} alt="" style={img} />
-      <div style={{ ...fillAll, width: W, height: H, background: "radial-gradient(ellipse 75% 70% at 48% 46%, rgba(40,25,10,0) 60%, rgba(40,25,10,0.20))" }} />
-    </div>
-  );
+export function IpadFrame({ painter, T }: { painter: IpadPainter; T: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useLayoutEffect(() => { const g = ref.current?.getContext("2d", { willReadFrequently: true }); if (g) painter.draw(g, T); }, [painter, T]);
+  return <canvas ref={ref} width={W} height={H} style={{ position: "absolute", left: 0, top: 0, width: W, height: H }} />;
 }
