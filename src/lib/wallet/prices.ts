@@ -53,7 +53,6 @@ export const DEFAULT_PRICES: Prices = {
 
 const paint = (id: string): number => (PAINTERS.find((p) => p.id === id)?.thb ?? 0) + OVERHEAD_THB;
 
-/** `line`: on the owner's table; agents are told it in the chat, and see it on their own list once the assistant is open to all */
 export type PriceGroup = "video" | "picture" | "line";
 
 /**

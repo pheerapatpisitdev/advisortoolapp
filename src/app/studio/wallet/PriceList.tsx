@@ -4,6 +4,7 @@ import { PRICE_ITEMS, priceBaht, type PriceGroup, type Prices } from "@/lib/wall
 const GROUPS: { group: PriceGroup; title: string }[] = [
   { group: "video", title: "วิดีโอนำเสนอ" },
   { group: "picture", title: "รูปภาพ" },
+  { group: "line", title: "ผู้ช่วยใน LINE" },
 ];
 
 /**
