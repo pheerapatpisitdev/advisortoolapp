@@ -1,7 +1,7 @@
 import type { QuoteVideoFacts } from "./script";
 import { bahtOf, type StickPlan, type StickScene } from "./stick-plan";
 import type { Stroke } from "./whiteboard-trace";
-import { neutral, pickArt, type WbArt, type WbStrokes } from "./whiteboard";
+import { neutral, type WbArt, type WbStrokes } from "./whiteboard";
 import { smoothLine } from "./ipad-ink";
 import type { Band, Box, Draft, IpadInk, Kit, Note } from "./ipad";
 import type { IpadLook } from "./ipad-look-names";
@@ -39,8 +39,9 @@ const whenOf = (sc: StickScene) => (n: Note) => { const s = sc.starts[n.k]; retu
 /** the notes of a scene after its opening question */
 const notesIn = (sc: StickScene, kit: Kit) => { const k0 = Math.min(...sc.shots.filter((x) => !x.opening).map((x) => x.k0)); return kit.notesOf(sc).filter((x) => x.k >= k0); };
 
-function picture({ facts, arts, strokes, kit }: LookArgs, shape: StickScene["shape"], room: Box, ink: IpadInk, key: string): Draft[] {
-  const pick = pickArt(arts, shape, facts.product, key), a = [pick.person, pick.prop].find((x) => x && strokes[x.id]);
+function picture({ facts, arts, strokes, kit }: LookArgs, shape: StickScene["shape"], room: Box, ink: IpadInk, key: string, not: Draft[] = []): Draft[] {
+  // never the picture that stands on the other side already
+  const taken = not.flatMap((m) => (m.kind === "art" ? [m.art.id] : [])), pick = kit.pickArt(taken.length ? arts.filter((x) => !taken.includes(x.id)) : arts, shape, facts, key), a = [pick.person, pick.prop].find((x) => x && strokes[x.id]);
   return a && room.w > 90 && room.h > 110 ? kit.placed(a, room, ink).map((m) => ({ ...m, prep: true as const })) : [];
 }
 
@@ -79,32 +80,55 @@ function checkBand(a: LookArgs, sc: StickScene, notes: Note[], y0: number, key: 
 
 // ------------------------------------------------------------------ แผนผังความคิด
 const ring = (cx: number, cy: number, rx: number, ry: number, n = 41): Stroke => Array.from({ length: n }, (_, i) => { const t = ((-100 + (i * 372) / (n - 1)) * Math.PI) / 180; return [cx + rx * Math.cos(t), cy + ry * Math.sin(t)]; });
-function mindBand(a: LookArgs, sc: StickScene, notes: Note[], y0: number, key: string): Band {
-  const { kit } = a, { LEFT, RIGHT, BOTTOM, PAIRS, PW } = kit, when = whenOf(sc), n = notes.length, cx = PW / 2, gap = 26;
-  const name = kit.fit(planName(a.facts), 60, 330, 2), rx = Math.min(210, Math.max(...name.lines.map((l) => kit.widthOf(l, name.size))) / 2 + 52), ry = 44 + name.lines.length * name.size * 0.62;
+interface Branch { note: Note; when: number; sc: number }
+function mindBand(a: LookArgs, sc: StickScene, notes: Branch[], y0: number, key: string): { free: Draft[]; said: (Band["said"][number] & { sc: number })[] } {
+  const { kit } = a, { LEFT, RIGHT, BOTTOM, PAIRS, PW } = kit, n = notes.length, cx = PW / 2, gap = 26;
+  // whose figures they are stands in the bubble, under the plan's name
+  const wide = n < 5, name = kit.fit(planName(a.facts), wide ? 60 : 54, wide ? 330 : 236, 2), who = kit.fit(plain(a.facts.insuredWho), wide ? 40 : 38, wide ? 300 : 220, 1, false);
+  const rx = Math.min(wide ? 210 : 164, Math.max(...name.lines.map((l) => kit.widthOf(l, name.size))) / 2 + (wide ? 52 : 40)), ry = 44 + name.lines.length * name.size * 0.62 + 20;
   const top = y0 + 8, H = BOTTOM - 8 - top, cy = n <= 2 ? top + ry + 24 : top + H * 0.5, cw = (RIGHT - LEFT - gap) / 2;
-  const up: Box = { x: LEFT, y: top, w: cw, h: cy - ry - 74 - top }, low: Box = { x: LEFT, y: cy + ry + 74, w: cw, h: BOTTOM - 8 - (cy + ry + 74) }, sw = cx - rx - 58 - LEFT;
-  const right = (b: Box): Box => ({ ...b, x: b.x + cw + gap }), side: Box = { x: LEFT, y: cy - 118, w: sw, h: 236 }, sideR: Box = { ...side, x: cx + rx + 58 };
+  const up: Box = { x: LEFT, y: top, w: cw, h: cy - ry - 74 - top }, low: Box = { x: LEFT, y: cy + ry + 74, w: cw, h: BOTTOM - 8 - (cy + ry + 74) }, sw = cx - rx - 44 - (LEFT - 22);
+  const right = (b: Box): Box => ({ ...b, x: b.x + cw + gap }), side: Box = { x: LEFT - 22, y: cy - 124, w: sw, h: 248 }, sideR: Box = { ...side, x: cx + rx + 44 };
   // two branches hang under the bubble and leave the foot to a picture; three to six stand round it
   const short: Box = { ...low, h: Math.min(low.h, 400) };
   const rooms = n === 1 ? [{ ...short, x: LEFT + 120, w: RIGHT - LEFT - 240 }] : n === 2 ? [short, right(short)] : n === 3 ? [up, right(up), { ...low, x: LEFT + 120, w: RIGHT - LEFT - 240 }] : n === 4 ? [up, right(up), low, right(low)] : n === 5 ? [up, right(up), side, sideR, { ...low, x: LEFT + 120, w: RIGHT - LEFT - 240 }] : [up, right(up), side, sideR, low, right(low)];
   const free: Draft[] = given([
     kit.line(ring(cx, cy, rx, ry), "navy", 7, 0.8), kit.fill(ring(cx, cy, rx - 3, ry - 3), "hiYellow", 0.5),
-    ...name.lines.map((l, i) => kit.text(l, cx, cy + name.size * (0.34 + (i - (name.lines.length - 1) / 2) * 1.18), name.size, "navy")),
+    ...name.lines.map((l, i) => kit.text(l, cx, cy - 22 + name.size * (0.34 + (i - (name.lines.length - 1) / 2) * 1.18), name.size, "navy")),
+    kit.text(who.lines[0], cx, cy - 22 + name.size * (0.34 + ((name.lines.length - 1) / 2) * 1.18) + who.size * 1.25, who.size, "navy", false),
   ]);
-  const said = notes.slice(0, rooms.length).map((note, i) => {
-    const r = rooms[i], [ink] = PAIRS[i % PAIRS.length], got = kit.noteColumn([note], r, PAIRS[i % PAIRS.length], () => when(note))[0];
+  const said = notes.slice(0, rooms.length).map(({ note, when, sc: from0 }, i) => {
+    const r = rooms[i], [ink] = PAIRS[i % PAIRS.length], got = kit.noteColumn([note], r, PAIRS[i % PAIRS.length], () => when)[0];
     const ys = got.marks.flatMap((m) => (m.kind === "text" ? [m.y - m.size * 0.95, m.y + m.size * 0.3] : [])), mx = r.x + r.w / 2;
     // the branch runs from the bubble's edge to just short of its words
     const above = r.y + r.h / 2 < cy - ry, level = Math.abs(r.y + r.h / 2 - cy) < 20, left = mx < cx - 5, mid = Math.abs(mx - cx) < 6;
     const from: [number, number] = level ? [cx + (left ? -rx : rx) - (left ? 6 : -6), cy] : [cx + (mid ? 0 : left ? -rx * 0.55 : rx * 0.55), cy + (above ? -1 : 1) * ry * (mid ? 1.04 : 0.88)];
     const to: [number, number] = level ? [left ? r.x + r.w + 8 : r.x - 8, cy] : [mid ? cx : cx + (left ? -1 : 1) * Math.min(Math.abs(mx - cx), rx * 0.55 + 90), above ? Math.max(...ys) + 16 : Math.min(...ys) - 14];
     const bend: [number, number] = [(from[0] + to[0]) / 2 + (level || mid ? 0 : left ? 14 : -14), (from[1] + to[1]) / 2];
-    return { at: got.at, marks: [...arrow(kit, [from, bend, to], ink), ...got.marks] };
+    return { at: got.at, marks: [...arrow(kit, [from, bend, to], ink), ...got.marks], sc: from0 };
   });
   const foot = low.y + short.h + 16;
   if (n <= 2 && BOTTOM - foot > 300) free.push(...picture(a, sc.shape, { x: LEFT + 90, y: foot, w: RIGHT - LEFT - 180, h: BOTTOM - foot - 8 }, "hiBlue", key));
   return { free, said };
+}
+/** one map grows through the clip: the scenes share a bubble while it has room for their branches, six at most */
+export function mindPages(a: LookArgs): QuotePage[] {
+  const { plan, kit } = a, run = plan.scenes.filter((s) => s.key !== "contact" && s.shots.some((x) => !x.opening)), wordsOf = (n: Note) => [n.label, n.value, n.tail].join(" ");
+  const startOf = (sc: StickScene) => sc.start + (sc.shots.find((x) => !x.opening)?.at ?? 0), endOf = (sc: StickScene) => sc.start + sc.shots[sc.shots.length - 1].end;
+  const own = run.map((sc) => notesIn(sc, kit).filter((n) => n.amount || !/คุณผู้(ชาย|หญิง)อายุ$/.test(n.label)));
+  const groups: number[][] = [];
+  let seen = new Set<string>();
+  run.forEach((_, i) => {
+    const fresh = own[i].filter((n) => !seen.has(wordsOf(n)));
+    if (!groups.length || seen.size + fresh.length > 6) { groups.push([i]); seen = new Set(own[i].map(wordsOf)); } else { groups[groups.length - 1].push(i); fresh.forEach((n) => seen.add(wordsOf(n))); }
+  });
+  return groups.flatMap((g) => {
+    const scenes = g.map((i) => run[i]), told = new Set<string>(), branches: Branch[] = g.flatMap((i, k) => own[i].filter((n) => !told.has(wordsOf(n)) && told.add(wordsOf(n))).map((note) => ({ note, when: whenOf(run[i])(note), sc: k })));
+    if (!branches.length || branches.length > 6) return [];
+    const key = `mind-${g[0]}`, title = kit.titleOf(neutral(scenes[0].kicker)), band = mindBand(a, scenes[0], branches, title.bottom + 26, key);
+    return [{ key, from: startOf(scenes[0]), to: endOf(scenes[scenes.length - 1]), print: [], scenes: new Set(scenes),
+      bands: scenes.map((sc, k) => ({ from: startOf(sc), band: { free: k ? [] : [...title.marks, ...band.free], said: band.said.filter((s) => s.sc === k) } })) }];
+  });
 }
 function arrow(kit: Kit, pts: Stroke, ink: IpadInk): Draft[] {
   const p = smoothLine(pts), e = p[p.length - 1], q = p[Math.max(0, p.length - 5)], d = Math.hypot(e[0] - q[0], e[1] - q[1]) || 1, u = [(e[0] - q[0]) / d, (e[1] - q[1]) / d], v = [-u[1], u[0]];
@@ -143,18 +167,20 @@ function sidesBand(a: LookArgs, sc: StickScene, notes: Note[], y0: number, key: 
   const under = (b: Box): Box => ({ ...b, y: b.y + hh, h: b.h - hh });
   if (money && paid.length < 3 && got.length < 3) {
     const l = under(L), r = under(R);
-    free.push(...picture(a, "calendar", { ...l, h: 300 }, "hiBlue", `${key}-l`), ...picture(a, sc.shape, { ...r, h: 300 }, "hiGreen", `${key}-r`));
+    const saving = picture(a, "calendar", { ...l, h: 300 }, "hiBlue", `${key}-l`);
+    free.push(...saving, ...picture(a, sc.shape, { ...r, h: 300 }, "hiGreen", `${key}-r`, saving));
     return { free, said: [...kit.noteColumn(paid, { ...l, y: l.y + 316, h: l.h - 316 }, ["blue", "hiBlue"], (f) => when(notes.find((n) => n.figure === f)!)), ...kit.noteColumn(got, { ...r, y: r.y + 316, h: r.h - 316 }, ["green", "hiGreen"], (f) => when(notes.find((n) => n.figure === f)!))].sort((p, q) => p.at - q.at) };
   }
   if (money) return { free, said: [...kit.noteColumn(paid.slice(0, 4), under(L), ["blue", "hiBlue"], (f) => when(notes.find((n) => n.figure === f)!)), ...kit.noteColumn(got.slice(0, 4), under(R), ["green", "hiGreen"], (f) => when(notes.find((n) => n.figure === f)!))] };
   const artH = notes.length > 3 ? 210 : notes.length > 2 ? 270 : 360, l0 = under(L), r0 = under(R);
   // the worry on one side, the plan's own picture on the other
-  free.push(...picture(a, sc.key === "lead" ? "rain" : "burden", { ...l0, h: artH }, "hiPink", `${key}-l`), ...picture(a, /^(burden|rain|think|scale)$/.test(sc.shape) ? "shield" : sc.shape, { ...r0, h: artH }, "hiGreen", `${key}-r`));
   const rows = sc.key === "lead" ? [without.first] : without.rows, ly = l0.y + artH + 16, rh = (BOTTOM - 8 - ly) / rows.length;
   rows.forEach(([what, how], i) => {
     const one = kit.fit(what, 46, L.w, 1, false), two = kit.fit(how, 54, L.w, 1), y = ly + rh * (i + 0.5);
     free.push(...[kit.text(one.lines[0], L.x + L.w / 2, y - 14, one.size, "navy", false), kit.text(two.lines[0], L.x + L.w / 2, y + 52, two.size, "red")].map((m) => ({ ...m, prep: true as const })));
   });
+  const worry = picture(a, sc.key === "lead" ? "rain" : "burden", { ...l0, h: artH }, "hiPink", `${key}-l`);
+  free.push(...worry, ...picture(a, /^(burden|rain|think|scale)$/.test(sc.shape) ? "shield" : sc.shape, { ...r0, h: artH }, "hiGreen", `${key}-r`, worry));
   return { free, said: kit.noteColumn(notes.slice(0, 5), { ...r0, y: r0.y + artH + 10, h: r0.h - artH - 10 }, ["green", "hiGreen"], (f) => when(notes.find((n) => n.figure === f)!)) };
 }
 
@@ -239,13 +265,13 @@ function lifeBand(a: LookArgs, sc: StickScene, notes: Note[], y0: number, key: s
 
 /** a scene in the look asked for; null where the note book's own page tells it better */
 export function lookScene(look: IpadLook, a: LookArgs, sc: StickScene, key: string): LookPage | null {
-  if (look === "quote") return null;
+  if (look === "quote" || look === "mind") return null;
   const notes = notesIn(sc, a.kit);
   if (!notes.length) return null;
   const without = WITHOUT[a.facts.product], title = look === "sides" && sc.key === "cover" && without ? without.title : neutral(sc.kicker);
   const y0 = a.kit.titleOf(title).bottom + 26;
   if (notes.length > 6) return null;
-  const band = look === "check" ? checkBand(a, sc, notes, y0, key) : look === "mind" ? mindBand(a, sc, notes, y0, key) : look === "life" ? lifeBand(a, sc, notes, y0, key) : sidesBand(a, sc, notes, y0, key);
+  const band = look === "check" ? checkBand(a, sc, notes, y0, key) : look === "life" ? lifeBand(a, sc, notes, y0, key) : sidesBand(a, sc, notes, y0, key);
   return band && { title, band };
 }
 

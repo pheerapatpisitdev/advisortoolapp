@@ -5,9 +5,9 @@ import { bahtOf, type StickPlan, type StickScene, type StickShot } from "./stick
 import type { StickTable } from "./stick-table";
 import type { Stroke } from "./whiteboard-trace";
 import { trace } from "./whiteboard-trace";
-import { neutral, pickArt, type WbArt, type WbContact, type WbStrokes } from "./whiteboard";
+import { neutral, pickArt as anyArt, type WbArt, type WbContact, type WbStrokes } from "./whiteboard";
 import type { IpadLook } from "./ipad-look-names";
-import { lookScene, quotePages, type Print } from "./ipad-looks";
+import { lookScene, mindPages, quotePages, type Print } from "./ipad-looks";
 import { inkOf, letterOrder, shownAlpha, smoothLine, tipAt, type Ink } from "./ipad-ink";
 
 /**
@@ -422,7 +422,7 @@ function bandOf(plan: StickPlan, sc: StickScene, sh: StickShot, b: Box, n: numbe
   return { free: [...h0.marks, ...pictures(pb)], said: figs.length ? noteColumn(figs, { x: tx, y: b.y + h0.used, w: tw, h: b.h - h0.used }, pair, when) : [] };
 
   function pictures(room: Box): Draft[] {
-    const pick = pickArt(arts, sh.shape, facts.product, key);
+    const pick = pickArt(arts, sh.shape, facts, key);
     const a = pick.person && strokes[pick.person.id] ? pick.person : undefined, p = pick.prop && strokes[pick.prop.id] ? pick.prop : undefined;
     // a wide room has space for the thing beside the person
     if (a && p && room.w > room.h * 1.25 && room.w > 620) return [...placed(a, { ...room, w: room.w * 0.62 }, pair[1]), ...placed(p, { x: room.x + room.w * 0.68, y: room.y + room.h * 0.3, w: room.w * 0.28, h: room.h * 0.6 }, PAIRS[(n + 1) % PAIRS.length][1]).slice(0, 1).map((m) => ({ ...m, dur: 0.9 }))];
@@ -500,13 +500,14 @@ function contactPage(sc: StickScene, contact: WbContact, facts: QuoteVideoFacts,
     if (ink === "blue") free.push(line(smoothLine([[PW / 2 - widthOf(lines[0], size) / 2, y + 26], [PW / 2, y + 18], [PW / 2 + widthOf(lines[0], size) / 2, y + 25]]), "red", 6, 0.3));
     y += size * 0.5;
   }
-  const a = pickArt(arts, "contact", facts.product, key).person;
+  const a = pickArt(arts, "contact", facts, key).person;
   if (a && strokes[a.id]) free.push(...placed(a, { x: LEFT + 120, y: y + 30, w: RIGHT - LEFT - 240, h: BOTTOM - y - 50 }, "hiYellow"));
   return { free, said: [] };
 }
 
 /** what the other looks (ipad-looks.ts) lay their pages out with */
 const KIT = {
+  pickArt,
   PW, LEFT, RIGHT, BOTTOM, PAIRS, text, line, hi, fit, widthOf, typeWidth, notesOf, noteColumn, placed, titleOf,
   fill: (pts: Stroke, ink: IpadInk, dur: number): Draft => ({ kind: "fill", pts, ink, dur }),
 };
@@ -516,7 +517,7 @@ export type Kit = typeof KIT;
 export function ipadPages(plan: StickPlan, facts: QuoteVideoFacts, contact: WbContact, arts: WbArt[], strokes: WbStrokes, look?: IpadLook): IpadPage[] {
   const pages: IpadPage[] = [];
   // the road of age, the plan's table and its value line are each drawn once a clip: twice is the same picture again
-  const done = new Set<string>(), args = { plan, facts, arts, strokes, kit: KIT }, quotes = look === "quote" ? quotePages(args) : [];
+  const done = new Set<string>(), args = { plan, facts, arts, strokes, kit: KIT }, quotes = look === "quote" ? quotePages(args) : look === "mind" ? mindPages(args) : [];
   plan.scenes.forEach((sc, s) => {
     const page = (key: string, shots: StickShot[], title: string, big: boolean) => {
       const t0 = sc.start + shots[0].at, end = sc.start + shots[shots.length - 1].end, first = t0 + (pages.length ? SWIPE : 0.35) + 0.05;
@@ -533,7 +534,7 @@ export function ipadPages(plan: StickPlan, facts: QuoteVideoFacts, contact: WbCo
     if (opening.length) page(`${s}-q`, opening, sc.words.slice(0, sc.hookWords).join(" "), true);
     const on = quotes.find((q) => q.scenes.has(sc)), own = look && !on && sc.key !== "contact" && rest.length ? lookScene(look, args, sc, `${s}-${look}`) : null;
     if (on) {
-      // the quote stays on the glass for every scene that speaks of it
+      // the quote, or the map, stays on the glass for every scene that speaks of it
       if (pages.some((p) => p.key === on.key)) return;
       const first = on.from + (pages.length ? SWIPE : 0.35) + 0.05;
       pages.push({ key: on.key, start: on.from, end: on.to, print: on.print, marks: timed(on.bands.map((b, i) => ({ ...b.band, from: i ? b.from : first })), first, on.to) });
@@ -554,6 +555,22 @@ export function ipadArts(plan: StickPlan, facts: QuoteVideoFacts, arts: WbArt[],
   const all = Object.fromEntries(arts.map((a) => [a.id, [[[0, 0]]] as Stroke[]]));
   const ids = new Set(ipadPages(plan, facts, { name: "", phone: "" }, arts, all, look).flatMap((p) => p.marks.flatMap((m) => (m.kind === "art" ? [m.art.id] : []))));
   return arts.filter((a) => ids.has(a.id));
+}
+
+/**
+ * the library's figures drawn as a man on his own: a clip for a woman shows none of them (2026-12-25, a sample for a
+ * woman of 35 was told by drawings of a man). A picture added to the library later is not on the list, so a woman's is used.
+ */
+const LONE_MAN = new Set(["answer", "bench", "burden", "calendar", "ci-bill", "ci-diagnosis", "ci-lump", "ci-recovered", "ci-scan", "ci-treatment", "clock", "contact", "desk", "dream", "hospital", "house", "mountain", "phone", "rain", "road", "savings", "shield", "talk", "tax", "think", "tree", "walk"]);
+const seeded = (s: string) => { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
+/** the picture that tells a shot, as the board picks it (whiteboard.tsx); for a woman, a thing or a family in place of a lone man */
+export function pickArt(arts: WbArt[], shape: Parameters<typeof anyArt>[1], facts: QuoteVideoFacts, key: string): { person?: WbArt; prop?: WbArt } {
+  if (facts.sex !== "F") return anyArt(arts, shape, facts.product, key);
+  const have = arts.filter((a) => !LONE_MAN.has(a.id) && (!a.plans.length || a.plans.includes(facts.product))), one = (pool: WbArt[]) => pool[Math.floor(seeded(key) * pool.length)];
+  const people = have.filter((a) => a.kind === "person"), advisor = people.filter((a) => a.id === "advisor");
+  if (shape === "contact" && advisor.length) return { person: advisor[0] };
+  const fits = people.filter((a) => a.fits.includes(shape)), props = have.filter((a) => a.kind === "prop" && a.fits.includes(shape));
+  return fits.length ? { person: one(fits) } : props.length ? { prop: one(props) } : people.length ? { person: one(people.filter((a) => a.id !== "team")) } : {};
 }
 
 /** when the pen is on the glass, for its sound */

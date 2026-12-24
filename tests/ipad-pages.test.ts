@@ -103,6 +103,24 @@ describe("เขียนบน iPad", () => {
     expect(ask({ art: "whiteboard", pad: "life" })).not.toHaveProperty("pad");
     expect(looksFor("PA").some((l) => l.id === "life")).toBe(false);
   });
+  it("tells a woman's clip with no lone man, and never one picture on both sides", () => {
+    const lone = ["think", "savings", "calendar", "ci-bill", "rain", "burden", "shield", "hospital", "walk", "phone"];
+    for (const look of [undefined, ...IPAD_LOOKS.map((l) => l.id)]) {
+      const { f, plan } = planOf(PLANS[2]), pages = ipadPages(plan, f, CONTACT, ARTS, STROKES, look);
+      const ids = pages.map((p) => p.marks.flatMap((m) => (m.kind === "art" ? [m.art.id] : [])));
+      expect(ids.flat().length).toBeGreaterThan(0);
+      for (const id of ids.flat()) expect(lone, look).not.toContain(id);
+      if (look === "sides") for (const on of ids) expect(new Set(on).size).toBe(on.length);
+    }
+    const { f, plan } = planOf(PLANS[1]);
+    expect(ipadArts(plan, f, ARTS).some((a) => lone.includes(a.id))).toBe(true);
+  });
+  it("grows one mind map through the scenes, the amounts of a whole plan round its name", () => {
+    const { f, plan } = planOf(PLANS[3]), pages = ipadPages(plan, f, CONTACT, ARTS, STROKES, "mind"), maps = pages.filter((p) => p.key.startsWith("mind"));
+    expect(maps.length).toBeLessThan(plan.scenes.length - 1);
+    expect(maps[0].marks.filter((m) => m.kind === "text" && /บาท|ล้าน/.test(m.text)).length).toBeGreaterThanOrEqual(5);
+    expect(maps[0].marks.some((m) => m.kind === "text" && m.text.includes("35"))).toBe(true);
+  });
   it("fetches only the pictures a clip draws", () => {
     const { f, plan } = planOf(PLANS[0]);
     const used = ipadArts(plan, f, ARTS);
