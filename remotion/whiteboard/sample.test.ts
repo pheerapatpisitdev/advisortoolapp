@@ -12,6 +12,7 @@ import type { VideoInput } from "@/lib/quote-video/script";
  * loaded), the pictures the library's own (art/, strokes/) copied into the bundle, the voice the Mac's Narisa.
  * Free. Writes remotion/public/props/wb-<name>.json and audio/wb-<name>.wav:
  *   WB_SAMPLE=1 npx vitest run --config remotion/whiteboard/vitest.config.ts
+ *   (ART=ipad: the same samples written on the tablet, ip-<name>)
  *   then (in remotion/) npm run bundle && THEME=wb-pension OUT=$PWD/out/wb-pension.mp4 node render.mjs
  */
 const HERE = __dirname;
@@ -32,6 +33,7 @@ function narisa(vdir: string, script: { voice: string }[]): Buffer[] {
   });
 }
 
+const ART = process.env.ART === "ipad" ? "ipad" : "whiteboard", TAG = ART === "ipad" ? "ip" : "wb";
 const SAMPLES: [string, VideoInput][] = [
   ["pension", { product: "PENSION", age: 35, sex: "M", annuityAge: 60, pay: "untilAnnuity", sumAssured: 1_000_000, style: "classic", size: "portrait", art: "whiteboard" } as VideoInput],
   ["lifeprotect", { product: "LIFEPROTECT", variant: "WLF19H", age: 35, sex: "M", sumAssured: 1_000_000, style: "classic", size: "portrait", art: "whiteboard" } as VideoInput],
@@ -49,8 +51,11 @@ it("prepares the whiteboard samples", async () => {
   for (const d of ["audio", "props", "whiteboard/art", "whiteboard/strokes"]) mkdirSync(join(PUB, d), { recursive: true });
   // the hands and the library, as the bundle carries them for a sample
   for (const ink of ["black", "blue", "red"]) copyFileSync(join(HERE, `hand-${ink}.png`), join(PUB, "whiteboard", `hand-${ink}.png`));
+  mkdirSync(join(PUB, "ipad"), { recursive: true });
+  for (const f of ["table.jpg", "hand.webp", "shadow-near.webp", "shadow-far.webp"]) copyFileSync(join(HERE, "../ipad", f), join(PUB, "ipad", f));
+  copyFileSync(join(HERE, "pen.mp3"), join(PUB, "whiteboard", "pen.mp3"));
   const board: WbArt[] = [];
-  for (const f of readdirSync(join(HERE, "art")).filter((x) => x.endsWith(".png"))) {
+  for (const f of (existsSync(join(HERE, "art")) ? readdirSync(join(HERE, "art")) : []).filter((x) => x.endsWith(".png"))) {
     const id = f.replace(/\.png$/, "");
     const meta = LIBRARY.find((a) => a.id === id);
     if (!meta) continue;
@@ -66,7 +71,8 @@ it("prepares the whiteboard samples", async () => {
     live = await (await import("@/lib/quote-video/whiteboard-store")).clipLibrary();
     console.log(`live library: ${live.length} pictures`);
   }
-  for (const [name, input] of SAMPLES) {
+  for (const [name, asked] of SAMPLES) {
+    const input = { ...asked, art: ART } as VideoInput;
     const facts = quoteVideoFacts(input, new Date("2026-12-21T12:00:00+07:00"));
     if (!facts) throw new Error(`${name}: no facts for this input`);
     const script = quoteVideoScript(facts, "", "F", "full", {});
@@ -75,13 +81,13 @@ it("prepares the whiteboard samples", async () => {
     const { story } = await directStick(facts, script, 0, undefined, 1234);
     const parts = quotePartsFor({ input: { ...input, stickStory: story } as VideoInput, customer_name: "" }, CONTACT, secs);
     const total = clipLength(parts.plans);
-    writeFileSync(join(PUB, `audio/wb-${name}.wav`), mixNarration(pcms.map((pcm, i) => ({ pcm, at: parts.plans[i].voiceAt })), total, 24000));
+    writeFileSync(join(PUB, `audio/${TAG}-${name}.wav`), mixNarration(pcms.map((pcm, i) => ({ pcm, at: parts.plans[i].voiceAt })), total, 24000));
     const { layers, ...drawn } = parts.classic$!;
-    if (drawn.art !== "whiteboard") throw new Error(`${name}: drawn as ${drawn.art ?? "the card"}`);
-    writeFileSync(join(PUB, `props/wb-${name}.json`), JSON.stringify({
-      composition: "ClassicClip", drawing: REMOTION_DRAWING, ...drawn, board: live ?? board, total, audio: `audio/wb-${name}.wav`,
+    if (drawn.art !== ART) throw new Error(`${name}: drawn as ${drawn.art ?? "the card"}`);
+    writeFileSync(join(PUB, `props/${TAG}-${name}.json`), JSON.stringify({
+      composition: "ClassicClip", drawing: REMOTION_DRAWING, ...drawn, board: live ?? board, total, audio: `audio/${TAG}-${name}.wav`,
       scenes: parts.plans.map((p, i) => ({ key: p.key, voice: parts.script[i].voice, voiceSec: secs[i], start: p.start, dur: p.dur, frames: p.frames, ...(layers[i] ? { layer: layers[i] } : {}) })),
     }));
-    console.log(`wb-${name}: ${total.toFixed(1)} s, ${board.length} pictures in the library, ${story.scenes.reduce((n, x) => n + x.length, 0)} shots`);
+    console.log(`${TAG}-${name}: ${total.toFixed(1)} s, ${board.length} pictures in the library, ${story.scenes.reduce((n, x) => n + x.length, 0)} shots`);
   }
 });

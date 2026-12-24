@@ -16,6 +16,7 @@ import { classicCues } from "@/lib/quote-video/fx-cues";
 import { KeepWords } from "./KeepWords";
 import { StickClip } from "./StickClip";
 import { WhiteboardClip } from "./WhiteboardClip";
+import { IpadClip } from "./IpadClip";
 import { insuredPortrait } from "./insured-portrait";
 import { BAND_GAP, CARD_H, FigureCards, LifeRoad, ROAD_H, roadOf, spokenFigures, type Road, type SpokenFigure } from "@/lib/quote-video/classic-fill";
 
@@ -247,7 +248,7 @@ function LowerBand({ lay, t, starts }: { lay: Layout; t: number; starts: number[
  * 2026-12-21) when they say "whiteboard": the same scenes and voice
  */
 export function ClassicClip(p: ClassicClipProps) {
-  return p.art === "stick" ? <StickClip {...p} /> : p.art === "whiteboard" ? <WhiteboardClip {...p} /> : <CardClip {...p} />;
+  return p.art === "stick" ? <StickClip {...p} /> : p.art === "whiteboard" ? <WhiteboardClip {...p} /> : p.art === "ipad" ? <IpadClip {...p} /> : <CardClip {...p} />;
 }
 
 function CardClip(p: ClassicClipProps) {

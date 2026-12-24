@@ -55,6 +55,8 @@ it.skipIf(Boolean(process.env.IHEALTHY))("prepares the Remotion props and assets
   for (const w of ["Regular", "SemiBold"]) copyFileSync(join(APP, `src/app/api/card/IBMPlexSansThai-${w}.ttf`), join(PUB, `fonts/IBMPlexSansThai-${w}.ttf`));
   await googleFont("Mali", 400, join(PUB, "fonts/Mali-400.ttf"));
   await googleFont("Mali", 600, join(PUB, "fonts/Mali-600.ttf"));
+  // มือเขียนบน iPad's pen (IpadClip.tsx MaliPen)
+  await googleFont("Mali", 500, join(PUB, "fonts/Mali-500.ttf"));
   await googleFont("Sriracha", 400, join(PUB, "fonts/Sriracha-400.ttf"));
   // สูตรคลิป Motion (recipes-draw.tsx): เปิดด้วยคำถาม's Kanit and เส้นชีวิต's Trirong, at the weights their frames use
   for (const wt of [500, 800, 900]) await googleFont("Kanit", wt, join(PUB, `fonts/Kanit-${wt}.ttf`));
@@ -71,6 +73,9 @@ it.skipIf(Boolean(process.env.IHEALTHY))("prepares the Remotion props and assets
   // ไวท์บอร์ด's drawing hand, one per ink (remotion/whiteboard/hand.mjs)
   mkdirSync(join(PUB, "whiteboard"), { recursive: true });
   for (const ink of ["black", "blue", "red"]) copyFileSync(join(ROOT, "whiteboard", `hand-${ink}.png`), join(PUB, "whiteboard", `hand-${ink}.png`));
+  // มือเขียนบน iPad's table and hand (remotion/ipad/scene.mjs)
+  mkdirSync(join(PUB, "ipad"), { recursive: true });
+  for (const f of ["table.jpg", "hand.webp", "shadow-near.webp", "shadow-far.webp"]) copyFileSync(join(ROOT, "ipad", f), join(PUB, "ipad", f));
   // and its marker's sound on the board (remotion/whiteboard/pen.mp3, made with ffmpeg from filtered noise)
   copyFileSync(join(ROOT, "whiteboard", "pen.mp3"), join(PUB, "whiteboard", "pen.mp3"));
 

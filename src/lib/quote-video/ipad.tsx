@@ -1,0 +1,711 @@
+import { useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
+import type { QuoteVideoFacts } from "./script";
+import { figureText, type SpokenFigure } from "./classic-fill";
+import { bahtOf, type StickPlan, type StickScene, type StickShot } from "./stick-plan";
+import type { StickTable } from "./stick-table";
+import type { Stroke } from "./whiteboard-trace";
+import { trace } from "./whiteboard-trace";
+import { neutral, pickArt, type WbArt, type WbContact, type WbStrokes } from "./whiteboard";
+import { inkOf, letterOrder, shownAlpha, smoothLine, tipAt, type Ink } from "./ipad-ink";
+
+/**
+ * วิดีโอนำเสนอแบบมือเขียนบน iPad (owner, 2026-12-24: "ผมอยากได้เหมือนกับคนเขียนลงบน iPad อีกทีหนึ่ง แล้วก็เป็นลายมือ ฟอนต์
+ * ลายมือภาษาไทย"; he picked ข ตัวบรรจง, Mali): the แบบปกติ clip's scenes, voice and storyboard (stick-plan.ts) written by
+ * a real hand with a stylus on a tablet that lies on a table. A scene is one page of the note book: its title under a
+ * yellow highlighter, then each shot a band of the page below the last, so the page fills as the voice goes on; the
+ * next scene swipes to a fresh page. The road of age is drawn as a line with its years highlighted, what the voice
+ * compares as bars, the plan's table as rows; every other shot takes its picture from คลังรูปไวท์บอร์ด. Every figure
+ * is one the voice says or the quote's own table holds. Pure but for the canvas the ink is measured and drawn on.
+ */
+
+export const W = 1080;
+export const H = 1920;
+/** the page the pen writes on, and the flat plan the camera looks down on (remotion/ipad/scene.mjs draws the same) */
+const PW = 1060, PH = 1530, BEZEL = 30, TABLE = { x: 190, y: 300 };
+export const PLANE = { w: PW + 2 * BEZEL + 2 * TABLE.x, h: PH + 2 * BEZEL + 2 * TABLE.y, x: TABLE.x + BEZEL, y: TABLE.y + BEZEL };
+/** canvas pixels to a page unit */
+const K = 1.25;
+const FONT = "MaliPen";
+/** seconds a swipe to a fresh page takes */
+const SWIPE = 0.55;
+const TOP = 84, BOTTOM = 1392, LEFT = 64, RIGHT = PW - 64;
+
+const INKS = {
+  navy: "#26303d", grey: "#6f7886", blue: "#2563c9", red: "#d43c34", orange: "#d9730d", green: "#1f8a5b",
+  hiYellow: "#ffe45c", hiBlue: "#b3d8ff", hiOrange: "#ffd2a0", hiPink: "#ffc4cf", hiGreen: "#bdebcf",
+} as const;
+export type IpadInk = keyof typeof INKS;
+/** the colours of the tray at the foot of the page, and which of them each ink is picked from */
+const TRAY: IpadInk[] = ["navy", "blue", "red", "orange", "green", "hiYellow", "hiBlue", "hiPink"];
+const trayOf = (i: IpadInk): IpadInk => (i === "grey" ? "navy" : i === "hiOrange" ? "orange" : i === "hiGreen" ? "green" : i);
+/** each band's own pair: what its figures are written in, and the highlighter that goes with it */
+const PAIRS: [IpadInk, IpadInk][] = [["blue", "hiBlue"], ["orange", "hiOrange"], ["green", "hiGreen"], ["red", "hiPink"]];
+
+interface Timed { at: number; dur: number; ink: IpadInk; /** only decorates: left out when the pen has no time for it */ spare?: true; /** on the page before it is turned to */ ready?: true }
+export interface TextMark extends Timed { kind: "text"; text: string; x: number; y: number; size: number; bold: boolean }
+export interface LineMark extends Timed { kind: "line"; pts: Stroke; width: number }
+/** a highlighter's stroke, left to right */
+export interface HiMark extends Timed { kind: "hi"; x: number; y: number; w: number; h: number }
+/** a shape coloured in with slanted strokes */
+export interface FillMark extends Timed { kind: "fill"; pts: Stroke }
+export interface ArtMark extends Timed { kind: "art"; art: WbArt; x: number; y: number; w: number; h: number }
+/** a picture coloured in with a highlighter, inside its own outline */
+export interface TintMark extends Timed { kind: "tint"; art: WbArt; x: number; y: number; w: number; h: number }
+export type IpadMark = TextMark | LineMark | HiMark | FillMark | ArtMark | TintMark;
+/** one page of the note book, in clip time */
+export interface IpadPage { key: string; start: number; end: number; marks: IpadMark[] }
+
+type Untimed<T> = T extends unknown ? Omit<T, "at" | "dur"> & { dur: number } : never;
+type Draft = Untimed<IpadMark> & { /** the page's title: before anything else on it */ lead?: true };
+
+// ------------------------------------------------------------------ measuring and wrapping
+type Segs = { segment: (s: string) => Iterable<{ segment: string }> };
+const segmenter = (granularity: string): Segs | null => {
+  const S = (Intl as unknown as { Segmenter?: new (l: string, o: { granularity: string }) => Segs }).Segmenter;
+  return S ? new S("th", { granularity }) : null;
+};
+const LETTERS = segmenter("grapheme"), WORDS = segmenter("word");
+const split = (s: string, by: Segs | null) => (by ? [...by.segment(s)].map((x) => x.segment) : [...s]);
+export const letters = (s: string) => split(s, LETTERS);
+
+let ruler: CanvasRenderingContext2D | null = null;
+const widths = new Map<string, number>();
+const face = (size: number, bold: boolean) => `${bold ? 600 : 500} ${size}px ${FONT}`;
+function widthOf(s: string, size: number, bold = true): number {
+  const k = `${size}|${bold}|${s}`, hit = widths.get(k);
+  if (hit !== undefined) return hit;
+  if (!ruler && typeof document !== "undefined") ruler = document.createElement("canvas").getContext("2d");
+  let w = letters(s).length * size * 0.56;
+  if (ruler) { ruler.font = face(size, bold); w = ruler.measureText(s).width; }
+  widths.set(k, w);
+  return w;
+}
+/** text kept inside its room: at most `most` lines, broken between Thai words, smaller when it must */
+export function fit(text: string, size: number, room: number, most: number, bold = true): { lines: string[]; size: number } {
+  for (let s = size; ; s = Math.floor(s * 0.93)) {
+    const out: string[] = [];
+    let cur = "";
+    for (const w of split(text, WORDS)) {
+      if (widthOf(cur + w, s, bold) > room && cur.trim()) { out.push(cur.trim()); cur = w.trimStart(); } else cur += w;
+    }
+    if (cur.trim()) out.push(cur.trim());
+    // a line never ends on the dot that parts a plan's name from its term
+    for (let i = 0; i < out.length; i++) {
+      // nor on a bracket whose words are on the next
+      if (i < out.length - 1 && /\s*\($/.test(out[i])) { out[i] = out[i].replace(/\s*\($/, ""); out[i + 1] = `(${out[i + 1]}`; }
+      out[i] = out[i].replace(/\s*[·•|]$/, "");
+    }
+    if ((out.length <= most && out.every((l) => widthOf(l, s, bold) <= room)) || s <= 24) return { lines: out.slice(0, most), size: s };
+  }
+}
+
+const hash = (s: string) => { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
+const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
+const ease = (x: number) => { const t = clamp01(x); return t * t * (3 - 2 * t); };
+const clean = (s: string) => s.replace(/\u2060/g, "").trim();
+
+// ------------------------------------------------------------------ what a band holds
+const writeDur = (s: string, size: number) => Math.max(0.3, Math.min(1.5, letters(s).length * (size > 60 ? 0.075 : 0.055)));
+const text = (t: string, x: number, y: number, size: number, ink: IpadInk, bold = true): Draft => ({ kind: "text", text: t, x, y, size, ink, bold, dur: writeDur(t, size) });
+const line = (pts: Stroke, ink: IpadInk, width: number, dur: number): Draft => ({ kind: "line", pts, ink, width, dur });
+const hi = (x: number, y: number, w: number, h: number, ink: IpadInk): Draft => ({ kind: "hi", x, y, w, h, ink, dur: Math.max(0.28, Math.min(0.7, w / 1100)) });
+const boxLine = (x: number, y: number, w: number, h: number): Stroke => [[x, y + h], [x + 1, y + 2], [x + w - 1, y], [x + w, y + h]];
+const oval = (cx: number, cy: number, rx: number, ry: number): Stroke => Array.from({ length: 33 }, (_, i) => { const a = ((-100 + i * 11.5) * Math.PI) / 180; return [cx + rx * Math.cos(a), cy + ry * Math.sin(a)]; });
+
+const figureOf = (f: SpokenFigure & { before?: string }) => `${f.before ?? ""}${figureText(f.value, f.decimals)}${f.unit ? ` ${f.unit}` : ""}`;
+/** the word before a figure that names it, as the stick stage and the whiteboard read it */
+const labelOf = (sc: StickScene, f: SpokenFigure) => clean(f.label ?? ((w) => (w && !/\d/.test(w) && w.length <= 24 ? w : ""))((sc.words[f.k - 1] ?? "").replace(/(นะคะ|นะครับ|ค่ะ|คะ|ครับ)$/, "")));
+
+/** the figures worth the pen: a plan's own number is no figure, "1 ใน 31 โรค" is written whole, weeks keep their word, nothing is written twice */
+export function penFigures(sc: StickScene, items: SpokenFigure[]): SpokenFigure[] {
+  const word = (k: number) => clean(sc.words[k] ?? "");
+  const out: SpokenFigure[] = [], bare = (k: number) => /^\d[\d,.]*$/.test(word(k)), next = (k: number) => (bare(k + 1) ? k + 1 : word(k + 1) === "หรือ" && /^\d/.test(word(k + 2)) ? k + 2 : 0);
+  for (const f of items) {
+    // a choice said in one breath ("5 10 12 หรือ 15 ปี") is one thing to write, with the first of it
+    if (bare(f.k - 1) || (word(f.k - 1) === "หรือ" && bare(f.k - 2))) continue;
+    if (bare(f.k) && !f.unit && next(f.k)) {
+      let k = f.k, before = "";
+      for (let n = next(k); n && bare(k); k = n, n = next(k)) before += `${word(k).replace(/[,.]+$/, "")}${n - k > 1 ? " หรือ " : ", "}`;
+      const [, num, glued] = /^(\d[\d,.]*)(.*)$/.exec(word(k))!, unit = glued || (/^(ปี|บาท|ล้านบาท|ล้าน|โรค|วัน|เดือน|ครั้ง|เท่า|%)/.exec(word(k + 1))?.[0] ?? "");
+      out.push({ ...f, value: Number(num.replace(/,/g, "")), label: labelOf(sc, f), before, ...(unit ? { unit } : {}) } as SpokenFigure);
+      continue;
+    }
+    if (/^[A-Za-z][A-Za-z ]*$/.test(word(f.k - 1)) && !f.unit) continue;
+    if (word(f.k + 1) === "ใน" && /^\d/.test(word(f.k + 2))) continue;
+    const g = !f.unit && /^สัปดาห์/.test(word(f.k + 1)) ? { ...f, unit: "สัปดาห์" } : word(f.k - 1) === "ใน" && /^\d/.test(word(f.k - 2)) ? { ...f, label: labelOf(sc, { ...f, k: f.k - 2, label: undefined }), before: `${word(f.k - 2)} ใน ` } : f;
+    if (!labelOf(sc, g) && out.some((o) => figureOf(o) === figureOf(g))) continue;
+    out.push(g);
+  }
+  return out;
+}
+
+/** what is written in a band: `free` whenever the pen has time, `said` when the voice reaches it */
+interface Band { free: Draft[]; said: { at: number; marks: Draft[] }[] }
+interface Box { x: number; y: number; w: number; h: number }
+
+/** a picture as large as its room, its middle in the room's middle */
+function placed(a: WbArt, b: Box, ink: IpadInk): Draft[] {
+  const k = Math.min(b.w / a.w, b.h / a.h), w = a.w * k, h = a.h * k, x = b.x + (b.w - w) / 2, y = b.y + (b.h - h) / 2;
+  // coloured in with the band's highlighter, so the page is not all line
+  return [{ kind: "art", art: a, x, y, w, h, ink: "navy", dur: 1.9 }, { kind: "tint", art: a, x, y, w, h, ink, dur: 0.7, spare: true }];
+}
+
+/** figures one under another, each named, the first under the highlighter */
+function figureColumn(sc: StickScene, figs: SpokenFigure[], b: Box, pair: [IpadInk, IpadInk], when: (f: SpokenFigure) => number): Band["said"] {
+  const rowH = Math.min(210, b.h / figs.length), top = b.y + (b.h - rowH * figs.length) / 2;
+  return figs.map((f, j) => {
+    const label = labelOf(sc, f), value = figureOf(f);
+    const lab = label ? fit(label, Math.min(46, rowH * 0.3), b.w, 1, false) : null;
+    const val = fit(value, Math.min(j ? 78 : 92, rowH * (label ? 0.5 : 0.62)), b.w - 24, 1);
+    const cx = b.x + b.w / 2, y = top + j * rowH, base = y + (label ? rowH * 0.84 : rowH * 0.68), vw = widthOf(value, val.size);
+    return { at: when(f), marks: [
+      ...(lab ? [text(lab.lines[0], cx, y + rowH * 0.32, lab.size, "navy", false)] : []),
+      text(value, cx, base, val.size, pair[0]),
+      ...(j === 0 ? [hi(cx - vw / 2 - 12, base - val.size * 0.78, vw + 24, val.size * 1.02, pair[1])] : []),
+    ] };
+  });
+}
+
+/** the road of age: a line from today to where the cover ends, each stretch highlighted and named */
+function roadBand(plan: StickPlan, b: Box): Draft[] {
+  const r = plan.road!, x0 = b.x + 40, x1 = b.x + b.w - 40, y = b.y + Math.min(b.h * 0.42, 170);
+  const X = (age: number) => x0 + ((age - r.from) / Math.max(1, r.to - r.from)) * (x1 - x0);
+  const out: Draft[] = [line([[x0, y], [x1, y + 3]], "navy", 6, 0.6)];
+  // the ages worth naming, the ones too close to the last left out
+  const ages = [...new Set([r.from, ...r.legs.flatMap((l) => [l.from, l.to]), r.to])].sort((p, q) => p - q)
+    // two stretches that meet a year apart are named once, by the year the next one starts
+    .filter((a, i, all) => i === 0 || a === r.to || (X(a) - x0 >= 96 && x1 - X(a) >= 96 && !(all[i + 1] !== r.to && X(all[i + 1]) - X(a) < 96)));
+  for (const a of ages) out.push(line([[X(a), y - 22], [X(a) + 1, y + 22]], "navy", 7, 0.14), text(String(a), X(a), y + 78, 54, a === r.to ? "red" : "navy"));
+  r.legs.forEach((l, i) => {
+    const [ink, mark] = l.tone === "pay" ? PAIRS[0] : PAIRS[1], w = X(l.to) - X(l.from);
+    if (w < 24) return;
+    out.push(hi(X(l.from) + 6, y - 14, w - 12, 28, mark));
+    // a short stretch's words may lean over its neighbour's room, never over the page's edge
+    const word = fit(clean(l.word), 44, Math.max(w - 12, Math.min(420, b.w * 0.45)), 1, true), ww = widthOf(word.lines[0], word.size);
+    const cx = Math.max(b.x + ww / 2, Math.min(b.x + b.w - ww / 2, (X(l.from) + X(l.to)) / 2));
+    out.push(text(word.lines[0], cx, y - 40 - (r.legs.length > 1 && i % 2 && w < ww ? 52 : 0), word.size, ink));
+  });
+  return out;
+}
+
+/** what the voice compares, as bars that rise when each is said */
+function barsBand(sc: StickScene, items: SpokenFigure[], b: Box, when: (f: SpokenFigure) => number): Band {
+  const n = items.length, gap = 26, bw = Math.min(n < 3 ? 250 : 200, (b.w - gap * (n - 1)) / n), left = b.x + (b.w - (bw * n + gap * (n - 1))) / 2;
+  const floor = b.y + b.h - 96, room = b.h - 96 - 84, max = Math.max(1, ...items.map(bahtOf));
+  return {
+    free: [],
+    said: items.map((f, i) => {
+      const [ink, mark] = PAIRS[i % PAIRS.length], x = left + i * (bw + gap), h = Math.max(34, room * (bahtOf(f) / max));
+      const value = fit(figureOf(f), 52, bw + gap - 6, 1), label = labelOf(sc, f), lab = label ? fit(label, 36, bw + gap - 8, 2, false) : null;
+      return { at: when(f), marks: [
+        ...(i ? [] : [line([[left - 22, floor], [left + bw * n + gap * (n - 1) + 22, floor + 2]], "navy", 6, 0.3)]),
+        { kind: "fill", pts: [[x, floor], [x, floor - h], [x + bw, floor - h], [x + bw, floor]], ink: mark, dur: 0.35 },
+        line(boxLine(x, floor - h, bw, h), "navy", 5, 0.35),
+        text(value.lines[0], x + bw / 2, floor - h - 18, value.size, ink),
+        ...(lab ? lab.lines.map((l, j) => text(l, x + bw / 2, floor + 44 + j * lab.size * 1.2, lab.size, "navy", false)) : []),
+      ] };
+    }),
+  };
+}
+
+/** the plan's own table, row by row */
+function tableBand(t: StickTable, b: Box): Draft[] {
+  const rows = t.cover.slice(0, Math.max(2, Math.min(5, Math.floor(b.h / 82)))), rowH = Math.min(118, b.h / rows.length), top = b.y;
+  return rows.flatMap((r, i): Draft[] => {
+    const y = top + i * rowH, base = y + rowH * 0.66, [ink, mark] = PAIRS[i % PAIRS.length];
+    const amount = fit(clean(r.amount), 54, b.w * 0.44, 1), aw = widthOf(amount.lines[0], amount.size), ax = b.x + b.w - aw / 2 - 10;
+    const lab = fit(clean(r.label), 42, b.w - aw - 50, 1, false).size >= 34 ? fit(clean(r.label), 42, b.w - aw - 50, 1, false) : fit(clean(r.label), Math.min(38, rowH * 0.36), b.w - aw - 50, 2, false), two = lab.lines.length > 1;
+    return [
+      ...lab.lines.map((l, j) => text(l, b.x + 8 + widthOf(l, lab.size, false) / 2, base + (two ? (j - 0.62) * lab.size * 1.12 : 0), lab.size, "navy", false)),
+      text(amount.lines[0], ax, base, amount.size, ink),
+      ...(r.mark ? [hi(ax - aw / 2 - 10, base - amount.size * 0.78, aw + 20, amount.size * 1.02, mark)] : []),
+      ...(i < rows.length - 1 ? [line([[b.x, y + rowH - 4], [b.x + b.w, y + rowH - 3]], "grey", 3, 0.2)] : []),
+    ];
+  });
+}
+
+/** the value table as a line that climbs, its last year written, and the year it gives back more than was paid */
+function valueBand(t: StickTable, b: Box): Draft[] {
+  const num = (s: string) => Number(s.replace(/[^\d.]/g, "")) || 0, rows = t.rows!, last = rows[rows.length - 1];
+  const x0 = b.x + 24, x1 = b.x + b.w - 24, y0 = b.y + b.h - 62, y1 = b.y + 120, max = Math.max(1, ...rows.map((r) => num(r.cash)));
+  const X = (i: number) => x0 + (i / Math.max(1, rows.length - 1)) * (x1 - x0), Y = (v: number) => y0 - (v / max) * (y0 - y1);
+  const curve = rows.map((r, i): [number, number] => [X(i), Y(num(r.cash))]).filter((_, i) => i % Math.ceil(rows.length / 14) === 0 || i === rows.length - 1);
+  const value = fit(`อายุ ${last.age} ขอคืนได้ ${last.cash} บาท`, 50, b.w - 20, 1), vw = widthOf(value.lines[0], value.size);
+  const be = t.breakEven;
+  return [
+    line([[x0, y1 - 20], [x0 + 1, y0], [x1 + 14, y0 + 2]], "navy", 6, 0.5),
+    text(`อายุ ${rows[0].age}`, x0 + 56, y0 + 48, 36, "navy", false), text(`อายุ ${last.age}`, x1 - 56, y0 + 48, 36, "navy", false),
+    line(smoothLine(curve, 6), "green", 9, 1.1),
+    text(value.lines[0], b.x + b.w / 2, b.y + 56, value.size, "green"), hi(b.x + b.w / 2 - vw / 2 - 12, b.y + 56 - value.size * 0.78, vw + 24, value.size * 1.02, "hiGreen"),
+    ...(be ? (() => {
+      const bx = X(be.index), by = Y(num(be.cash)), w = fit(`อายุ ${be.age} คืนมากกว่าที่ออม`, 38, b.w * 0.6, 1), ww = widthOf(w.lines[0], w.size);
+      const cx = Math.max(x0 + ww / 2 + 16, Math.min(x1 - ww / 2, bx)), ty = Math.min(y0 - 24, by + 74);
+      return [line(oval(bx, by, 17, 17), "red", 6, 0.25), text(w.lines[0], cx, ty, w.size, "red")];
+    })() : []),
+  ];
+}
+
+const ON_ROAD = ["savings", "road", "bench"], CHART = ["bars", "stairs", "scale"], TABLES = ["ledger", "cards"], VALUES = ["valuechart", "slot"];
+
+/** what one shot puts in its band of the page */
+function bandOf(plan: StickPlan, sc: StickScene, sh: StickShot, b: Box, n: number, facts: QuoteVideoFacts, arts: WbArt[], strokes: WbStrokes, key: string, done: Set<string>): Band {
+  const pair = PAIRS[n % PAIRS.length];
+  const when = (f: SpokenFigure) => { const s = sc.starts[f.k]; return Number.isFinite(s) ? sc.start + s - 0.1 : sc.start + sh.at; };
+  const said4 = penFigures(sc, sh.items.length ? sh.items : sh.figures).slice(0, 4);
+  // no more figures than the band has room to write large: a bare age goes before an amount
+  const figs = said4.slice(), most = Math.max(1, Math.floor(b.h / 125));
+  while (figs.length > most) { const bare = figs.findLastIndex((f) => !f.unit); figs.splice(bare < 0 ? figs.length - 1 : bare, 1); }
+  // a table told on an earlier page is told by the figures alone here: its chapter line would name what is not drawn
+  const again = (TABLES.includes(sh.shape) && done.has("table")) || (VALUES.includes(sh.shape) && done.has("value"));
+  const caption = again || (figs.length > 1 && b.h / figs.length < 200) ? "" : neutral(sh.caption ?? "");
+  const head = (width: number, cx: number, y: number): { marks: Draft[]; used: number } => {
+    if (!caption) return { marks: [], used: 0 };
+    const one = fit(caption, 48, width, 1), c = one.size >= 36 ? one : fit(caption, 48, width, 2);
+    return { marks: c.lines.map((l, i) => ({ ...text(l, cx, y + 44 + i * c.size * 1.25, c.size, pair[0]), spare: true as const })), used: 44 + (c.lines.length - 1) * c.size * 1.25 + 26 };
+  };
+  const under = (h0: { marks: Draft[]; used: number }): Box => ({ x: b.x, y: b.y + h0.used, w: b.w, h: b.h - h0.used });
+  if (CHART.includes(sh.shape) && sh.items.length > 1) {
+    const h0 = head(b.w, b.x + b.w / 2, b.y), c = barsBand(sc, sh.items, under(h0), when);
+    return { free: [...h0.marks, ...c.free], said: c.said };
+  }
+  if (TABLES.includes(sh.shape) && plan.table && plan.table.cover.length > 1 && !done.has("table")) { done.add("table"); 
+    const n0 = Math.min(5, plan.table.cover.length), full = head(b.w, b.x + b.w / 2, b.y), h0 = (b.h - full.used) / n0 >= 82 ? full : { marks: [], used: 0 }, room = under(h0);
+    const used = Math.min(room.h, 118 * n0) + 50, below: Box = { ...room, y: room.y + used, h: room.h - used };
+    return { free: [...h0.marks, ...tableBand(plan.table, room), ...(below.h > 330 ? pictures(below) : [])], said: [] };
+  }
+  if (VALUES.includes(sh.shape) && plan.table?.rows && !done.has("value")) { done.add("value"); return { free: valueBand(plan.table, b), said: [] }; }
+  if (ON_ROAD.includes(sh.shape) && plan.road && !done.has("road") && b.h >= 300) {
+    done.add("road");
+    const roadH = Math.min(300, b.h), rest: Box = { x: b.x, y: b.y + roadH, w: b.w, h: b.h - roadH };
+    const pics = rest.h > 200 ? pictures(figs.length ? { ...rest, w: rest.w * 0.4 } : rest) : [];
+    const said = rest.h >= 130 && figs.length ? figureColumn(sc, figs.slice(0, Math.max(1, Math.floor(rest.h / 130))), pics.length ? { ...rest, x: b.x + b.w * 0.44, w: b.w * 0.56 } : rest, pair, when) : [];
+    return { free: [...roadBand(plan, b), ...pics], said };
+  }
+  // a picture on one side and what is said on the other, the sides changing down the page
+  const left = n % 2 === 0;
+  if (!figs.length && !caption) return { free: pictures(b), said: [] };
+  const pw = b.w * 0.44, tw = b.w - pw - 30, pb: Box = { x: left ? b.x : b.x + b.w - pw, y: b.y, w: pw, h: b.h }, tx = left ? b.x + pw + 30 : b.x;
+  const h0 = head(tw, tx + tw / 2, figs.length ? b.y : b.y + b.h / 2 - 50);
+  return { free: [...h0.marks, ...pictures(pb)], said: figs.length ? figureColumn(sc, figs, { x: tx, y: b.y + h0.used, w: tw, h: b.h - h0.used }, pair, when) : [] };
+
+  function pictures(room: Box): Draft[] {
+    const pick = pickArt(arts, sh.shape, facts.product, key);
+    const a = pick.person && strokes[pick.person.id] ? pick.person : undefined, p = pick.prop && strokes[pick.prop.id] ? pick.prop : undefined;
+    // a wide room has space for the thing beside the person
+    if (a && p && room.w > room.h * 1.25 && room.w > 620) return [...placed(a, { ...room, w: room.w * 0.62 }, pair[1]), ...placed(p, { x: room.x + room.w * 0.68, y: room.y + room.h * 0.3, w: room.w * 0.28, h: room.h * 0.6 }, PAIRS[(n + 1) % PAIRS.length][1]).slice(0, 1).map((m) => ({ ...m, dur: 0.9 }))];
+    return a ? placed(a, room, pair[1]) : p ? placed(p, room, pair[1]) : [];
+  }
+}
+
+// ------------------------------------------------------------------ when the pen writes what
+/**
+ * One pen writes one thing at a time over a whole page: what the voice says goes down when it is said, the rest (each
+ * band's from the moment its shot starts) in the gaps between. Short of time the pen first writes quicker, then
+ * leaves out what only decorates; whatever still runs past the page's end is squeezed, the last of it first.
+ */
+export function timed(bands: (Band & { from: number })[], from: number, to: number): IpadMark[] {
+  const rest = 0.05, by = to - 0.15, said: IpadMark[] = [];
+  // a page whose voice comes to a figure before its title could be written has the title on it already
+  const head = bands[0]?.free.filter((m) => m.lead) ?? [], early = Math.min(...bands.flatMap((b) => b.said.map((g) => g.at)));
+  const ready = early < from + head.reduce((n, m) => n + m.dur + rest, 0) * 0.8 ? head : [];
+  let t = from;
+  for (const g of bands.flatMap((b) => b.said).sort((a, b) => a.at - b.at)) {
+    let at = Math.max(t, g.at);
+    for (const m of g.marks) { said.push({ ...m, at } as IpadMark); at += m.dur + rest; }
+    t = at;
+  }
+  // the time the voice leaves the pen, and what is to be written in it
+  const gaps: [number, number][] = [];
+  let open = from;
+  for (const m of said) { if (m.at - open > 0.3) gaps.push([open, m.at - rest]); open = m.at + m.dur + rest; }
+  gaps.push([open, Infinity]);
+  const room = gaps.reduce((n, [a, b]) => n + Math.max(0, Math.min(b, by) - a), 0);
+  let queue = bands.flatMap((b) => b.free.filter((m) => !ready.includes(m)).map((m) => ({ m, after: b.from })));
+  const need = () => queue.reduce((n, q) => n + q.m.dur + rest, 0);
+  for (const kind of ["tint", "text"] as const) if (need() * 0.55 > room) queue = queue.filter((q) => !(q.m.kind === kind && q.m.spare));
+  const k = Math.max(0.4, Math.min(1, room / Math.max(0.01, need()))), out: IpadMark[] = said.slice();
+  for (const [a, b] of gaps) {
+    let at = a;
+    while (queue.length) {
+      const { m, after } = queue[0], d = m.dur * k, start = Math.max(at, after);
+      if (start + d > b && b - start < d * 0.7) break;
+      out.push({ ...m, at: start, dur: Math.min(d, b - start) } as IpadMark);
+      at = start + d + rest * k;
+      queue.shift();
+    }
+  }
+  out.sort((x, y) => x.at - y.at);
+  const end = out.reduce((n, m) => Math.max(n, m.at + m.dur), from);
+  if (end > by) {
+    // squeezed from the latest moment that leaves the hand a pace it could keep; the whole page when none does
+    const cut = out.map((m) => m.at).reverse().find((c) => c < by && (by - c) / (end - c) >= 0.62) ?? from, q = (by - cut) / (end - cut);
+    for (const m of out) if (m.at >= cut) { m.at = cut + (m.at - cut) * q; m.dur *= q; } else m.dur = Math.min(m.dur, Math.max(0.05, cut - m.at));
+  }
+  return [...ready.map((m) => ({ ...m, at: from - SWIPE, dur: 0.01, ready: true }) as IpadMark), ...out];
+}
+
+/** the page's title, its last line under the yellow highlighter; how far down it reaches */
+function titleOf(title: string, size = 80): { marks: Draft[]; bottom: number } {
+  if (!title) return { marks: [], bottom: TOP };
+  const one = fit(title, size, RIGHT - LEFT - 30, 1), t = one.size >= size * 0.78 ? one : fit(title, size, RIGHT - LEFT - 30, 2), gap = t.size * 1.36, last = t.lines.length - 1;
+  const base = TOP + t.size * 1.08, vw = widthOf(t.lines[last], t.size), y = base + last * gap;
+  return { marks: [...t.lines.map((l, i) => text(l, PW / 2, base + i * gap, t.size, "navy")), hi(PW / 2 - vw / 2 - 16, y - t.size * 0.8, vw + 32, t.size * 1.06, "hiYellow")].map((m) => ({ ...m, lead: true as const })), bottom: y + t.size * 0.5 };
+}
+
+function contactPage(sc: StickScene, contact: WbContact, facts: QuoteVideoFacts, arts: WbArt[], strokes: WbStrokes, key: string): Band {
+  const head = titleOf("สนใจ ทักมาคุยกันได้");
+  const rows: [string, number, IpadInk][] = [[contact.name, 84, "navy"], [contact.phone, 92, "blue"], ...(contact.line ? [[`LINE ${contact.line}`, 66, "green"] as [string, number, IpadInk]] : [])];
+  const free = head.marks.slice();
+  let y = head.bottom + 40;
+  for (const [t, s0, ink] of rows) {
+    if (!t?.trim()) continue;
+    const { lines, size } = fit(t.trim(), s0, RIGHT - LEFT - 40, 1);
+    y += size * 1.1;
+    free.push(text(lines[0], PW / 2, y, size, ink));
+    if (ink === "blue") free.push(line(smoothLine([[PW / 2 - widthOf(lines[0], size) / 2, y + 26], [PW / 2, y + 18], [PW / 2 + widthOf(lines[0], size) / 2, y + 25]]), "red", 6, 0.3));
+    y += size * 0.5;
+  }
+  const a = pickArt(arts, "contact", facts.product, key).person;
+  if (a && strokes[a.id]) free.push(...placed(a, { x: LEFT + 120, y: y + 30, w: RIGHT - LEFT - 240, h: BOTTOM - y - 50 }, "hiYellow"));
+  return { free, said: [] };
+}
+
+/** the pages of a whole clip */
+export function ipadPages(plan: StickPlan, facts: QuoteVideoFacts, contact: WbContact, arts: WbArt[], strokes: WbStrokes): IpadPage[] {
+  const pages: IpadPage[] = [];
+  // the road of age, the plan's table and its value line are each drawn once a clip: twice is the same picture again
+  const done = new Set<string>();
+  plan.scenes.forEach((sc, s) => {
+    const page = (key: string, shots: StickShot[], title: string, big: boolean) => {
+      const t0 = sc.start + shots[0].at, end = sc.start + shots[shots.length - 1].end, first = t0 + (pages.length ? SWIPE : 0.35) + 0.05;
+      if (sc.key === "contact") { pages.push({ key, start: t0, end, marks: timed([{ ...contactPage(sc, contact, facts, arts, strokes, `${s}-0`), from: first }], first, end) }); return; }
+      const head = titleOf(neutral(title), big ? 96 : 80), y0 = head.bottom + 26, gap = 34, h = (BOTTOM - y0 - gap * (shots.length - 1)) / shots.length;
+      const bands = shots.map((sh, i) => {
+        const band = bandOf(plan, sc, sh, { x: LEFT, y: y0 + i * (h + gap), w: RIGHT - LEFT, h }, i, facts, arts, strokes, `${s}-${sc.shots.indexOf(sh)}-${sh.shape}`, done);
+        return { free: i === 0 ? [...head.marks, ...band.free] : band.free, said: band.said, from: i === 0 ? first : sc.start + sh.at };
+      });
+      const marks = timed(bands, first, end);
+      pages.push({ key, start: t0, end, marks });
+    };
+    const opening = sc.shots.filter((x) => x.opening), rest = sc.shots.filter((x) => !x.opening);
+    if (opening.length) page(`${s}-q`, opening, sc.words.slice(0, sc.hookWords).join(" "), true);
+    for (let i = 0; i < rest.length; i += 3) page(`${s}-${i}`, rest.slice(i, i + 3), sc.kicker, false);
+  });
+  return pages;
+}
+
+/** the pictures the pages draw, so the renderer fetches only those */
+export function ipadArts(plan: StickPlan, facts: QuoteVideoFacts, arts: WbArt[]): WbArt[] {
+  const all = Object.fromEntries(arts.map((a) => [a.id, [[[0, 0]]] as Stroke[]]));
+  const ids = new Set(ipadPages(plan, facts, { name: "", phone: "" }, arts, all).flatMap((p) => p.marks.flatMap((m) => (m.kind === "art" ? [m.art.id] : []))));
+  return arts.filter((a) => ids.has(a.id));
+}
+
+/** when the pen is on the glass, for its sound */
+export function ipadPenTimes(pages: IpadPage[]): [number, number][] {
+  const out: [number, number][] = [];
+  for (const m of pages.flatMap((p) => p.marks.filter((x) => !x.ready))) {
+    const last = out[out.length - 1];
+    if (last && m.at - last[1] < 0.15) last[1] = Math.max(last[1], m.at + m.dur); else out.push([m.at, m.at + m.dur]);
+  }
+  return out.filter(([a, b]) => b - a > 0.05);
+}
+
+// ------------------------------------------------------------------ the ink of each mark, on a canvas
+export type IpadImages = Record<string, CanvasImageSource>;
+const sheet = (w: number, h: number) => { const c = document.createElement("canvas"); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return { c, g: c.getContext("2d", { willReadFrequently: true })! }; };
+/** a picture's alpha: how dark each pixel is */
+function alphaOf(g: CanvasRenderingContext2D, w: number, h: number): Uint8ClampedArray {
+  const d = g.getImageData(0, 0, w, h).data, a = new Uint8ClampedArray(w * h);
+  for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3];
+  return a;
+}
+/** a hand never draws a line quite straight: a slow, small wave across it */
+function wavered(pts: Stroke, seed: string, amp: number): Stroke {
+  const a = hash(seed) * 6.28, b = hash(`${seed}b`) * 6.28;
+  let d = 0;
+  return pts.map((p, i) => { if (i) d += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]); return [p[0] + amp * Math.sin(d / 47 + a), p[1] + amp * Math.sin(d / 61 + b)]; });
+}
+const dense = (pts: Stroke, step: number): Stroke => pts.flatMap((p, i): Stroke => {
+  if (!i) return [p];
+  const q = pts[i - 1], n = Math.max(1, Math.round(Math.hypot(p[0] - q[0], p[1] - q[1]) / step));
+  return Array.from({ length: n }, (_, k) => [q[0] + ((p[0] - q[0]) * (k + 1)) / n, q[1] + ((p[1] - q[1]) * (k + 1)) / n]);
+});
+
+/** a line of writing: each letter set down with its own small lean and size, its strokes traced from its own shape */
+function textInk(m: TextMark): Ink {
+  const size = m.size * K, pad = Math.ceil(size * 0.7), full = widthOf(m.text, m.size, m.bold) * K, w = Math.ceil(full + pad * 2), h = Math.ceil(size * 2.3), base = Math.round(size * 1.45);
+  const whole = new Uint8ClampedArray(w * h), strokes: Stroke[] = [];
+  const { g } = sheet(w, h);
+  let before = "";
+  letters(m.text).forEach((ch, i) => {
+    const x = pad + widthOf(before, m.size, m.bold) * K, cw = widthOf(before + ch, m.size, m.bold) * K - (x - pad);
+    before += ch;
+    if (!ch.trim()) return;
+    const r = (n: string) => hash(`${m.text}${i}${n}`) - 0.5;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    // the letter alone, on its own piece of the line: marks above and below it, and what leans past its own width
+    const x0 = Math.max(0, Math.floor(x - size * 0.6)), lw = Math.min(w, Math.ceil(x + cw + size * 0.6)) - x0;
+    g.clearRect(x0, 0, lw, h);
+    g.translate(x + cw / 2, base + r("y") * size * 0.045);
+    g.rotate(r("r") * 0.05);
+    g.scale(1 + r("s") * 0.05, 1 + r("t") * 0.05);
+    g.font = face(size, m.bold);
+    g.fillStyle = "#000";
+    g.fillText(ch, -cw / 2, 0);
+    const d = g.getImageData(x0, 0, lw, h).data, grey = new Uint8ClampedArray(lw * h);
+    for (let q = 0; q < grey.length; q++) { const a = d[q * 4 + 3]; grey[q] = 255 - a; if (a) { const at = ((q / lw) | 0) * w + x0 + (q % lw); whole[at] = Math.max(whole[at], a); } }
+    const got = trace(grey, lw, h).strokes.map((s): Stroke => s.map((p) => [p[0] + x0, p[1]]));
+    strokes.push(...(got.length ? letterOrder(got, base, size) : [[[x + cw / 2, base - size * 0.1]] as Stroke]));
+  });
+  return inkOf(strokes, whole, w, h, Math.round(m.x * K - full / 2 - pad), Math.round(m.y * K - base));
+}
+
+function lineInk(m: LineMark, key: string): Ink {
+  const wd = m.width * K, pad = Math.ceil(wd) + 6, pts = wavered(dense(m.pts.map((p): [number, number] => [p[0] * K, p[1] * K]), 4), key, 1.3 * K);
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), x0 = Math.floor(Math.min(...xs)) - pad, y0 = Math.floor(Math.min(...ys)) - pad;
+  const w = Math.ceil(Math.max(...xs)) + pad - x0, h = Math.ceil(Math.max(...ys)) + pad - y0, { g } = sheet(w, h), own = pts.map((p): [number, number] => [p[0] - x0, p[1] - y0]);
+  g.lineCap = "round"; g.lineJoin = "round"; g.lineWidth = wd;
+  g.beginPath(); own.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.stroke();
+  return inkOf([own], alphaOf(g, w, h), w, h, x0, y0);
+}
+
+function hiInk(m: HiMark, key: string): Ink {
+  const pad = 8, w = Math.ceil(m.w * K) + pad * 2, h = Math.ceil(m.h * K) + pad * 2, { g } = sheet(w, h), n = 10, r = (i: number, e: string) => (hash(`${key}${e}${i}`) - 0.5) * 5;
+  g.beginPath();
+  for (let i = 0; i <= n; i++) g.lineTo(pad + ((w - 2 * pad) * i) / n + (i === n ? -3 : 0), pad + r(i, "t"));
+  for (let i = n; i >= 0; i--) g.lineTo(pad + ((w - 2 * pad) * i) / n + (i === 0 ? 4 : i === n ? 3 : 0), h - pad + r(i, "b"));
+  g.closePath(); g.fill();
+  return inkOf([[[pad, h * 0.52], [w - pad, h * 0.52]]], alphaOf(g, w, h), w, h, Math.round(m.x * K) - pad, Math.round(m.y * K) - pad);
+}
+
+function fillInk(m: FillMark): Ink {
+  const pts = m.pts.map((p): [number, number] => [p[0] * K, p[1] * K]), pad = 6, xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const x0 = Math.floor(Math.min(...xs)) - pad, y0 = Math.floor(Math.min(...ys)) - pad, w = Math.ceil(Math.max(...xs)) + pad - x0, h = Math.ceil(Math.max(...ys)) + pad - y0, { g } = sheet(w, h);
+  g.beginPath(); pts.forEach((p) => g.lineTo(p[0] - x0, p[1] - y0)); g.closePath(); g.fill();
+  const alpha = alphaOf(g, w, h);
+  return inkOf([scribble(alpha, w, h)], alpha, w, h, x0, y0);
+}
+
+/** the slanted to and fro that colours a shape in: along x = c - y, from one side of the shape to the other */
+function scribble(alpha: Uint8ClampedArray, w: number, h: number): Stroke {
+  const rows: Stroke = [], step = Math.max(16, Math.min(w, h) / 6);
+  for (let c = step / 2, k = 0; c < w + h; c += step, k++) {
+    let a: [number, number] | null = null, z: [number, number] | null = null;
+    for (let y = 0; y < h; y += 2) { const x = Math.round(c - y); if (x < 0 || x >= w || !alpha[y * w + x]) continue; a ??= [x, y]; z = [x, y]; }
+    if (a && z) rows.push(...(k % 2 ? [a, z] : [z, a]));
+  }
+  return rows.length ? rows : [[w / 2, h / 2]];
+}
+
+/** each pixel takes the most of its neighbours within r, along rows and then columns */
+function spread(a: Uint8ClampedArray, w: number, h: number, r: number): Uint8ClampedArray {
+  let from = a;
+  for (const [dx, dy] of [[1, 0], [0, 1]]) {
+    const out = new Uint8ClampedArray(a.length);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let most = 0;
+      for (let k = -r; k <= r; k++) { const px = x + k * dx, py = y + k * dy; if (px >= 0 && py >= 0 && px < w && py < h) most = Math.max(most, from[py * w + px]); }
+      out[y * w + x] = most;
+    }
+    from = out;
+  }
+  return from;
+}
+
+/** a library picture's lines as ink: black on white, the line's darkness is its ink, the paper none */
+function linesOf(m: ArtMark | TintMark, img: CanvasImageSource): { alpha: Uint8ClampedArray; w: number; h: number } {
+  const w = Math.ceil(m.w * K), h = Math.ceil(m.h * K), { g } = sheet(w, h);
+  g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.imageSmoothingQuality = "high"; g.drawImage(img, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data, alpha = new Uint8ClampedArray(w * h);
+  for (let i = 0; i < alpha.length; i++) { const v = 255 - (d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11); alpha[i] = v < 14 ? 0 : v * 1.7; }
+  return { alpha, w, h };
+}
+
+function artInk(m: ArtMark, img: CanvasImageSource, st: Stroke[]): Ink {
+  // made as thick as the pen that writes beside it: a library line is hair-thin at this size
+  const { alpha, w, h } = linesOf(m, img), k = w / m.art.w;
+  return inkOf(st.map((s): Stroke => s.map((p) => [p[0] * k, p[1] * k])), spread(alpha, w, h, 1), w, h, Math.round(m.x * K), Math.round(m.y * K));
+}
+
+/** what a picture's outline holds, coloured in a little off the line, as a hand does: everything the paper outside
+ * cannot reach once the outline's small gaps are closed */
+function tintInk(m: TintMark, img: CanvasImageSource): Ink {
+  const { alpha, w, h } = linesOf(m, img), R = 4, wall = spread(alpha.map((v) => (v > 60 ? 255 : 0)), w, h, R), out = new Uint8ClampedArray(w * h), queue: number[] = [];
+  const reach = (x: number, y: number) => { const i = y * w + x; if (x >= 0 && y >= 0 && x < w && y < h && !out[i] && !wall[i]) { out[i] = 255; queue.push(i); } };
+  for (let x = 0; x < w; x++) { reach(x, 0); reach(x, h - 1); }
+  for (let y = 0; y < h; y++) { reach(0, y); reach(w - 1, y); }
+  while (queue.length) { const i = queue.pop()!, x = i % w, y = (i / w) | 0; reach(x + 1, y); reach(x - 1, y); reach(x, y + 1); reach(x, y - 1); }
+  const inside = spread(out, w, h, R).map((v) => 255 - v);
+  return inkOf([scribble(inside, w, h)], inside, w, h, Math.round(m.x * K) + 9, Math.round(m.y * K) + 7);
+}
+
+const isHi = (m: IpadMark) => m.kind === "hi" || m.kind === "fill" || m.kind === "tint";
+interface Wet { ink: Ink; whole: HTMLCanvasElement }
+const rgbOf = (i: IpadInk) => [1, 3, 5].map((k) => parseInt(INKS[i].slice(k, k + 2), 16));
+function painted(ink: Ink, colour: IpadInk, p: number): HTMLCanvasElement {
+  const { c, g } = sheet(ink.w, ink.h), d = g.createImageData(ink.w, ink.h), [r, gr, b] = rgbOf(colour);
+  for (let i = 0; i < d.data.length; i += 4) { d.data[i] = r; d.data[i + 1] = gr; d.data[i + 2] = b; }
+  shownAlpha(ink, p, d.data);
+  g.putImageData(d, 0, 0);
+  return c;
+}
+
+/** the pages' ink, each mark made the first time its page is shown and kept */
+export class IpadBook {
+  private made = new Map<IpadMark, Wet>();
+  constructor(readonly pages: IpadPage[], private images: IpadImages, private strokes: WbStrokes) {}
+  wet(m: IpadMark): Wet {
+    const hit = this.made.get(m);
+    if (hit) return hit;
+    const key = `${m.kind}${m.at.toFixed(2)}`;
+    const ink = m.kind === "text" ? textInk(m) : m.kind === "line" ? lineInk(m, key) : m.kind === "hi" ? hiInk(m, key) : m.kind === "fill" ? fillInk(m) : m.kind === "tint" ? tintInk(m, this.images[m.art.id]) : artInk(m, this.images[m.art.id], this.strokes[m.art.id]);
+    const got = { ink, whole: painted(ink, m.ink, 1) };
+    this.made.set(m, got);
+    return got;
+  }
+  /** a page as far as the pen has got at T */
+  draw(g: CanvasRenderingContext2D, page: IpadPage, T: number) {
+    g.clearRect(0, 0, PW * K, PH * K);
+    for (const m of page.marks) {
+      if (T <= m.at) continue;
+      const { ink, whole } = this.wet(m), p = (T - m.at) / m.dur;
+      g.globalCompositeOperation = isHi(m) ? "multiply" : "source-over";
+      g.drawImage(p >= 1 ? whole : painted(ink, m.ink, p), ink.x, ink.y);
+    }
+    g.globalCompositeOperation = "source-over";
+  }
+  /** where the pen's tip is at T, on the page (page units), and how far it is off the glass (0 on it, 1 lifted) */
+  pen(T: number): { x: number; y: number; up: number } {
+    const away = { x: PW * 1.18, y: PH * 1.22, up: 1 };
+    const i = this.pages.findIndex((p) => T >= p.start && T < p.end), page = this.pages[i < 0 ? this.pages.length - 1 : i];
+    const at = (m: IpadMark, p: number) => { const [x, y] = tipAt(this.wet(m).ink, p); return { x: x / K, y: y / K }; };
+    let before: IpadMark | null = null, after: IpadMark | null = null;
+    for (const m of page.marks) {
+      if (m.ready) continue;
+      if (T >= m.at && T <= m.at + m.dur) return { ...at(m, (T - m.at) / m.dur), up: 0 };
+      if (m.at + m.dur < T && (!before || m.at + m.dur > before.at + before.dur)) before = m;
+      if (m.at > T && (!after || m.at < after.at)) after = m;
+    }
+    const from = before ? { t: before.at + before.dur, ...at(before, 1) } : null, to = after ? { t: after.at, ...at(after, 0) } : null;
+    // the hand waits beside the page's lower corner while nothing is written for a while
+    const wait = { x: PW * 0.99, y: Math.min(PH * 1.02, (from?.y ?? PH * 0.7) + 420) };
+    const go = (a: { x: number; y: number }, b: { x: number; y: number }, k: number) => { const e = ease(k); return { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e - Math.sin(Math.PI * clamp01(k)) * 8, up: 1 }; };
+    if (from && to) {
+      const gap = to.t - from.t;
+      if (gap < 1.1) return go(from, to, (T - from.t) / Math.max(0.01, gap));
+      return T - from.t < 0.5 ? go(from, wait, (T - from.t) / 0.5) : to.t - T < 0.45 ? go(wait, to, 1 - (to.t - T) / 0.45) : { ...wait, up: 1 };
+    }
+    // a fresh page: the hand comes in from off the picture; a finished one: it goes back out
+    if (to) return go(away, to, 1 - (to.t - T) / 0.5);
+    return from ? go(from, away, (T - from.t) / 0.7) : away;
+  }
+}
+
+// ------------------------------------------------------------------ the camera
+type M3 = number[];
+const mul = (a: M3, b: M3): M3 => Array.from({ length: 9 }, (_, i) => { const r = Math.floor(i / 3), c = i % 3; return a[r * 3] * b[c] + a[r * 3 + 1] * b[c + 3] + a[r * 3 + 2] * b[c + 6]; });
+/** the frame's rectangle leant back a little, as a camera held over a table sees it */
+const LEAN: M3 = (() => {
+  // the four corners' move solved for a projective map
+  const f = [[0, 0], [W, 0], [W, H], [0, H]], g = [[30, 12], [W - 30, 12], [W + 26, H - 6], [-26, H - 6]], A: number[][] = [];
+  f.forEach(([x, y], i) => { const [u, v] = g[i]; A.push([x, y, 1, 0, 0, 0, -u * x, -u * y, u], [0, 0, 0, x, y, 1, -v * x, -v * y, v]); });
+  for (let c = 0; c < 8; c++) {
+    let p = c; for (let r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+    [A[c], A[p]] = [A[p], A[c]];
+    for (let r = 0; r < 8; r++) if (r !== c) { const k = A[r][c] / A[c][c]; for (let q = c; q < 9; q++) A[r][q] -= k * A[c][q]; }
+  }
+  return [...A.map((r, i) => r[8] / r[i]), 1];
+})();
+/** the camera at T: held by hand, so it breathes and drifts, and moves in and out slowly */
+export function cameraAt(T: number): M3 {
+  const z = 0.9 + 0.022 * (0.5 - 0.5 * Math.cos((T * 2 * Math.PI) / 26));
+  const wx = 5 * Math.sin(T * 0.9 + 0.4) + 3 * Math.sin(T * 2.1), wy = 5 * Math.sin(T * 0.75 + 1.7) + 2.5 * Math.sin(T * 1.7 + 0.6), a = ((-0.9 + 0.25 * Math.sin(T * 0.6)) * Math.PI) / 180;
+  const c = Math.cos(a) * z, s = Math.sin(a) * z, cx = PLANE.w / 2, cy = PLANE.h / 2 - 6;
+  return mul(LEAN, [c, -s, W / 2 + wx - c * cx + s * cy, s, c, H / 2 + wy - s * cx - c * cy, 0, 0, 1]);
+}
+const through = (m: M3, x: number, y: number): [number, number] => { const w = m[6] * x + m[7] * y + m[8]; return [(m[0] * x + m[1] * y + m[2]) / w, (m[3] * x + m[4] * y + m[5]) / w]; };
+const css3 = (m: M3) => `matrix3d(${[m[0], m[3], 0, m[6], m[1], m[4], 0, m[7], 0, 0, 1, 0, m[2], m[5], 0, m[8]].map((v) => v.toFixed(9)).join(",")})`;
+
+// ------------------------------------------------------------------ the frame
+/** hand.webp: its stylus's tip, and the elbow end of the arm, which lags behind the fingers */
+const HAND = { w: 1024, h: 1536, tip: [35.5, 33.5], elbow: [960, 1500], scale: 1.17, /** the room round its shadows' pictures */ pad: 160 };
+function handAt(book: IpadBook, T: number, cam: M3): { matrix: string; up: number } {
+  const on = (t: number) => { const p = book.pen(t); return { up: p.up, xy: through(cam, PLANE.x + p.x, PLANE.y + p.y) }; };
+  const now = on(T), tip = [now.xy[0] + 2 * now.up, now.xy[1] - 7 * now.up];
+  // the arm follows where the writing goes, not every stroke of it
+  let ax = 0, ay = 0, n = 0;
+  for (let k = -5; k <= 5; k++) { const g = Math.exp(-0.5 * (k / 2.4) ** 2), p = on(Math.max(0, T + k * 0.13)).xy; ax += p[0] * g; ay += p[1] * g; n += g; }
+  ax /= n; ay /= n;
+  const lean = ((ax - 540) / 540) * 0.07 - ((ay - 900) / 900) * 0.04, s = HAND.scale * (1 + 0.012 * now.up), ex = (HAND.elbow[0] - HAND.tip[0]) * s, ey = (HAND.elbow[1] - HAND.tip[1]) * s;
+  const elbow = [ax + Math.cos(lean) * ex - Math.sin(lean) * ey, ay + Math.sin(lean) * ex + Math.cos(lean) * ey];
+  // the picture turned and sized so its tip and its elbow both land where they should
+  const vx = HAND.elbow[0] - HAND.tip[0], vy = HAND.elbow[1] - HAND.tip[1], ux = elbow[0] - tip[0], uy = elbow[1] - tip[1], q = vx * vx + vy * vy;
+  const a = (ux * vx + uy * vy) / q, b = (uy * vx - ux * vy) / q;
+  return { matrix: `matrix(${[a, b, -b, a, tip[0] - a * HAND.tip[0] + b * HAND.tip[1], tip[1] - b * HAND.tip[0] - a * HAND.tip[1]].map((v) => v.toFixed(5)).join(",")})`, up: now.up };
+}
+
+const fillAll: CSSProperties = { position: "absolute", left: 0, top: 0 };
+function Sheet({ book, page, T, dx }: { book: IpadBook; page: IpadPage; T: number; dx: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useLayoutEffect(() => { const g = ref.current?.getContext("2d"); if (g) book.draw(g, page, T); }, [book, page, T]);
+  return <canvas ref={ref} width={PW * K} height={PH * K} style={{ ...fillAll, width: PW, height: PH, transform: `translateX(${dx}px)` }} />;
+}
+
+/** the note book's own bar and colour tray, drawn for this clip and no real app's */
+function Chrome({ ink }: { ink: IpadInk }) {
+  const g = "#626874", on = trayOf(ink), step = 66, x0 = PW / 2 - ((TRAY.length - 1) * step) / 2;
+  return (
+    <svg width={PW} height={PH} style={fillAll}>
+      <rect width={PW} height={72} fill="#f4f4f3" /><line x1={0} y1={72} x2={PW} y2={72} stroke="#dedede" strokeWidth={1.5} />
+      <g stroke={g} strokeWidth={4} fill="none" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M48 24 L35 37 L48 50" /><path d="M90 28 H116 M90 38 H116 M90 48 H116" />
+        <path d={`M${PW - 194} 44 a15 15 0 1 0 6 -17`} /><path d={`M${PW - 196} 24 l7 4 l-5 8`} /><path d={`M${PW - 122} 25 V49 M${PW - 134} 37 H${PW - 110}`} />
+      </g>
+      {[0, 1, 2].map((i) => <circle key={i} cx={PW - 62 + i * 12} cy={37} r={3.2} fill={g} />)}
+      <rect x={x0 - 54} y={1428} width={(TRAY.length - 1) * step + 108} height={78} rx={39} fill="#ffffff" stroke="#d6d8dc" strokeWidth={2.5} />
+      {TRAY.map((t, i) => (
+        <g key={t}>
+          {t === on ? <circle cx={x0 + i * step} cy={1467} r={29} fill="none" stroke="#78808c" strokeWidth={3} /> : null}
+          <circle cx={x0 + i * step} cy={1467} r={t === on ? 22 : 18} fill={INKS[t]} />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+/** the frame at clip time T */
+export function IpadFrame({ book, contact, T, table, hand, shadows }: { book: IpadBook; contact: WbContact; T: number; table: string; hand: string; shadows: [near: string, far: string] }) {
+  const { pages } = book, found = pages.findIndex((p) => T >= p.start && T < p.end), i = found < 0 ? pages.length - 1 : found, page = pages[i];
+  const swipe = i > 0 ? ease((T - page.start) / SWIPE) : 1, cam = cameraAt(T);
+  const h = useMemo(() => handAt(book, T, cam), [book, T]); // eslint-disable-line react-hooks/exhaustive-deps
+  const doing = page.marks.find((m) => T < m.at + m.dur) ?? page.marks[page.marks.length - 1];
+  const img: CSSProperties = { ...fillAll, width: HAND.w, height: HAND.h, transformOrigin: "0 0", transform: h.matrix };
+  return (
+    <div style={{ position: "absolute", inset: 0, width: W, height: H, overflow: "hidden", background: "#8a6440" }}>
+      <div style={{ ...fillAll, width: PLANE.w, height: PLANE.h, transformOrigin: "0 0", transform: css3(cam) }}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- drawn by Remotion, not served by Next */}
+        <img src={table} alt="" style={{ ...fillAll, width: PLANE.w, height: PLANE.h }} />
+        <div style={{ position: "absolute", left: PLANE.x, top: PLANE.y, width: PW, height: PH, borderRadius: 30, overflow: "hidden", isolation: "isolate", background: "#fcfcfa", backgroundImage: "radial-gradient(circle, #cfd2d7 1.4px, rgba(207,210,215,0) 2px)", backgroundSize: "34px 34px", backgroundPosition: "14px 4px" }}>
+          {i > 0 && swipe < 1 ? <Sheet key={pages[i - 1].key} book={book} page={pages[i - 1]} T={T} dx={-PW * swipe} /> : null}
+          <Sheet key={page.key} book={book} page={page} T={T} dx={PW * (1 - swipe)} />
+          <Chrome ink={doing?.ink ?? "navy"} />
+          {/* the room's light across the glass */}
+          <div style={{ ...fillAll, width: PW, height: PH, background: "linear-gradient(125deg, rgba(255,255,255,0.10), rgba(60,50,40,0.02) 55%, rgba(60,50,40,0.08))" }} />
+        </div>
+      </div>
+      {/* the agent's own credit line (บัญชีของฉัน), as on every other clip; none when they set none */}
+      {contact.credit?.trim() ? (
+        <div style={{ position: "absolute", left: 60, top: 1838, width: W - 120, textAlign: "center", fontFamily: FONT, fontWeight: 600, fontSize: 32, color: "#fff7ea", textShadow: "0 2px 6px rgba(40,24,10,0.65)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{contact.credit.trim()}</div>
+      ) : null}
+      {/* the hand's shadow on the table and the glass: one close under it, one wide */}
+      {[{ x: -10 - 14 * h.up, y: 20 + 16 * h.up, o: 0.34 - 0.08 * h.up }, { x: -34, y: 54, o: 0.24 }].map((s, k) => (
+        // eslint-disable-next-line @next/next/no-img-element -- drawn by Remotion, not served by Next
+        <img key={k} src={shadows[k]} alt="" style={{ ...fillAll, width: HAND.w + 2 * HAND.pad, height: HAND.h + 2 * HAND.pad, transformOrigin: "0 0", transform: `translate(${s.x}px, ${s.y}px) ${h.matrix} translate(${-HAND.pad}px, ${-HAND.pad}px)`, opacity: s.o }} />
+      ))}
+      {/* eslint-disable-next-line @next/next/no-img-element -- drawn by Remotion, not served by Next */}
+      <img src={hand} alt="" style={img} />
+      <div style={{ ...fillAll, width: W, height: H, background: "radial-gradient(ellipse 75% 70% at 48% 46%, rgba(40,25,10,0) 60%, rgba(40,25,10,0.20))" }} />
+    </div>
+  );
+}

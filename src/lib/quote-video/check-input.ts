@@ -131,7 +131,7 @@ export function checked(v: VideoInput, hide: PayMode[] = [], pen = true): VideoI
     if (first) return `${FIELD_WORD[first[0]] ?? "ประโยค"}: ${first[1]}`;
     lines = l;
   }
-  const made: VideoInput = { ...c, ...voice, style, ...look, ...(style === "motion" && v.mascot === true ? { mascot: true } : {}), ...(style === "motion" && v.carry === true ? { carry: true } : {}), length, size, ...(brief ? { brief } : {}), ...(lines ? { lines } : {}), ...(v.noMusic === true ? { noMusic: true } : {}), ...(style === "classic" && !foreign ? { tell: 2 as const } : {}), ...(style === "classic" && !foreign && size === "portrait" && (v.art === "stick" || v.art === "whiteboard") ? { art: v.art } : {}) };
+  const made: VideoInput = { ...c, ...voice, style, ...look, ...(style === "motion" && v.mascot === true ? { mascot: true } : {}), ...(style === "motion" && v.carry === true ? { carry: true } : {}), length, size, ...(brief ? { brief } : {}), ...(lines ? { lines } : {}), ...(v.noMusic === true ? { noMusic: true } : {}), ...(style === "classic" && !foreign ? { tell: 2 as const } : {}), ...(style === "classic" && !foreign && size === "portrait" && (v.art === "stick" || v.art === "whiteboard" || v.art === "ipad") ? { art: v.art } : {}) };
   // สูตรคลิป Motion (owner, 2026-11-11, ก ก ก): kept only where it fits this quote, else the standing Motion clip is made (spec, Errors)
   return recipeInput(made, v.recipe, facts);
 }
