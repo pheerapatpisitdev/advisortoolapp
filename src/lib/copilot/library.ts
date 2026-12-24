@@ -1,6 +1,7 @@
 import { chat } from "@/lib/ai/client";
 import type { ChatMessage } from "@/lib/ai/types";
 import { formattingRule, type Channel } from "@/lib/assistant/channel";
+import { inventedFigures, keepGivenFigures } from "@/lib/assistant/common";
 import { VOICE } from "@/lib/assistant/prompts";
 import { assembleKnowledge } from "./knowledge";
 
@@ -55,6 +56,26 @@ function notesRule(channel: Channel): string {
     : '\n5. คำตอบจาก "บันทึกของตัวแทนเอง" ใช้ตอบลูกค้าได้ตามปกติ ไม่ต้องบอกว่ามาจากบันทึก';
 }
 
+/** Said where a premium was: the calculators read what this asks for, and the next message is priced from the tables. */
+export const ASK_TO_PRICE =
+  'เรื่องเบี้ยขอคิดจากตารางจริงให้ครับ บอกแบบประกัน อายุ กับเพศมาได้เลย (เช่น "ประกันสุขภาพ หญิง 35")';
+
+/**
+ * The library's words with no baht figure of the model's own.
+ *
+ * Rule 2 above forbids a premium, and a rule in a prompt is a request: asked "แพงไป มีถูกกว่านี้ไหม"
+ * it answered "ประมาณ 24,960 บาทต่อปี" for a plan the tables price at 20,510 (2026-12-24). The two
+ * brains that word their own answers have been checked since 2026-10-01 (`keepGivenFigures`); this
+ * one never was. `given` is all the model was shown, so a limit or a benefit copied from the library
+ * stays. Where the figure was the answer's opening, what follows leans on it and goes with it.
+ */
+export function withoutOwnFigures(text: string, given: string): string {
+  if (inventedFigures(text, given).length === 0) return text;
+  const left = keepGivenFigures(text, given, "");
+  const opening = text.split("\n").find((line) => line.trim()) ?? "";
+  return left && inventedFigures(opening, given).length === 0 ? `${left}\n\n${ASK_TO_PRICE}` : ASK_TO_PRICE;
+}
+
 export interface LibraryAnswer {
   text: string;
   /** which model wrote it, for the line the website prints under an answer */
@@ -74,17 +95,14 @@ export async function askLibrary(
   try {
     // the handbook is for agents, and the website chat is theirs alone
     const knowledge = await assembleKnowledge(question, { agent: channel === "web" });
-    const reply = await chat({
-      tier: "small",
-      task: "library",
-      maxTokens: 900,
-      messages: [
-        { role: "system", content: `${SYSTEM}${notesRule(channel)}${formattingRule(channel)}\n\n---\n\n${knowledge}` },
-        ...history.slice(-6),
-        { role: "user", content: question },
-      ],
-    });
-    return { text: reply.text.trim(), model: reply.model };
+    const messages: ChatMessage[] = [
+      { role: "system", content: `${SYSTEM}${notesRule(channel)}${formattingRule(channel)}\n\n---\n\n${knowledge}` },
+      ...history.slice(-6),
+      { role: "user", content: question },
+    ];
+    const reply = await chat({ tier: "small", task: "library", maxTokens: 900, messages });
+    const text = withoutOwnFigures(reply.text.trim(), messages.map((m) => m.content).join("\n"));
+    return { text, model: reply.model };
   } catch (e) {
     console.error("ตอบจากคลังความรู้ไม่สำเร็จ:", e);
     return undefined;
