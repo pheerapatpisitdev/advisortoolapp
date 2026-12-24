@@ -562,14 +562,20 @@ export function ipadArts(plan: StickPlan, facts: QuoteVideoFacts, arts: WbArt[],
  * woman of 35 was told by drawings of a man). A picture added to the library later is not on the list, so a woman's is used.
  */
 const LONE_MAN = new Set(["answer", "bench", "burden", "calendar", "ci-bill", "ci-diagnosis", "ci-lump", "ci-recovered", "ci-scan", "ci-treatment", "clock", "contact", "desk", "dream", "hospital", "house", "mountain", "phone", "rain", "road", "savings", "shield", "talk", "tax", "think", "tree", "walk"]);
+/** things that say nothing of a plan when they stand alone, and the plans an ambulance or a hospital's bill belongs to */
+const BESIDE = new Set(["car", "suitcase", "gold", "cap"]), CARE = new Set(["ISHIELD", "CI123", "CANCER", "LEGACY", "IHEALTHY", "PA", "GROUP"]);
 const seeded = (s: string) => { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
 /** the picture that tells a shot, as the board picks it (whiteboard.tsx); for a woman, a thing or a family in place of a lone man */
 export function pickArt(arts: WbArt[], shape: Parameters<typeof anyArt>[1], facts: QuoteVideoFacts, key: string): { person?: WbArt; prop?: WbArt } {
   if (facts.sex !== "F") return anyArt(arts, shape, facts.product, key);
-  const have = arts.filter((a) => !LONE_MAN.has(a.id) && (!a.plans.length || a.plans.includes(facts.product))), one = (pool: WbArt[]) => pool[Math.floor(seeded(key) * pool.length)];
+  const ill = CARE.has(facts.product);
+  const have = arts.filter((a) => !LONE_MAN.has(a.id) && !BESIDE.has(a.id) && (ill || !["ambulance", "bill", "medicine"].includes(a.id)) && (!a.plans.length || a.plans.includes(facts.product))), one = (pool: WbArt[]) => pool[Math.floor(seeded(key) * pool.length)];
   const people = have.filter((a) => a.kind === "person"), advisor = people.filter((a) => a.id === "advisor");
   if (shape === "contact" && advisor.length) return { person: advisor[0] };
   const fits = people.filter((a) => a.fits.includes(shape)), props = have.filter((a) => a.kind === "prop" && a.fits.includes(shape));
+  const wait = have.filter((a) => a.id === "hourglass");
+  // a worry with no picture of its own is told by time running out, not by a happy family
+  if (!fits.length && !props.length && /^(burden|rain|phone|think|clock)$/.test(shape) && wait.length) return { prop: wait[0] };
   return fits.length ? { person: one(fits) } : props.length ? { prop: one(props) } : people.length ? { person: one(people.filter((a) => a.id !== "team")) } : {};
 }
 
