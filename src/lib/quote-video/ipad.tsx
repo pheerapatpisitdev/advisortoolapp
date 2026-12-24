@@ -897,8 +897,10 @@ export class IpadPainter {
     g.imageSmoothingQuality = "high";
     g.drawImage(room.table, 0, FLAT.dy, PLANE.w * K, PLANE.h * K);
     // the page's paper and its dots
-    g.save(); g.translate(FLAT.x, FLAT.y); this.rounded(g);
-    g.fillStyle = dark ? "#121418" : "#fcfcfa"; g.fillRect(0, 0, FLAT.pw, FLAT.ph);
+    g.save(); g.translate(FLAT.x, FLAT.y);
+    // a hair wider than the page, over the bright rim of the empty one in the picture
+    g.fillStyle = dark ? "#121418" : "#fcfcfa"; g.beginPath(); g.roundRect(-3, -3, FLAT.pw + 6, FLAT.ph + 6, 30 * K); g.fill();
+    this.rounded(g);
     g.scale(K, K);
     for (let y = 21; y < PH + 34; y += 34) for (let x = 31 - 34; x < PW + 34; x += 34) {
       const dot = g.createRadialGradient(x, y, 0, x, y, 2), rgb = dark ? "52,57,66" : "207,210,215";
