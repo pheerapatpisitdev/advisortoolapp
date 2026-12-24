@@ -98,7 +98,7 @@ export type Judged = { ok: true; text: string; used: Line[] } | { ok: false; why
  */
 export function judged(reply: unknown, cited: unknown, lines: Line[], said: string[]): Judged {
   const ids = new Set((Array.isArray(cited) ? cited : []).map((x) => Number(String(x).replace(/\D/g, ""))));
-  const used = lines.filter((l) => ids.has(l.id));
+  const used = lines.filter((l) => ids.has(l.id) && !l.text.startsWith("ระบบไม่มีข้อมูล"));
   if (!used.length) return { ok: false, why: "none", used };
   const t = tidy(reply, 900);
   if (!t) return { ok: false, why: "words", used };

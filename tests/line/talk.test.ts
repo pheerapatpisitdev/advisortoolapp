@@ -42,7 +42,7 @@ const { answerTalk, notHere, plainEnough, talkDraft } = await import("@/lib/line
 const { assistedAgent } = await import("@/lib/line/quote-store");
 const { figuresIn, judged, smallWords, strangers } = await import("@/lib/line/talk-check");
 const { checkedTalk } = await import("@/lib/line/talk-read");
-const { NO_WAITING, numbered, onlyPlans, shown, talkKnowledge, waitingLines } = await import("@/lib/line/talk-knowledge");
+const { nearNotes, NO_WAITING, numbered, onlyPlans, shown, talkKnowledge, waitingLines } = await import("@/lib/line/talk-knowledge");
 const { chatBefore } = await import("@/lib/line/talk-memory");
 const { assembleKnowledge } = await import("@/lib/copilot/knowledge");
 
@@ -181,10 +181,24 @@ describe("a question", () => {
     expect(t).not.toContain("60 วัน");
   });
   it("nothing on it in the system: said plainly, with no guess", async () => {
-    says = [read({ about: "ask", question: "iHealthy เคลมที่ญี่ปุ่นใช้ล่ามฟรีไหม", plans: ["IHEALTHY"] }), { lines: [], reply: "น่าจะได้ครับ", missing: "บริการล่ามในต่างประเทศ" }];
+    says = [read({ about: "ask", question: "iHealthy เคลมที่ญี่ปุ่นใช้ล่ามฟรีไหม", plans: ["IHEALTHY"] }), { lines: [], reply: "น่าจะได้ครับ", missing: "" }, { lines: [], reply: "น่าจะได้ครับ", missing: "บริการล่ามในต่างประเทศ" }];
     const t = (await say("ถ้าไปเคลมที่ญี่ปุ่นมีล่ามให้ฟรีไหมอะ"))![0].text!;
-    expect(t).toBe("เรื่องบริการล่ามในต่างประเทศในระบบยังไม่มีข้อมูลครับ ผมไม่อยากเดา แนะนำให้เช็กกับบริษัทก่อนตอบลูกค้านะครับ");
+    expect(t).toBe("เรื่องบริการล่ามในต่างประเทศ ในระบบยังไม่มีข้อมูลครับ ผมไม่อยากเดา แนะนำให้เช็กกับบริษัทก่อนตอบลูกค้านะครับ");
     expect(notHere("ดู http://x", [])).toMatch(/^เรื่องนี้ในระบบ/);
+  });
+  it("a waiting period the system lacks: said at once, whatever the model words", async () => {
+    says = [read({ about: "ask", question: "iSmart 80/6 มีระยะรอคอยกี่วัน", plans: ["iSmart 80/6"] })];
+    chat.mockImplementationOnce(async (o) => { prompts.push(o); return { text: JSON.stringify(says.shift()) } as unknown; });
+    chat.mockImplementationOnce(async (o) => { prompts.push(o); return { text: JSON.stringify({ lines: [lineOf("ระบบไม่มีข้อมูลระยะรอคอย")], reply: "น่าจะ 30 วันครับ", missing: "ระยะรอคอยของ iSmart" }) } as unknown; });
+    expect((await say("แล้วของ iSmart ล่ะรอกี่วัน"))![0].text).toMatch(/^เรื่องระยะรอคอยของ iSmart ในระบบยังไม่มีข้อมูลครับ/);
+    expect(chat).toHaveBeenCalledTimes(2);
+  });
+  it("only the notes near the question are sent, each on one line", () => {
+    const lib = ["## ก", "- x", "## บันทึกของตัวแทนเอง (ใน)", ...["ไปเคลมที่ญี่ปุ่นได้ไหม", "จ่ายเบี้ยผ่านแอปยังไง", "ทำประกันให้ลูกได้ไหม"].map((q) => `- ถาม: ${q}\n  ตอบ: ได้`), "", "## ท้าย", "- y"].join("\n");
+    const near = nearNotes(lib, "เคลมที่ญี่ปุ่น", 1);
+    expect(near).toContain("- ถาม: ไปเคลมที่ญี่ปุ่นได้ไหม ตอบ: ได้");
+    expect(near).not.toContain("ผ่านแอป");
+    expect(near).toContain("## ท้าย");
   });
   it("the quote on the table can be asked about, with its own figures", async () => {
     await say("หญิง 35 สุขภาพ แผน 3");

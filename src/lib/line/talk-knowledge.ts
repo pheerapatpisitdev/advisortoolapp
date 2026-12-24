@@ -76,6 +76,31 @@ export function onlyPlans(library: string, plans: TalkPlan[]): string {
   return out.join("\n");
 }
 
+const NOTES = "## บันทึกของตัวแทนเอง";
+/** pieces of three letters: Thai has no spaces to split words at */
+const pieces = (t: string): Set<string> => {
+  const c = Array.from(t.toLowerCase().replace(/[\s"'“”().,:;!?*•·-]+/g, ""));
+  return new Set(c.slice(0, -2).map((_, i) => c.slice(i, i + 3).join("")));
+};
+/**
+ * The back office's notes, only those closest to the question: they are three quarters of the library, and nearly all of
+ * them about something else. A piece few notes hold counts for more than one they all do.
+ */
+export function nearNotes(library: string, question: string, most = 14): string {
+  const at = library.indexOf(NOTES);
+  if (at < 0) return library;
+  const end = library.indexOf("\n## ", at + NOTES.length);
+  const section = library.slice(at, end < 0 ? undefined : end);
+  const [head, ...rest] = section.split(/\n(?=- ถาม: )/);
+  const notes = rest.map((n) => ({ text: n.replace(/\n\s*ตอบ: /, " ตอบ: "), has: pieces(n) }));
+  const held = new Map<string, number>();
+  for (const n of notes) for (const p of n.has) held.set(p, (held.get(p) ?? 0) + 1);
+  const want = [...pieces(question)];
+  const near = notes.map((n) => ({ ...n, score: want.reduce((s, p) => s + (n.has.has(p) ? Math.log(1 + notes.length / held.get(p)!) : 0), 0) }))
+    .filter((n) => n.score > 0).sort((a, b) => b.score - a.score).slice(0, most);
+  return `${library.slice(0, at)}${near.length ? [head, ...near.map((n) => n.text)].join("\n") : ""}${end < 0 ? "" : library.slice(end)}`;
+}
+
 /** Each line numbered, with the headings it stands under. */
 export function numbered(text: string): Line[] {
   const lines: Line[] = [];
@@ -101,7 +126,7 @@ export function shown(lines: Line[]): string {
   }).join("\n").trim();
 }
 
-export async function talkKnowledge(question: string, plans: TalkPlan[], extra: string[] = []): Promise<Line[]> {
+export async function talkKnowledge(question: string, plans: TalkPlan[], extra: string[] = [], whole = false): Promise<Line[]> {
   const named = `${question} ${plans.map((p) => TALK_PLANS[p].name).join(" ")}`;
   const library = await assembleKnowledge(named, { agent: true, lifeProtect: plans.includes("LIFEPROTECT") });
   const waiting = /รอคอย|ระยะรอ|คุ้มครอง(?:เลย|ทันที|เมื่อไ)|เริ่มคุ้มครอง|กี่วัน/.test(question);
@@ -110,6 +135,6 @@ export async function talkKnowledge(question: string, plans: TalkPlan[], extra: 
     ...(waiting || plans.length ? [...waitingLines(), `- ${plansWaiting()}`] : []),
     ...plans.flatMap((p) => planExtras(p, question)),
     ...(plans.includes("IHEALTHY") ? [benefitSheet()] : []),
-    onlyPlans(library, plans),
+    whole ? library : nearNotes(onlyPlans(library, plans), question),
   ].join("\n"));
 }
