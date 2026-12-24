@@ -127,8 +127,19 @@ export function talkDraft(quote: QuoteDraft | null, text: string, patch: TalkRea
 }
 
 /** the short line in front: in the same bubble as a question, in its own above a card */
+const TIERS: [string, RegExp][] = [["Smart", /(?<!i)smart|สมาร์ท/i], ["Bronze", /bronze|บรอนซ์/i], ["Silver", /silver|ซิลเวอร์/i], ["Gold", /gold|โกลด์/i], ["Diamond", /diamond|ไดมอนด์/i], ["Platinum", /platinum|แพลทินัม|แพลตตินัม/i]];
+
+/** the words were written before the card was made: a plan, or an instalment, the card does not show is not said over it */
+export function fitsCard(words: string, messages: LineMessage[]): boolean {
+  const card = messages.map((m) => (m.type === "flex" ? m.altText : "")).join(" ");
+  if (!card.trim()) return true;
+  if (TIERS.some(([name, re]) => re.test(words) && !card.includes(name))) return false;
+  if (/แผน(?:ที่)?\s*\d/.test(words)) return false;
+  return !/รายเดือน|เดือนละ|ต่อเดือน/.test(words) || card.includes("เดือนละ");
+}
+
 export function withWords(words: string | null, messages: LineMessage[]): LineMessage[] {
-  if (!words || !messages.length) return messages;
+  if (!words || !messages.length || !fitsCard(words, messages)) return messages;
   const [first, ...rest] = messages;
   if (first.type === "text") return [{ ...first, text: `${words}\n${first.text}` }, ...rest];
   return messages.length < 5 ? [say(words), ...messages] : messages;

@@ -38,7 +38,7 @@ const chat = vi.fn(async (o: { task: string; messages: { role: string; content: 
 });
 vi.mock("@/lib/ai/client", () => ({ chat, withTurnDeadline: async (_ms: number, run: () => Promise<unknown>) => run(), BudgetExceeded: class extends Error {}, TurnTimeout: class extends Error {} }));
 
-const { answerTalk, notHere, plainEnough, talkDraft } = await import("@/lib/line/talk");
+const { answerTalk, notHere, plainEnough, talkDraft, withWords } = await import("@/lib/line/talk");
 const { assistedAgent } = await import("@/lib/line/quote-store");
 const { figuresIn, judged, smallWords, strangers } = await import("@/lib/line/talk-check");
 const { checkedTalk } = await import("@/lib/line/talk-read");
@@ -162,6 +162,14 @@ describe("a premium talked about", () => {
     const q = { product: "IHEALTHY" as const, sex: "F" as const, age: 42, budget: { baht: 5000, per: "month" as const }, at: "" };
     expect(talkDraft(q, "แล้วถ้าแกรออีกสักห้าปีค่อยทำล่ะ", { product: "IHEALTHY", plan: "GOLD", age: 47 }).draft).toMatchObject({ age: 47, budget: q.budget });
     expect(talkDraft(q, "แพงไปอะ มีถูกกว่านี้ไหม", { plan: "BRONZE" }).draft).toMatchObject({ plan: "BRONZE" });
+  });
+  it("words that name another plan, or a month's price, are not said over a card", () => {
+    const card = [{ type: "flex" as const, altText: "iHealthy Ultra Silver หญิง 47 ปีละ 46,460 บาท", contents: {} }];
+    expect(withWords("ถ้าอายุสี่สิบเจ็ดปี เบี้ยสำหรับแผน Gold จะเป็นแบบนี้ครับ", card)).toHaveLength(1);
+    expect(withWords("จัดใบเสนอเบี้ยรายเดือนให้ครับ", card)).toHaveLength(1);
+    expect(withWords("ได้ครับ แผน 4 เป็นแบบนี้", card)).toHaveLength(1);
+    expect(withWords("ถ้ารอถึง 47 จะเป็นแบบนี้ครับ", card)).toHaveLength(2);
+    expect(withWords("ลองดู Silver แทนนะครับ", card)).toHaveLength(2);
   });
   it("a question back keeps the line in the same bubble, and its buttons", async () => {
     says = [read({ product: "IHEALTHY", say: "ได้ครับ ดูให้คุณแม่เลย" })];
