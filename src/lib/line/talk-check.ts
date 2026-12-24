@@ -90,8 +90,8 @@ const ALIAS: Partial<Record<TalkPlan, RegExp>> = {
 
 export interface Line { id: number; text: string; under: string }
 
-/** as a person types: no "สำหรับ…" to open with, and one ครับ at the end of it all */
-export const spoken = (t: string): string => t.replace(/^สำหรับ\s*/, "").replace(/(?:นะ)?ครับ(?=[\s\S]*ครับ)/g, "").replace(/[ \t]{2,}/g, " ").replace(/ +\n/g, "\n");
+/** as a person types: no "สำหรับ…" to open with, and one ครับ at the end of it all, besides a short "คุ้มครองครับ" to start */
+export const spoken = (t: string): string => t.replace(/^สำหรับ\s*/, "").replace(/(?<=[\s\S]{12})(?:นะ)?ครับ(?=[\s\S]*ครับ)/g, "").replace(/[ \t]{2,}/g, " ").replace(/ +\n/g, "\n");
 
 export type Judged = { ok: true; text: string; used: Line[] } | { ok: false; why: "none" | "words" | "figure" | "plan"; used: Line[] };
 
