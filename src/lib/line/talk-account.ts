@@ -65,7 +65,8 @@ async function prices(): Promise<LineMessage> {
   const keys = ["videoClassic", "videoMotion", "videoLongClassic", "drawStandard", "drawSharp"] as const;
   return say(["ราคาตอนนี้ครับ หักจากกระเป๋าเงิน",
     ...keys.map((k) => { const i = PRICE_ITEMS.find((x) => x.key === k)!; return `• ${i.label} ${i.unit}ละ ${priceBaht(now[k])} บาท`; }),
-    "คิดเบี้ยและขอรูปใบเสนอไม่เสียเงินครับ"].join("\n"));
+    `• ถามเรื่องแบบประกันใน LINE คำตอบละ ${priceBaht(now.lineAsk)} บาท`,
+    "คิดเบี้ย เทียบแผน และขอรูปใบเสนอไม่เสียเงินครับ"].join("\n"));
 }
 
 async function pass(viewer: Viewer): Promise<LineMessage> {

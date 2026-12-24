@@ -1,7 +1,7 @@
 import { chat, withTurnDeadline } from "@/lib/ai/client";
 import { parseJsonReply } from "@/lib/ai/json-reply";
 import type { ChatMessage } from "@/lib/ai/types";
-import { asWho } from "@/lib/ai/who";
+import { asWho, currentWho, noteCharge } from "@/lib/ai/who";
 import { limiter } from "@/lib/assistant/rate-limit";
 import type { LineMessage } from "@/lib/line/client";
 import { cancels } from "@/lib/line/clip-order";
@@ -11,6 +11,7 @@ import { asksTheBot, comparesAll, planKindIn, quoteNeed, readQuote, startsQuote,
 import { dailyCashSaid } from "@/lib/daily-cash-said";
 import type { Assisted } from "@/lib/line/quote-store";
 import { answerAccount } from "@/lib/line/talk-account";
+import { closeTill, openBill, priceNotice, type Till } from "@/lib/line/talk-bill";
 import { figuresIn, judged, strangers, type Line } from "@/lib/line/talk-check";
 import { NO_WAITING, shown, talkKnowledge } from "@/lib/line/talk-knowledge";
 import { lastTurns, readTalk, type TalkRead } from "@/lib/line/talk-read";
@@ -74,7 +75,8 @@ export function asWritten(used: Line[]): string {
   return out.length ? `ข้อมูลในระบบเขียนไว้แบบนี้ครับ\n${out.join("\n")}` : `เรื่องนี้ผมยังสรุปให้ไม่ได้ครับ ${NOT_HERE}`;
 }
 
-async function answerAsk(agentId: string, text: string, read: TalkRead, history: ChatMessage[], quote: QuoteDraft | null): Promise<LineMessage[]> {
+/** `paid`: words the AI wrote and the system's lines vouch for; "ไม่มีข้อมูล" and the lines as they stand are not charged */
+async function answerAsk(agentId: string, text: string, read: TalkRead, history: ChatMessage[], quote: QuoteDraft | null): Promise<{ message: LineMessage; paid: boolean }> {
   const now = quote && !quoteNeed(quote) ? await quoteLines(agentId, quote).catch(() => []) : [];
   const mine = history.filter((m) => m.role === "user").map((m) => m.content);
   const ask = async (whole: boolean) => {
@@ -94,10 +96,10 @@ async function answerAsk(agentId: string, text: string, read: TalkRead, history:
   const known = !j.ok && j.why === "none" && NO_WAITING.some((p) => read.plans.includes(p)) && /รอคอย|ระยะรอ|รอกี่|กี่วัน/.test(read.question);
   // not in what was sent: the whole library once, before saying the system has nothing
   if (!j.ok && j.why === "none" && !known) ({ raw, j } = await ask(true).catch((e) => { console.warn("[line] second look failed:", e instanceof Error ? e.message.split("\n")[0] : e); return { raw, j }; }));
-  if (j.ok) return [say(j.text)];
-  if (j.why === "none") return [say(notHere(raw.missing, [text, read.question]))];
+  if (j.ok) return { message: say(j.text), paid: true };
+  if (j.why === "none") return { message: say(notHere(raw.missing, [text, read.question])), paid: false };
   console.warn(`[line] talk answer not vouched for (${j.why}); the lines themselves go out`);
-  return [say(asWritten(j.used))];
+  return { message: say(asWritten(j.used)), paid: false };
 }
 
 const ANOTHER_PLAN = /แผน|ถูก|แพง|สูง|ต่ำ|ดีกว่า|ขยับ|ลดลง|เพิ่ม|smart|bronze|silver|gold|diamond|platinum/i;
@@ -161,8 +163,9 @@ const HELLO = `ครับ มีอะไรให้ช่วยดูคร�
 
 /**
  * The assistant's answer, or null: today's bot takes it. `history`: the chat before this message, oldest first.
+ * `till`: what the agent owes for it, for the caller to close once the answer has gone out (closeTill).
  */
-export async function answerTalk(asked: string, lineUserId: string, who: Assisted, history: ChatMessage[]): Promise<LineMessage[] | null> {
+export async function answerTalk(asked: string, lineUserId: string, who: Assisted, history: ChatMessage[], till: Till = {}): Promise<LineMessage[] | null> {
   const text = asked.trim();
   const { agentId, quote } = who;
   const before = () => answerPremiumChat(text, lineUserId, who);
@@ -192,9 +195,19 @@ export async function answerTalk(asked: string, lineUserId: string, who: Assiste
     }
     if (read.about === "ask") {
       if (!answers(agentId)) return before();
+      const opened = await openBill(agentId);
+      if (!opened.ok) return [say(opened.refusal, ["คิดเบี้ย", "ยอดเงินในกระเป๋า"])];
+      const { bill } = opened;
+      till.bill = bill;
+      const spentBefore = currentWho()?.spentThb ?? 0;
       try {
-        return await withTurnDeadline(ANSWER_MS, () => answerAsk(agentId, text, read, history, quote));
+        const { message, paid } = await withTurnDeadline(ANSWER_MS, () => answerAsk(agentId, text, read, history, quote));
+        till.costThb = Math.max(0, (currentWho()?.spentThb ?? 0) - spentBefore);
+        if (!paid) await closeTill(till, false);
+        noteCharge(paid && bill.kind === "wallet" ? bill.satang : 0, bill.kind === "wallet" ? undefined : bill.kind === "free" ? "staff" : "free");
+        return paid && bill.kind === "first" ? [message, say(priceNotice(bill.satang))] : [message];
       } catch (e) {
+        await closeTill(till, false);
         console.warn("[line] talk not answered by AI:", e instanceof Error ? e.message.split("\n")[0] : "unknown error");
         return before();
       }

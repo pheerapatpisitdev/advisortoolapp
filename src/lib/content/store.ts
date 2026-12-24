@@ -107,9 +107,15 @@ export async function contentCap(): Promise<number> {
   return set === null || set === undefined ? DEFAULT_CONTENT_CAP_THB : Number(set);
 }
 
-/** what the content tasks have cost in these ledger lines */
+/** the ledger task of an answer the LINE assistant wrote (src/lib/line/talk.ts) */
+export const LINE_ANSWER_TASK = "line-agent-talk-answer";
+
+/**
+ * What the content tasks have cost in these ledger lines. The LINE assistant's answers are counted in: their price is a
+ * wallet charge, which every reader takes off this figure, so without them the ceiling would give way by their cost.
+ */
 export function contentBaht(lines: SpendLine[]): number {
-  return lines.filter((l) => l.task?.startsWith("content")).reduce((s, l) => s + l.baht, 0);
+  return lines.filter((l) => l.task?.startsWith("content") || l.task === LINE_ANSWER_TASK).reduce((s, l) => s + l.baht, 0);
 }
 
 /**

@@ -22,6 +22,7 @@ import { plainClipOrder } from "@/lib/line/plain-clip";
 import { premiumFirst } from "@/lib/line/premium-chat";
 import { assistedAgent } from "@/lib/line/quote-store";
 import { answerTalk } from "@/lib/line/talk";
+import { closeTill, type Till } from "@/lib/line/talk-bill";
 import { chatBefore } from "@/lib/line/talk-memory";
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -143,9 +144,11 @@ async function answeredClipChat(
 /** An agent's own answer said and kept: in the transcript and in the session, whose quote stays as it was. No lead is opened. */
 async function sayToAgent(
   messages: LineMessage[], asked: string, userId: string, replyToken: string,
-  session: Awaited<ReturnType<typeof loadSession>>, thread: Parameters<typeof keepTranscript>[0],
+  session: Awaited<ReturnType<typeof loadSession>>, thread: Parameters<typeof keepTranscript>[0], till: Till = {},
 ): Promise<void> {
-  await say(replyToken, userId, messages);
+  // an answer is paid for once LINE has it, and not before (src/lib/line/talk-bill.ts)
+  await say(replyToken, userId, messages).catch(async (e) => { await closeTill(till, false); throw e; });
+  await closeTill(till, true);
   const texts = messages.map((m) => (m.type === "text" ? m.text : m.type === "flex" ? m.altText : m.type === "video" ? "[วิดีโอ]" : "")).filter(Boolean);
   const said = texts.map((text) => ({ text }));
   await keepTranscript({ ...thread, product: productOf(session.slots) }, [botTurn(said, undefined)]);
@@ -229,11 +232,13 @@ export async function handle(event: LineEvent, destination = "", opts: { started
   // ผู้ช่วยในแชท (owner, 2026-12-24), only for the agents it is on for; null for everybody else, for whom nothing changes
   const helped = await assistedAgent(userId).catch((e) => { console.error("[line] assistant not read:", e); return null; });
   const premium = async (): Promise<boolean> => {
-    const quoted = helped && await answerTalk(asked, userId, helped, await chatBefore(userHash, session.messages)).catch((e) => {
+    const till: Till = {};
+    const quoted = helped && await answerTalk(asked, userId, helped, await chatBefore(userHash, session.messages), till).catch(async (e) => {
+      await closeTill(till, false);
       console.error("[line] premium not answered:", e);
       return null;
     });
-    if (quoted) await sayToAgent(quoted, asked, userId, replyToken, session, thread);
+    if (quoted) await sayToAgent(quoted, asked, userId, replyToken, session, thread, till);
     return Boolean(quoted);
   };
   // a premium asked for while a clip order waits in the same chat

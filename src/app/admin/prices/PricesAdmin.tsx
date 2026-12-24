@@ -32,6 +32,7 @@ export function PricesAdmin({ prices, pass, agentCredit = null }: {
 const GROUPS: { group: PriceGroup; title: string }[] = [
   { group: "picture", title: "รูปภาพ" },
   { group: "video", title: "วิดีโอนำเสนอ" },
+  { group: "line", title: "ผู้ช่วยใน LINE" },
 ];
 
 /**

@@ -26,7 +26,9 @@ vi.mock("@/lib/auth/viewer", () => ({ viewerOfAgent }));
 vi.mock("@/lib/quote-video/check-input", async (orig) => ({ ...(await orig<object>()), payAndPen: async () => [[], true] }));
 const walletStatus = vi.fn(async (_id: string) => ({ satang: 8450, own: 5000, credit: 3450, frozen: false }));
 const walletEntries = vi.fn(async (_id: string, _n: number) => [{ id: "1", kind: "charge", amountSatang: -500, creditSatang: 0, round: "quote-video", note: null, createdAt: "2026-12-20T05:00:00Z" }]);
-vi.mock("@/lib/wallet/store", async () => ({ walletStatus, walletEntries, walletPrices: async () => ({ videoClassic: 500, videoMotion: 1000, videoLongClassic: 800, drawStandard: 100, drawSharp: 200 }) }));
+vi.mock("@/lib/wallet/store", async () => ({ walletStatus, walletEntries, walletPrices: async () => ({ videoClassic: 500, videoMotion: 1000, videoLongClassic: 800, drawStandard: 100, drawSharp: 200, lineAsk: 50 }) }));
+// who pays is tests/line/talk-bill.test.ts; here nobody does
+vi.mock("@/lib/line/talk-bill", async (orig) => ({ ...(await orig<object>()), openBill: async () => ({ ok: true, bill: { kind: "free" } }) }));
 /** what the models are made to say, in order; everything is checked as a real answer would be */
 let says: unknown[] = [];
 const prompts: { task: string; messages: { role: string; content: string }[] }[] = [];

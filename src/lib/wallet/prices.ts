@@ -20,7 +20,9 @@ export type PriceKey =
   /** คลิปตามโจทย์ (owner, 2026-10-16): its own price, apart from คลิปเล่าเรื่อง; the pictures are charged on top */
   | "videoPrompt"
   /** รูปลูกค้าในวิดีโอนำเสนอ (owner, 2026-12-21: หักจากตัวแทน): AI ตัดพื้นหลังและเกลี่ยหน้า, per photo, on top of the clip */
-  | "photoPolish";
+  | "photoPolish"
+  /** ผู้ช่วยใน LINE (owner, 2026-12-24: หักจากกระเป๋าตัวแทน): one answer about a plan that the AI wrote (src/lib/line/talk-bill.ts) */
+  | "lineAsk";
 
 export type Prices = Record<PriceKey, number>;
 
@@ -45,11 +47,14 @@ export const DEFAULT_PRICES: Prices = {
   videoPrompt: 500,
   // ฿3 a photo to start: one Gemini picture costs about ฿2.41; the owner sets it on /admin/wallet
   photoPolish: 300,
+  // ฿0.50 an answer to start: one cost ฿0.14 on average and ฿0.30 at the dearest (23 answers, 2026-12-24)
+  lineAsk: 50,
 };
 
 const paint = (id: string): number => (PAINTERS.find((p) => p.id === id)?.thb ?? 0) + OVERHEAD_THB;
 
-export type PriceGroup = "video" | "picture";
+/** `line`: on the owner's table; agents are told it in the chat, and see it on their own list once the assistant is open to all */
+export type PriceGroup = "video" | "picture" | "line";
 
 /**
  * Each price as the owner sets it and an agent reads it. `costThb` is what one costs the
@@ -78,6 +83,7 @@ export const PRICE_ITEMS: { key: PriceKey; group: PriceGroup; label: string; uni
   { key: "drawGemini", group: "picture", label: "วาดรูป Gemini (ใช้อัตโนมัติเมื่อใส่รูปคนจริง)", unit: "รูป", costThb: paint("gemini") },
   { key: "describe", group: "picture", label: "ถอดรูปเป็นพรอมต์", unit: "ครั้ง", costThb: 0.3 },
   { key: "photoPolish", group: "picture", label: "AI ตัดพื้นหลังและเกลี่ยหน้ารูปลูกค้า (วิดีโอนำเสนอ)", unit: "รูป", costThb: paint("gemini") },
+  { key: "lineAsk", group: "line", label: "ถามเรื่องแบบประกันใน LINE", unit: "คำตอบ", costThb: 0.14 },
 ];
 
 /** the highest price the owner may set, in satang: ฿1,000 */

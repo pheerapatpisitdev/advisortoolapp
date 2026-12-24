@@ -10,4 +10,10 @@ describe("contentBaht", () => {
       { model: null, task: null, calls: 1, baht: 1 },
     ])).toBeCloseTo(2.6);
   });
+  it("counts the LINE assistant's answers, whose wallet charge every reader takes off again", () => {
+    expect(contentBaht([
+      { model: "gemini-3.1-flash-lite", task: "line-agent-talk-answer", calls: 10, baht: 1.2 },
+      { model: "gemini-3.1-flash-lite", task: "line-agent-talk-read", calls: 10, baht: 0.13 },
+    ])).toBeCloseTo(1.2);
+  });
 });

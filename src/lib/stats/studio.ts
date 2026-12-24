@@ -60,7 +60,7 @@ export function topOf(list: Count[], max: number): Count[] {
 }
 
 const charged = (list: StudioCharge[]) => {
-  const mine = list.filter((c) => c.round !== null && c.round in ROUND_NAMES);
+  const mine = list.filter((c) => c.round !== null && c.round in ROUND_NAMES && c.round !== "line-ask");
   // `|| 0`: nothing taken is 0, not -0
   return { paidSatang: -mine.reduce((t, c) => t + c.satang, 0) || 0, creditSatang: mine.reduce((t, c) => t + c.creditSatang, 0) };
 };
