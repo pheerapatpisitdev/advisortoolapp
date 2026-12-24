@@ -1,0 +1,40 @@
+import { supabaseAdmin } from "@/lib/supabase/admin";
+import { freshDraft, type ClipDraft } from "@/lib/line/clip-order";
+import { freshQuote, type QuoteDraft } from "@/lib/line/premium-read";
+
+/**
+ * The agents ผู้ช่วยในแชท LINE is on for, and the quote each is putting together, on their LINE row
+ * (ins_agent_line.assistant_on, quote_draft; 20261229_line_assistant.sql). Off for everybody until the owner turns
+ * an agent on, and off for everybody where the columns are not there yet: the chat then answers as it always has.
+ */
+
+const rows = () => supabaseAdmin().from("ins_agent_line");
+
+export interface Assisted { agentId: string; quote: QuoteDraft | null; clip: ClipDraft | null }
+
+let missingSaid = false;
+
+/** the agent behind this LINE when the assistant is on for them; null for a customer and for every other agent */
+export async function assistedAgent(lineUserId: string): Promise<Assisted | null> {
+  const { data, error } = await rows().select("agent_id, assistant_on, quote_draft, clip_draft").eq("line_user_id", lineUserId).eq("assistant_on", true).limit(1);
+  if (error) {
+    // the code may be out before its columns: said once, not on every message
+    if (!missingSaid) console.warn("[line] assistant off, row not read:", error.message);
+    missingSaid = true;
+    return null;
+  }
+  const r = ((data ?? []) as { agent_id: string; assistant_on: unknown; quote_draft: unknown; clip_draft: unknown }[])[0];
+  return r?.assistant_on === true ? { agentId: r.agent_id, quote: freshQuote(r.quote_draft), clip: freshDraft(r.clip_draft) } : null;
+}
+
+export async function keepQuote(agentId: string, draft: QuoteDraft | null): Promise<void> {
+  const { error } = await rows().update({ quote_draft: draft }).eq("agent_id", agentId);
+  if (error) throw new Error(`quote not kept: ${error.message}`);
+}
+
+/** the quote as it stands now, for work that finished after the chat moved on */
+export async function quoteNow(agentId: string): Promise<QuoteDraft | null> {
+  const { data, error } = await rows().select("quote_draft").eq("agent_id", agentId).limit(1);
+  if (error) throw new Error(`quote not read: ${error.message}`);
+  return freshQuote(((data ?? []) as { quote_draft: unknown }[])[0]?.quote_draft);
+}

@@ -18,6 +18,9 @@ import { GATHER_MS, botTurn, gathered, keepTranscript } from "@/lib/chat/transcr
 import { withoutForm } from "@/lib/line/no-form";
 import { answerClipChat } from "@/lib/line/clip-order-run";
 import { asksForClip, startsClip, startsOrder } from "@/lib/line/clip-order";
+import { plainClipOrder } from "@/lib/line/plain-clip";
+import { answerPremiumChat, premiumFirst } from "@/lib/line/premium-chat";
+import { assistedAgent } from "@/lib/line/quote-store";
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** the wait for a burst; a test sets GATHER_MS=0 rather than wait five seconds a turn */
@@ -122,13 +125,23 @@ async function answeredClipChat(
   asked: string, userId: string, replyToken: string,
   session: Awaited<ReturnType<typeof loadSession>>,
   thread: Parameters<typeof keepTranscript>[0],
+  order: string = asked,
 ): Promise<boolean> {
-  const messages = await answerClipChat(asked, userId, session.slots).catch((e) => {
+  const messages = await answerClipChat(order, userId, session.slots).catch((e) => {
     console.error("[line] clip order not answered:", e);
     // an order the bot failed on is still answered as one, not handed to the sales bot
     return startsOrder(asked) || asksForClip(asked) || startsClip(asked) ? [{ type: "text" as const, text: CLIP_ORDER_FAILED }] : null;
   });
   if (!messages) return false;
+  await sayToAgent(messages, asked, userId, replyToken, session, thread);
+  return true;
+}
+
+/** An agent's own answer said and kept: in the transcript and in the session, whose quote stays as it was. No lead is opened. */
+async function sayToAgent(
+  messages: LineMessage[], asked: string, userId: string, replyToken: string,
+  session: Awaited<ReturnType<typeof loadSession>>, thread: Parameters<typeof keepTranscript>[0],
+): Promise<void> {
   await say(replyToken, userId, messages);
   const texts = messages.map((m) => (m.type === "text" ? m.text : m.type === "flex" ? m.altText : m.type === "video" ? "[วิดีโอ]" : "")).filter(Boolean);
   const said = texts.map((text) => ({ text }));
@@ -139,7 +152,6 @@ async function answeredClipChat(
     slots: session.slots,
     conversationId: thread.conversationId,
   });
-  return true;
 }
 
 const CLIP_ORDER_FAILED = "ขออภัยครับ ระบบสั่งคลิปขัดข้องชั่วคราว ลองอีกครั้ง หรือสั่งที่หน้าวิดีโอนำเสนอ advisortool.app/studio/quote-video";
@@ -211,8 +223,23 @@ export async function handle(event: LineEvent, destination = "", opts: { started
   }
   const asked = burst.text;
 
-  // a linked agent ordering a clip in the chat, or asking ขอคลิป (src/lib/line/clip-order.ts)
-  if (await answeredClipChat(asked, userId, replyToken, session, thread)) {
+  // ผู้ช่วยในแชท (owner, 2026-12-24), only for the agents it is on for; null for everybody else, for whom nothing changes
+  const helped = await assistedAgent(userId).catch((e) => { console.error("[line] assistant not read:", e); return null; });
+  const premium = async (): Promise<boolean> => {
+    const quoted = helped && await answerPremiumChat(asked, userId, helped).catch((e) => {
+      console.error("[line] premium not answered:", e);
+      return null;
+    });
+    if (quoted) await sayToAgent(quoted, asked, userId, replyToken, session, thread);
+    return Boolean(quoted);
+  };
+  // a premium asked for while a clip order waits in the same chat
+  const premiumTook = helped !== null && premiumFirst(asked, helped) && await premium();
+
+  // a linked agent ordering a clip in the chat, or asking ขอคลิป (src/lib/line/clip-order.ts); the assistant's agents
+  // may order in plain words, which are written as the order it reads (src/lib/line/plain-clip.ts)
+  const order = helped && !premiumTook ? await plainClipOrder(asked, helped).catch((e) => { console.error("[line] plain order not read:", e); return asked; }) : asked;
+  if (premiumTook || await answeredClipChat(asked, userId, replyToken, session, thread, order) || (helped && await premium())) {
     await record(conversationId, ledger, productOf(session.slots));
     return;
   }

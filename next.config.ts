@@ -36,6 +36,8 @@ const nextConfig: NextConfig = {
     // so each drawing route needs their .wasm files as well as the faces
     "/api/card": [...POSTER_FILES, "./public/card/family.jpg"],
     "/api/card/**": POSTER_FILES,
+    // ใบเสนอแบบสวย's own backgrounds (src/lib/line/fancy-quote.ts)
+    "/api/card/fancy": [...POSTER_FILES, "./public/card/fancy-*.jpg"],
     "/api/ihealthy-card": POSTER_FILES,
     "/api/ihealthy-card/**": POSTER_FILES,
     // the LINE menus' pictures are drawn in the same faces, for a preview and for the build
