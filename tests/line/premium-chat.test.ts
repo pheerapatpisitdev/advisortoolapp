@@ -166,6 +166,10 @@ describe("the quote's picture", () => {
     await say("หญิง 35 สุขภาพ แผน 2");
     expect(buttons((await say("ใบเสนอแบบสวย"))![0])).toEqual(["พื้นหลังมรกตทอง", "พื้นหลังคืนดาว", "พื้นหลังดอกไม้ครีม", "ให้ AI วาดพื้นหลัง ฿2"].map((l) => Array.from(l).slice(0, 20).join("")));
     const said = await say("พื้นหลังมรกตทอง");
+    // LINE shows no preview past 1 MB: it gets the same card at half size
+    const preview = fancyFrom(new URL((said![0] as { previewImageUrl?: string }).previewImageUrl!).searchParams)!;
+    expect(preview.small).toBe(true);
+    expect({ ...preview, small: undefined }).toEqual({ ...fancyFrom(new URL(said![0].originalContentUrl!).searchParams)!, small: undefined });
     const ask = fancyFrom(new URL(said![0].originalContentUrl!).searchParams)!;
     expect(fancyFacts(ask)).toMatchObject({ plan: "iHealthy Ultra Bronze", price: { per: "เดือนละ", amount: "2,151" }, alt: "หรือปีละ 23,910 บาท", agent: "สมหญิง ใจดี · 081-234-5678" });
     expect(takeRound).not.toHaveBeenCalled();

@@ -56,8 +56,8 @@ const BG = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:pn
 export const BG_FOLDER = "line-quote";
 export const bgPath = (bg: string): string | null => (BG.test(bg) ? `${BG_FOLDER}/${bg}` : null);
 
-export interface FancyAsk { input: VideoInput; look: FancyLook; bg?: string; customer?: string; agent?: string; phone?: string; hide?: PayMode[] }
-export const FANCY_KEYS = ["p", "sex", "age", "sum", "variant", "plan", "tier", "look", "bg", "by", "tel", "hide", "v", NAME_KEY] as const;
+export interface FancyAsk { input: VideoInput; look: FancyLook; bg?: string; customer?: string; agent?: string; phone?: string; hide?: PayMode[]; small?: boolean }
+export const FANCY_KEYS = ["p", "sex", "age", "sum", "variant", "plan", "tier", "look", "bg", "by", "tel", "hide", "fit", "v", NAME_KEY] as const;
 /** bumped when the drawing changes, so an old copy is not served */
 const FANCY_REVISION = 1;
 
@@ -72,6 +72,8 @@ export function fancyUrl(a: FancyAsk): string {
   if (a.agent) q.set("by", a.agent);
   if (a.phone) q.set("tel", a.phone);
   if (a.hide?.length) q.set("hide", a.hide.join(","));
+  // LINE's preview may not pass 1 MB, and a drawn background at full size is two or three
+  if (a.small) q.set("fit", "preview");
   q.set("v", String(FANCY_REVISION));
   if (a.customer) q.set(NAME_KEY, a.customer);
   return siteUrl(`/api/card/fancy?${q}`);
@@ -98,6 +100,7 @@ export function fancyFrom(q: URLSearchParams): FancyAsk | null {
   return {
     input, look, hide, ...(bg ? { bg } : {}), customer: cleanCustomerName(q.get(NAME_KEY)),
     agent: cleanContactName(q.get("by") ?? "") ?? undefined, phone: cleanPhone(q.get("tel") ?? "") ?? undefined,
+    ...(q.get("fit") === "preview" ? { small: true } : {}),
   };
 }
 

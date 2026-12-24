@@ -103,13 +103,13 @@ async function nextCustomer(agentId: string, d: QuoteDraft): Promise<LineMessage
 
 async function fancyPicture(agentId: string, d: QuoteDraft, p: Extract<Priced, { ok: true }>, look: FancyLook, bg?: string): Promise<LineMessage[]> {
   const contact = await getContact(agentId).catch(() => null);
-  const url = fancyUrl({
+  const ask = {
     input: p.input, look, ...(bg ? { bg } : {}), ...(d.customer ? { customer: d.customer } : {}),
     ...(contact?.name ? { agent: contact.name } : {}), ...(contact?.phone ? { phone: contact.phone } : {}),
     ...(p.input.hide?.length ? { hide: p.input.hide } : {}),
-  });
+  };
   return [
-    { type: "image", originalContentUrl: url, previewImageUrl: url },
+    { type: "image", originalContentUrl: fancyUrl(ask), previewImageUrl: fancyUrl({ ...ask, small: true }) },
     say("กดค้างที่รูปเพื่อส่งต่อให้ลูกค้าได้เลยครับ", [
       ...(Object.keys(FANCY) as FancyLook[]).filter((l) => bg || l !== look).map(lookWords), SAY.next,
     ]),

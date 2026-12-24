@@ -62,7 +62,7 @@ export async function GET(req: NextRequest) {
       </div>
     ),
     {
-      width: W, height: H,
+      width: W, height: H, ...(ask.small ? { scale: 0.5 } : {}),
       fonts: [
         { name: "Plex", data: cardFont("IBMPlexSansThai-Regular.ttf"), weight: 400, style: "normal" },
         { name: "Plex", data: cardFont("IBMPlexSansThai-SemiBold.ttf"), weight: 600, style: "normal" },
