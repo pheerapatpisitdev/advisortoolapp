@@ -1,5 +1,7 @@
 import { chat, parseJsonReply } from "@/lib/ai/client";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { checkDraft, NO_FACT } from "./lesson-check";
+import { planDocuments } from "./plan-documents";
 import type { Speaker } from "./transcript";
 
 /**
@@ -11,6 +13,10 @@ import type { Speaker } from "./transcript";
  * and what the agent had to answer by hand — each with a proposed answer. Nothing reaches a
  * customer until the owner presses ใช้ on /admin/knowledge, which copies it into ins_faq, the
  * notes the AI already reads. Premiums never come from here: those are the rate tables'.
+ *
+ * It reads the plans' documents beside the chats, and each proposal is held to them before it is
+ * saved (./lesson-check): written from the chats alone, a note could disagree with them (owner,
+ * 2026-12-24).
  */
 
 /** the transcripts' promised life; the reviews quote them, so they go with them */
@@ -88,21 +94,32 @@ const SYSTEM = `คุณคือผู้ช่วยตรวจงานแ�
 - question: คำถามแบบที่ลูกค้าพิมพ์จริง ไม่เกิน 150 ตัวอักษร
 - evidence: ข้อความสั้นๆ จากแชทที่แสดงปัญหา ไม่เกิน 200 ตัวอักษร ห้ามมีชื่อ เบอร์โทร หรือข้อมูลส่วนตัว
 - answer: คำตอบที่บอทควรใช้ ภาษาสุภาพเป็นกันเองแบบตัวแทน ไม่เกิน 600 ตัวอักษร
+- basis: รายการชื่อหัวข้อใน "เอกสารแผน" ที่ยืนยันคำตอบนี้ คัดลอกชื่อตามที่เขียนหลังเครื่องหมาย ## หรือ ### · ถ้าคำตอบมีแต่คำถามกลับหรือการส่งต่อ ไม่มีข้อเท็จจริงเลย ให้ใส่ ["${NO_FACT}"] · ถ้าไม่มีหัวข้อไหนยืนยัน ให้เป็นรายการว่าง
+
+เอกสารแผนถูกเสมอ:
+- เทียบทุกข้อเท็จจริงในคำตอบกับ "เอกสารแผน" ก่อนเสนอ ทั้งอายุที่รับ ทุน ระยะรอคอย ความคุ้มครองของแต่ละแผน และงวดชำระ
+- ถ้าสิ่งที่บอทหรือตัวแทนพิมพ์ในแชทขัดกับเอกสารแผน ให้ตอบตามเอกสารแผน
+- เงื่อนไขที่ต่างกันตามแผน ให้บอกชื่อแผนเสมอ ห้ามพูดรวมว่าทุกแผนเหมือนกัน
+- หัวข้อที่เขียนว่า "ใช้ภายใน" ใช้ตรวจว่าคำตอบผิดหรือไม่เท่านั้น ห้ามยกข้อความหรือตัวเลขจากหัวข้อนั้นมาใส่ในคำตอบ
 
 กฎของคำตอบ:
-- ห้ามแต่งตัวเลขเบี้ย ทุน มูลค่าเวนคืน หรือผลประโยชน์ที่ไม่ได้อยู่ในแชท ถ้าต้องใช้ตัวเลข ให้บอกให้ลูกค้าแจ้งอายุ เพศ ทุน เพื่อให้ระบบคิดให้
+- ห้ามแต่งตัวเลขทุนหรือผลประโยชน์ที่ไม่ได้อยู่ในเอกสารแผน และห้ามใส่ตัวเลขเบี้ยหรือมูลค่าเวนคืนทุกกรณี ถ้าต้องใช้ ให้บอกให้ลูกค้าแจ้งอายุ เพศ ทุน เพื่อให้ระบบคิดให้
+- เรื่องวีซ่า: พูดได้แค่ว่าชาวต่างชาติหลายคนใช้เป็นหลักฐานประกันสุขภาพ ห้ามระบุชื่อวีซ่า และห้ามรับรองว่าผ่าน
 - ห้ามรับปากว่าจะรับประกันหรือจะจ่ายเคลม ห้ามเปรียบเทียบให้บริษัทอื่นเสียหาย
-- ถ้าคำตอบที่ตัวแทนพิมพ์เองดีอยู่แล้ว ให้ใช้ตามนั้นโดยตัดข้อมูลส่วนตัวออก
+- ถ้าคำตอบที่ตัวแทนพิมพ์เองดีอยู่แล้วและไม่ขัดกับเอกสารแผน ให้ใช้ตามนั้นโดยตัดข้อมูลส่วนตัวออก
 - ถ้าต้องใช้ข้อเท็จจริงที่ไม่แน่ใจ ให้ใส่ [ตรวจ: ...] ไว้ในคำตอบ ให้ตัวแทนเติมเอง
 
 ไม่ต้องเสนอเรื่องที่มีอยู่แล้วในรายการ "ความรู้ที่มีแล้ว" และไม่ต้องเสนอซ้ำกันเอง
 เลือกเฉพาะที่สำคัญที่สุด ไม่เกิน ${MAX_ITEMS} ข้อ ถ้าไม่มีอะไรควรแก้ ให้ items เป็นรายการว่าง
 
 ตอบเป็น JSON อย่างเดียว:
-{"summary": "สรุป 2-4 บรรทัดว่าวันนี้แชทเป็นอย่างไร ลูกค้าสนใจอะไร หลุดตรงไหน", "items": [{"kind": "unanswered", "question": "...", "evidence": "...", "answer": "..."}]}`;
+{"summary": "สรุป 2-4 บรรทัดว่าวันนี้แชทเป็นอย่างไร ลูกค้าสนใจอะไร หลุดตรงไหน", "items": [{"kind": "unanswered", "question": "...", "evidence": "...", "answer": "...", "basis": ["..."]}]}`;
 
-/** Whatever the model sent, cut down to what the table will take; anything malformed is dropped. */
-export function readItems(raw: unknown): ReviewItem[] {
+/**
+ * Whatever the model sent, held to the documents and cut down to what the table will take;
+ * anything malformed is dropped.
+ */
+export function readItems(raw: unknown, documents = ""): ReviewItem[] {
   if (!Array.isArray(raw)) return [];
   const out: ReviewItem[] = [];
   for (const x of raw) {
@@ -113,7 +130,7 @@ export function readItems(raw: unknown): ReviewItem[] {
     const answer = typeof r.answer === "string" ? r.answer.trim().slice(0, 2000) : "";
     const evidence = typeof r.evidence === "string" ? r.evidence.trim().slice(0, 400) : "";
     if (question.length < 4 || answer.length < 4) continue;
-    out.push({ kind, question, evidence, answer });
+    out.push({ kind, question, ...checkDraft({ question, evidence, answer, basis: r.basis }, documents) });
     if (out.length >= MAX_ITEMS) break;
   }
   return out;
@@ -193,19 +210,21 @@ export async function runChatReview(now = new Date()): Promise<ReviewResult> {
   const notes = await db.from("ins_faq").select("question").eq("enabled", true).limit(300);
   const known = ((notes.data ?? []) as { question: string }[]).map((n) => `- ${n.question}`).join("\n") || "(ยังไม่มี)";
 
+  const documents = await planDocuments(doc.text);
+
   const r = await chat({
     tier: "large", task: "chat-review", json: true, maxTokens: 4000, timeoutMs: 90_000,
     // the reviewer and its fallbacks: the lane ตอบจากเอกสาร · ทบทวนแชท on ตั้งค่า AI (src/lib/ai/lanes.ts)
     messages: [
       { role: "system", content: SYSTEM },
-      { role: "user", content: `ความรู้ที่มีแล้ว:\n${known}\n\nบทสนทนา ${doc.threads} แชท:\n\n${doc.text}` },
+      { role: "user", content: `เอกสารแผน:\n${documents}\n\n---\n\nความรู้ที่มีแล้ว:\n${known}\n\nบทสนทนา ${doc.threads} แชท:\n\n${doc.text}` },
     ],
   });
   const parsed = parseJsonReply<{ summary?: unknown; items?: unknown }>(r.text);
   const summary = typeof parsed?.summary === "string" && parsed.summary.trim()
     ? parsed.summary.trim().slice(0, 1000)
     : "อ่านแชทแล้ว แต่สรุปไม่สำเร็จ ลองกดสรุปใหม่อีกครั้ง";
-  const items = readItems(parsed?.items);
+  const items = readItems(parsed?.items, documents);
   const id = await save({ conversations: doc.threads, summary, model: r.model, costThb: r.costThb }, items);
   return { ok: true, id, conversations: doc.threads, items: items.length, costThb: r.costThb };
 }

@@ -39,6 +39,11 @@ function readTranscripts(newestFirst: boolean, bounds: [number, number] | null):
 }
 vi.mock("@/lib/supabase/admin", () => ({ supabaseAdmin: () => ({ from: query }) }));
 
+/** the documents themselves are tested in plan-documents.test.ts */
+const DOCUMENTS = "## การชำระเบี้ย (เอกสารของบริษัท)\n- ชำระผ่านบัตรเครดิตได้ รายเดือนขั้นต่ำ 1,000 บาท";
+const planDocuments = vi.fn<(conversation: string) => Promise<string>>(async () => DOCUMENTS);
+vi.mock("@/lib/chat/plan-documents", () => ({ planDocuments: (c: string) => planDocuments(c) }));
+
 const chat = vi.fn();
 vi.mock("@/lib/ai/client", async () => ({
   ...await vi.importActual<typeof import("@/lib/ai/client")>("@/lib/ai/client"),
@@ -112,7 +117,7 @@ describe("runChatReview", () => {
       row("a", "agent", "ได้ครับ ตัดบัตรได้", "2026-09-25T03:10:00Z"),
     ];
     chat.mockResolvedValue({
-      text: JSON.stringify({ summary: "ลูกค้าถามเรื่องบัตรเครดิต", items: [{ kind: "agent", question: "จ่ายผ่านบัตรเครดิตได้ไหม", evidence: "ตัวแทนตอบเอง", answer: "ได้ครับ ตัดบัตรเครดิตได้" }] }),
+      text: JSON.stringify({ summary: "ลูกค้าถามเรื่องบัตรเครดิต", items: [{ kind: "agent", question: "จ่ายผ่านบัตรเครดิตได้ไหม", evidence: "ตัวแทนตอบเอง", answer: "ได้ครับ ตัดบัตรเครดิตได้", basis: ["การชำระเบี้ย"] }] }),
       model: "gemini-3.7-flash", provider: "google", inputTokens: 1000, outputTokens: 200, costThb: 0.12,
     });
     const r = await runChatReview(new Date("2026-09-26T01:00:00Z"));
@@ -123,6 +128,22 @@ describe("runChatReview", () => {
     expect(chat.mock.calls[0][0]).toMatchObject({ task: "chat-review", tier: "large", json: true });
     expect(reviews[0]).toMatchObject({ summary: "ลูกค้าถามเรื่องบัตรเครดิต", conversations: 1, cost_thb: 0.12 });
     expect(items[0]).toMatchObject({ review_id: 1, kind: "agent", answer: "ได้ครับ ตัดบัตรเครดิตได้" });
+    // what goes to the table is the table's own columns: the basis travels inside the evidence
+    expect(Object.keys(items[0]).sort()).toEqual(["answer", "evidence", "kind", "question", "review_id"]);
+    expect(items[0].evidence).toContain("เทียบกับเอกสาร: การชำระเบี้ย");
+  });
+
+  it("shows the model the plans' documents, opened by the day's own words (owner, 2026-12-24)", async () => {
+    transcripts = [row("a", "customer", "จ่ายรายเดือนขั้นต่ำเท่าไหร่", "2026-09-25T03:00:00Z")];
+    chat.mockResolvedValue({
+      text: JSON.stringify({ summary: "ถามขั้นต่ำ", items: [{ kind: "wrong", question: "ขั้นต่ำเดือนละเท่าไหร่", evidence: "บอท: 500", answer: "เดือนละ 500 บาทครับ" }] }),
+      model: "m", provider: "google", inputTokens: 1, outputTokens: 1, costThb: 0,
+    });
+    await runChatReview(new Date("2026-09-26T01:00:00Z"));
+    expect(planDocuments.mock.calls.at(-1)![0]).toContain("จ่ายรายเดือนขั้นต่ำเท่าไหร่");
+    expect(chat.mock.calls[0][0].messages[1].content).toContain(DOCUMENTS);
+    // a figure no document has cannot be pressed ใช้ until the owner settles it
+    expect(items[0].answer).toMatch(/\[ตรวจ: ไม่พบตัวเลข 500 บาท/);
   });
 
   it("keeps a busy day's newest lines past a thousand, in the order they were said (review, 2026-10-11)", async () => {

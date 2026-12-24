@@ -459,13 +459,16 @@ export async function assembleKnowledge(
    * `agent` is the website's own chat, which only signed-in agents reach. The company's
    * underwriting handbook is marked for internal use and the owner kept it there (2026-10-30),
    * so it opens only when this is set — Messenger, LINE and the brains never set it.
+   *
+   * `notes: false` leaves out what was typed in the back office: the daily chat review holds its
+   * proposals to the documents, and a note is not one (owner, 2026-12-24).
    */
-  open: { lifeProtect?: boolean; agent?: boolean } = {},
+  open: { lifeProtect?: boolean; agent?: boolean; notes?: boolean } = {},
 ): Promise<string> {
   const plans = knowledgePlans()
     .map((p) => planSection(p.code, p.name, getPlan(p.code)!.rules))
     .join("\n\n");
-  const notes = await ownNotesSection();
+  const notes = open.notes === false ? "" : await ownNotesSection();
   const all = diseaseLists();
   const opened = listsFor(question);
   const faq = faqSection(question);

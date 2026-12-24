@@ -2,6 +2,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { teachable } from "@/lib/assistant/lessons";
+import { splitBasis } from "@/lib/chat/lesson-check";
 import { applyLesson, reviewChatsNow, skipLesson, type ChatReview, type Lesson } from "./actions";
 
 /**
@@ -30,6 +31,7 @@ function LessonRow({ lesson, onGone }: { lesson: Lesson; onGone: () => void }) {
   const [error, setError] = useState<string>();
   const [pending, start] = useTransition();
   const kind = KIND[lesson.kind];
+  const { chat, basis } = splitBasis(lesson.evidence);
   const unchecked = /\[ตรวจ:/.test(a);
 
   const act = (run: () => Promise<{ ok: true } | { ok: false; error: string }>) => {
@@ -44,11 +46,12 @@ function LessonRow({ lesson, onGone }: { lesson: Lesson; onGone: () => void }) {
   return (
     <li className="py-4">
       <span className={`inline-block rounded px-2 py-0.5 text-[0.7rem] font-medium ${kind.tone}`}>{kind.label}</span>
-      {lesson.evidence && (
+      {chat && (
         <p className="mt-2 rounded-lg bg-[var(--bot-band)] px-3 py-2 text-xs leading-relaxed text-[var(--bot-ink-foot)]">
-          จากแชท: {lesson.evidence}
+          จากแชท: {chat}
         </p>
       )}
+      {basis && <p className="mt-1 text-xs text-[var(--bot-ink-mute)]">เทียบกับเอกสาร: {basis}</p>}
       <label className="mt-3 block text-xs text-[var(--bot-ink-mute)]">
         เมื่อลูกค้าถามว่า
         <input
@@ -64,7 +67,7 @@ function LessonRow({ lesson, onGone }: { lesson: Lesson; onGone: () => void }) {
         />
       </label>
       {unchecked && (
-        <p className="mt-1 text-xs text-[var(--bot-red-ink)]">มีจุด [ตรวจ: …] ที่ AI ไม่แน่ใจ แก้ให้ถูกก่อนกดใช้นะครับ</p>
+        <p className="mt-1 text-xs text-[var(--bot-red-ink)]">มีจุด [ตรวจ: …] ที่ยังไม่ยืนยัน แก้ให้ถูกหรือลบออกก่อนกดใช้นะครับ</p>
       )}
       {error && <p className="mt-1 text-xs text-[var(--bot-red-ink)]">{error}</p>}
       <div className="mt-2 flex gap-2">
@@ -129,7 +132,7 @@ export function Lessons({ review, initial }: { review: ChatReview | null; initia
 
       <div className="border-t border-[var(--bot-line)] px-4 py-4">
         <p className="text-xs leading-relaxed text-[var(--bot-ink-mute)]">
-          ทุกเช้า 8 โมง AI อ่านแชทของวันที่ผ่านมา แล้วเสนอคำตอบที่บอทควรรู้
+          ทุกเช้า 8 โมง AI อ่านแชทของวันที่ผ่านมา เทียบกับเอกสารแผน แล้วเสนอคำตอบที่บอทควรรู้
           กด <strong>ใช้</strong> แล้วคำตอบจะไปอยู่ในบันทึกด้านล่าง บอทจะเริ่มใช้ทันที — ไม่มีอะไรถึงลูกค้าจนกว่าจะกดใช้
         </p>
         {error && <p className="mt-2 text-xs text-[var(--bot-red-ink)]">{error}</p>}
