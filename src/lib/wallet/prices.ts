@@ -47,7 +47,7 @@ export const DEFAULT_PRICES: Prices = {
   videoPrompt: 500,
   // ฿3 a photo to start: one Gemini picture costs about ฿2.41; the owner sets it on /admin/wallet
   photoPolish: 300,
-  // ฿0.50 an answer to start: one cost ฿0.14 on average and ฿0.30 at the dearest (23 answers, 2026-12-24)
+  // ฿0.50 an answer (owner chose it, 2026-12-25): one cost ฿0.14 on average and ฿0.30 at the dearest (23 answers, 2026-12-24)
   lineAsk: 50,
 };
 
