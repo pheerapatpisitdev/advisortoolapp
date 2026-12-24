@@ -42,6 +42,7 @@ import { useElevenOff } from "./useElevenOff";
 import { VIDEO_LANGS, type VideoLang } from "@/lib/quote-video/video-words";
 import { LANG_NAME } from "@/lib/ihealthy-lang";
 import { shelfSize } from "./shelf";
+import { canBeDark, ipadName, isIpadLook, looksFor, type IpadLook } from "@/lib/quote-video/ipad-look-names";
 import { CustomerPhoto, type CustomerPhotoPick } from "./CustomerPhoto";
 import { PHOTO_CONSENT } from "@/lib/quote-video/customer-photo";
 
@@ -136,6 +137,7 @@ const SIZE_KEY = "quote-video-size";
 const LENGTH_KEY = "quote-video-length";
 /** แอนิเมชันแบบใหม่ or แบบธรรมดา, picked last time in this browser (owner, 2026-12-17) */
 const ART_KEY = "quote-video-art";
+const PAD_KEY = "quote-video-pad";
 /** the language an iHealthy clip was told in last time (owner, 2026-10-15) */
 const LANG_KEY = "quote-video-lang";
 const THEME_KEY = "quote-video-theme";
@@ -284,6 +286,15 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
   useEffect(() => {
     try { const a = localStorage.getItem(ART_KEY); if (a === "stick" || a === "whiteboard" || a === "ipad") setArt(a); } catch { /* storage closed: แบบธรรมดา stands */ }
   }, []);
+  // เขียนบน iPad's page (owner, 2026-12-24: he picked every sample look, and sent stills with a black page): kept in this browser too
+  const [pickedPad, setPad] = useState<IpadLook | "book">("book"), [padNight, setNight] = useState(false);
+  useEffect(() => {
+    try { const [l, n] = (localStorage.getItem(PAD_KEY) ?? "").split(":"); if (isIpadLook(l)) setPad(l); if (n === "dark") setNight(true); } catch { /* storage closed: the white note book stands */ }
+  }, []);
+  function pickPad(l: IpadLook | "book", night: boolean) {
+    setPad(l); setNight(night);
+    try { localStorage.setItem(PAD_KEY, `${l}:${night ? "dark" : "light"}`); } catch { /* not remembered, still used */ }
+  }
   // รูปลูกค้า (owner chose 1, 2026-12-21): kept for this page only, never stored in the browser
   const [photo, setPhoto] = useState<CustomerPhotoPick | null>(null);
   function pickArt(a: "card" | "stick" | "whiteboard" | "ipad") {
@@ -467,6 +478,8 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
   const foreign = kind === "quote" && product === "IHEALTHY" && lang !== "th";
   /** the stick-figure stage: Thai only, as the server keeps it (check-input.ts) */
   const art = artAsked && !foreign;
+  // the page kept from last time stands only where this plan can be told in it
+  const pad = looksFor(product).find((l) => l.id === pickedPad)?.id, padDark = padNight && canBeDark(pad);
   // รูปลูกค้า: แบบธรรมดา's card only (แอนิเมชันแบบใหม่ and Motion draw no photo)
   const photoOn = kind === "quote" && !allOn && !art && !foreign;
   /** the length the form's own chips give; a recipe clip is the 15-second one whatever was picked (below) */
@@ -565,7 +578,7 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
     return foreign
       ? { ...quiet, narrator, ...(gemini ? { gemini } : {}), style, ...themed, length, size, budget: budgetOf() }
       : { ...quiet, narrator, ...(voice ? { voice } : {}), ...(gemini ? { gemini } : {}), style, ...themed, length: asRecipe ? length : baseLength, size, budget: budgetOf(),
-          ...(art && style === "classic" ? { art: pickedArt === "whiteboard" || pickedArt === "ipad" ? pickedArt : "stick" as const } : {}),
+          ...(art && style === "classic" ? { art: pickedArt === "whiteboard" || pickedArt === "ipad" ? pickedArt : "stick" as const, ...(pickedArt === "ipad" ? { ...(pad ? { pad } : {}), ...(padDark ? { padDark: true as const } : {}) } : {}) } : {}),
           ...(asRecipe ? {} : { brief, ...(script?.lines ? { lines: script.lines } : {}) }),
           // a picked recipe goes with every ask; สุ่มให้'s is chosen at the press of สร้าง (make)
           ...(chosen ? { recipe: chosen } : {}) };
@@ -850,7 +863,7 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
       : `${source === "sum" ? sumWord(Number(sum.replace(/[^\d]/g, "")) || 0) : `งบ${source === "month" ? "เดือน" : "ปี"}ละ ${budget}`} · ${termWord(variant)}`,
     look: [
       kind === "quote" && !recipeOn ? ({ short: "สั้น", full: "เต็ม", long: "90 วิ", max: "2 นาที" } as const)[length] : "",
-      kind === "quote" ? (style === "motion" ? "Motion" : art ? (pickedArt === "whiteboard" ? "ไวท์บอร์ด" : pickedArt === "ipad" ? "เขียนบน iPad" : "แอนิเมชัน") : "ปกติ") : THEME_LABELS[theme].name,
+      kind === "quote" ? (style === "motion" ? "Motion" : art ? (pickedArt === "whiteboard" ? "ไวท์บอร์ด" : pickedArt === "ipad" ? ipadName(pad, padDark) : "แอนิเมชัน") : "ปกติ") : THEME_LABELS[theme].name,
       kind === "quote" && style === "motion" && !recipeOn && theme === "cinematic" ? THEME_LABELS[theme].name : "",
       // the recipe, as the finished clip's card names it
       recipeOn ? (chosen ? RECIPE_NAMES[chosen] : "สุ่มสูตร") : "",
@@ -887,6 +900,22 @@ export function QuoteVideoBoard({ ihuPlans, ages, pensionAges, initial, cost: fi
                 <button type="button" className={chip(art && pickedArt === "ipad")} onClick={() => pickArt("ipad")} aria-pressed={art && pickedArt === "ipad"}>📱 เขียนบน iPad</button>
               </div>
               <p className="mt-1 text-xs text-[var(--ct-mute)]">{!art ? "การ์ด รูปครอบครัว และตารางมูลค่า แบบเดียวกับใบเสนอ" : pickedArt === "ipad" ? "มือเขียนลงบน iPad บนโต๊ะ ลายมือไทยตัวบรรจง ไฮไลต์สี เส้นช่วงอายุ และตัวเลขตามเสียงพากย์ · แนวตั้งเท่านั้น ราคาเท่าเดิม" : pickedArt === "whiteboard" ? "มือจริงวาดรูปคนลายเส้นบนไวท์บอร์ด เขียนตัวเลขทีละตัวด้วยหมึกดำ น้ำเงิน แดง ตามเสียงพากย์ · แนวตั้งเท่านั้น ราคาเท่าเดิม" : "ตัวการ์ตูนเส้นบนเวทีมืด เล่าเรื่องตามเสียงพากย์ ตัวเลขทองขึ้นตามที่พูด · แนวตั้งเท่านั้น ราคาเท่าเดิม"}</p>
+              {art && pickedArt === "ipad" && (
+                <div className="mt-3">
+                  <span className={label}>หน้าจอ iPad</span>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" className={chip(!pad)} onClick={() => pickPad("book", padNight)} aria-pressed={!pad}>สมุดโน้ต</button>
+                    {looksFor(product).map((l) => <button key={l.id} type="button" className={chip(pad === l.id)} onClick={() => pickPad(l.id, padNight)} aria-pressed={pad === l.id}>{l.name}</button>)}
+                  </div>
+                  <p className="mt-1 text-xs text-[var(--ct-mute)]">{looksFor(product).find((l) => l.id === pad)?.hint ?? "หัวข้อ รูปวาด และตัวเลข จัดหน้าตามเรื่องที่พูด"}</p>
+                  {canBeDark(pad) && (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <button type="button" className={chip(!padDark)} onClick={() => pickPad(pickedPad, false)} aria-pressed={!padDark}>พื้นขาว</button>
+                      <button type="button" className={chip(padDark)} onClick={() => pickPad(pickedPad, true)} aria-pressed={padDark}>พื้นดำ</button>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>}
             {photoOn && <CustomerPhoto value={photo} onChange={setPhoto} label={label} aiPay={polishPay} />}
             {/* a recipe has its own length: the row folds into the line under การเล่า */}

@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { quoteVideoFacts, quoteVideoScript, type VideoInput } from "@/lib/quote-video/script";
-import { spokenFigures } from "@/lib/quote-video/classic-fill";
 import { stickPlan } from "@/lib/quote-video/stick-plan";
 import { LIBRARY } from "@/lib/quote-video/whiteboard-library";
 import type { WbArt } from "@/lib/quote-video/whiteboard";
-import { fit, ipadArts, penFigures, ipadPages, ipadPenTimes, timed } from "@/lib/quote-video/ipad";
+import { fit, ipadArts, notesOf, ipadPages, ipadPenTimes, timed } from "@/lib/quote-video/ipad";
 import { inkOf, letterOrder, shownAlpha, tipAt } from "@/lib/quote-video/ipad-ink";
+import { IPAD_LOOKS, looksFor } from "@/lib/quote-video/ipad-look-names";
+import { checked } from "@/lib/quote-video/check-input";
 import type { Stroke } from "@/lib/quote-video/whiteboard-trace";
 
 const TODAY = new Date("2026-12-24T12:00:00+07:00");
@@ -57,12 +58,50 @@ describe("เขียนบน iPad", () => {
     const known = [...plan.scenes.map((s) => s.words.join(" ")), ...(plan.table?.cover.flatMap((r) => [r.label, r.amount]) ?? []), ...(plan.table?.rows?.flatMap((r) => [String(r.age), r.cash]) ?? []), f.planLine, f.priceTitle, f.coverTitle, CONTACT.phone, ...(plan.road ? [plan.road.from, plan.road.to, ...plan.road.legs.flatMap((l) => [l.from, l.to, l.word])].map(String) : [])].join(" ").replace(/\u2060/g, "");
     for (const p of ipadPages(plan, f, CONTACT, ARTS, STROKES)) for (const m of p.marks) if (m.kind === "text") for (const n of m.text.match(/\d[\d,.]*\d|\d/g) ?? []) expect(known, `${n} in "${m.text}"`).toContain(n);
   });
-  it("writes figures whole: weeks named, one in so many together, a plan's own number left out", () => {
-    const words = "PA Platinum 2 รับ 1 ล้านบาท หรือ 1 ล้านบาท ตรวจพบ 1 ใน 31 โรค สูงสุด 52 สัปดาห์".split(" ");
-    const out = penFigures({ words } as never, spokenFigures(words)).map((f) => [(f as { before?: string }).before ?? "", f.value, f.unit].join(""));
-    expect(out).toEqual(["1ล้านบาท", "1ล้านบาท", "1 ใน 31โรค", "52สัปดาห์"]);
-    const choice = "เลือกระยะได้ 5, 10, 12 หรือ 15 ปี".split(" ");
-    expect(penFigures({ words: choice } as never, spokenFigures(choice))).toMatchObject([{ k: 1, before: "5, 10, 12 หรือ ", value: 15, unit: "ปี", label: "เลือกระยะได้" }]);
+  const said = (voice: string) => notesOf({ words: voice.split(" ").filter(Boolean), hookWords: 0 }).map((x) => [x.label, x.value, x.tail].filter(Boolean).join(" | "));
+  it("keeps an amount with the age it starts at", () => {
+    expect(said("ยิ่งอายุมาก ยิ่งได้มากขึ้นค่ะ อายุ 76 เพิ่มเป็นปีละ 200,000 บาท อายุ 81 ปีละ 250,000 บาท และตั้งแต่ 86 ได้ปีละ 300,000 บาทค่ะ")).toEqual(["อายุ 76 เพิ่มเป็นปีละ | 200,000 บาท", "อายุ 81 ปีละ | 250,000 บาท", "ตั้งแต่อายุ 86 ได้ปีละ | 300,000 บาท"]);
+    expect(said("ที่ชอบที่สุดคือ บำนาญ 15 ปีแรกรับประกันจ่าย ถ้าเป็นอะไรไปก่อน ครอบครัวยังได้ส่วนที่เหลือ รวมรับบำนาญถึงอายุ 95 ประมาณ 7.7 ล้านบาทค่ะ")).toEqual(["บำนาญ | 15 ปีแรก | รับประกันจ่าย", "รวมรับบำนาญถึงอายุ 95 ประมาณ | 7.7 ล้านบาท"]);
+    expect(said("เริ่มที่ 2,500 บาท เพิ่มขึ้นจนได้ปีละ 10,000 บาท ตั้งแต่ปีที่ 17 พอครบอายุ 85 รับก้อนใหญ่อีก 1,160,000 บาทค่ะ")).toEqual(["เริ่มที่ | 2,500 บาท", "เพิ่มขึ้นจนได้ปีละ | 10,000 บาท | ตั้งแต่ปีที่ 17", "พอครบอายุ 85 รับก้อนใหญ่อีก | 1,160,000 บาท"]);
+  });
+  it("keeps an amount with the stage or the case it is paid for", () => {
+    expect(said("เจอระยะเริ่มต้น 20 โรค รับก่อนเลยโรคละ 250,000 เป็นคนละโรคก็เคลมได้อีก ถ้าถึงระยะรุนแรง 50 โรค รับรวมสูงสุด 1 ล้าน อยู่ครบอายุ 85 ก็รับคืน 1 ล้านค่ะ")).toEqual(["เจอระยะเริ่มต้น 20 โรค รับก่อนเลยโรคละ | 250,000", "ถ้าถึงระยะรุนแรง 50 โรค รับรวมสูงสุด | 1 ล้าน", "อยู่ครบอายุ 85 ก็รับคืน | 1 ล้าน"]);
+    expect(said("ถ้าตรวจพบโรคร้ายแรง 1 ใน 31 โรค รับเงินก้อนไว้รักษาตัวเอง 850,000 บาทค่ะ")).toEqual(["ถ้าตรวจพบโรคร้ายแรง 1 ใน 31 โรค รับเงินก้อนไว้รักษาตัวเอง | 850,000 บาท"]);
+    expect(said("และระยะลุกลามรับเต็มทุน 500,000 บาท หักส่วนที่รับไปแล้วค่ะ")).toEqual(["ระยะลุกลามรับเต็มทุน | 500,000 บาท | หักส่วนที่รับไปแล้ว"]);
+  });
+  it("writes a choice, a term and what is not promised as they are said", () => {
+    expect(said("เลือกระยะได้ 5, 10, 12 หรือ 15 ปี อย่างแผนนี้ 12 ปี รวมจ่ายทั้งหมด 65,640 บาทค่ะ")).toEqual(["เลือกระยะได้ | 5, 10, 12 หรือ 15 ปี", "อย่างแผนนี้ | 12 ปี", "รวมจ่ายทั้งหมด | 65,640 บาท"]);
+    expect(said("เลือกจ่าย 6 ปี 12 ปี หรือ 18 ปีก็ได้ค่ะ")).toEqual(["เลือกจ่าย | 6, 12 หรือ 18 ปี"]);
+    expect(said("รับสัปดาห์ละ 2,000 บาท สูงสุด 52 สัปดาห์ค่ะ")).toEqual(["รับสัปดาห์ละ | 2,000 บาท", "สูงสุด | 52 สัปดาห์"]);
+    expect(said("ถ้าดัชนีโตเฉลี่ยปีละ 3% รับโบนัสสิ้นปีที่ 10 ประมาณ 37,143 บาท ส่วนโบนัสนี้ไม่การันตีนะคะ")).toEqual(["ถ้าดัชนีโตเฉลี่ยปีละ 3% รับโบนัสสิ้นปีที่ 10 ประมาณ | 37,143 บาท | ไม่การันตี"]);
+  });
+  const onPage = (t: string) => (t.match(/\d[\d,]*(?:\.\d+)?(?: ?ล้าน)?/g) ?? []).map((x) => parseFloat(x.replace(/,/g, "")) * (/ล้าน/.test(x) ? 1e6 : 1));
+  for (const look of [undefined, ...IPAD_LOOKS.map((l) => l.id)]) for (const input of PLANS) it(`shows every amount the voice says, in time and on the page: ${look ?? "note book"}, ${input.product}`, () => {
+    const { f, plan } = planOf(input), pages = ipadPages(plan, f, CONTACT, ARTS, STROKES, look);
+    for (const sc of plan.scenes) {
+      const end = sc.start + sc.shots[sc.shots.length - 1].end, seen = pages.filter((p) => p.start < end - 0.01 && p.end > sc.start + 0.01).flatMap((p) => [...p.marks.flatMap((m) => (m.kind === "text" ? onPage(m.text) : [])), ...(p.print ?? []).flatMap((q) => (q.kind === "type" ? onPage(q.text) : []))]);
+      for (const n of notesOf(sc)) if (n.amount) for (const v of onPage(n.value)) expect(seen, `${n.label} ${n.value}`).toContain(v);
+    }
+    for (const p of pages) for (const [i, m] of p.marks.entries()) {
+      expect(m.at + m.dur).toBeLessThanOrEqual(p.end + 1e-6);
+      if (i && !p.marks[i - 1].ready) expect(m.at).toBeGreaterThanOrEqual(p.marks[i - 1].at + p.marks[i - 1].dur - 1e-6);
+      if (m.kind === "text") { expect(m.y - m.size).toBeGreaterThan(60); expect(m.y).toBeLessThan(1424); expect(m.x).toBeGreaterThan(30); expect(m.x).toBeLessThan(1030); }
+    }
+  });
+  it("marks an amount on the quote where the quote prints it, and the sum insured where the sum is", () => {
+    const { f, plan } = planOf(PLANS[1]), page = ipadPages(plan, f, CONTACT, ARTS, STROKES, "quote")[0];
+    expect(page.print?.some((p) => p.kind === "type" && p.text === f.lead.amount)).toBe(true);
+    // "ทำทุน 1 ล้าน" underlines the sum in the head, not the 1,000,000 a family gets after 60
+    const sum = page.print!.find((p) => p.kind === "type" && /^ทุน/.test(p.text))!, first = page.marks.find((m) => m.kind === "line")!;
+    expect(first.kind === "line" && Math.abs(first.pts[0][1] - sum.y) < 30).toBe(true);
+  });
+  it("keeps the page asked for only where the plan can be told in it", () => {
+    const ask = (x: object) => checked({ ...PLANS[1], style: "classic", size: "portrait", length: "full", ...x } as VideoInput) as VideoInput;
+    expect(ask({ art: "ipad", pad: "life", padDark: true })).toMatchObject({ art: "ipad", pad: "life", padDark: true });
+    expect(ask({ art: "ipad", pad: "quote", padDark: true })).not.toHaveProperty("padDark");
+    expect(ask({ art: "ipad", pad: "x" })).not.toHaveProperty("pad");
+    expect(ask({ art: "whiteboard", pad: "life" })).not.toHaveProperty("pad");
+    expect(looksFor("PA").some((l) => l.id === "life")).toBe(false);
   });
   it("fetches only the pictures a clip draws", () => {
     const { f, plan } = planOf(PLANS[0]);

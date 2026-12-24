@@ -68,6 +68,7 @@ const MAY_HOLD_LITERALS = [
   "src/app/api/card/gsaving-card/draw.tsx", // Global Savings' whole page as a picture (15/8's and 25/5's routes both draw it): the page's own tokens, written down for a drawing that cannot read them (card-theme.ts is bundled into the video image)
   "src/app/api/group-quote-image/route.ts", // the group quote's pictures as a bare page for LINE and Facebook (press and hold to save): outside the app, no stylesheet to read
   "src/lib/quote-video/whiteboard.tsx", // ไวท์บอร์ด clips: the board and its three inks, drawn into a fixed 1080×1920 frame that cannot read a variable
+  "src/lib/quote-video/ipad-looks.ts", // the quote sheet printed on the tablet, in the quote card's own colours
   "src/lib/quote-video/ipad.tsx", // เขียนบน iPad clips: the stylus's inks, highlighters and the note book's bar, drawn into the same kind of fixed frame
 ];
 

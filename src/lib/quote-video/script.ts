@@ -1,4 +1,5 @@
 import type { StickStory } from "./stick-story";
+import type { IpadLook } from "./ipad-look-names";
 import type { ThemeKey } from "./theme-keys";
 import type { FestivalKey } from "./festival";
 import type { MyColor } from "@/lib/card-theme";
@@ -231,6 +232,10 @@ export type VideoInput = (
    * portrait clip in Thai; absent = the card, as every clip before it
    */
   art?: "stick" | "whiteboard" | "ipad";
+  /** what the tablet's page looks like (owner, 2026-12-24; ipad-look-names.ts), kept only with art "ipad"; none = the note book */
+  pad?: IpadLook;
+  /** a black page and light inks */
+  padDark?: true;
   /**
    * รูปลูกค้า (owner, 2026-12-21; customer-photo.ts): the agent sent the customer's photo with a แบบปกติ clip, filed
    * as `<id>/customer.jpg` until the clip is done. Only that there was one is kept; absent = the age-group portrait

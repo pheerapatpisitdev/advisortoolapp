@@ -1,4 +1,5 @@
 import type { MotionContext } from "./motion";
+import type { IpadLook } from "./ipad-look-names";
 import type { QuoteVideoFacts, SceneKey } from "./script";
 import type { ThemeKey } from "./theme-keys";
 import type { FestivalKey } from "./festival";
@@ -159,6 +160,9 @@ export type ClassicClipProps = FxProps & {
   size: VideoSize;
   /** แอนิเมชันแบบใหม่ (owner, 2026-12-17): the same scenes drawn as the stick-figure stage (remotion/src/StickClip.tsx); none = the card */
   art?: "stick" | "whiteboard" | "ipad";
+  /** เขียนบน iPad's page and its colour (owner, 2026-12-24; ipad-look-names.ts); none = the note book, white */
+  pad?: IpadLook;
+  padDark?: true;
   /** ไวท์บอร์ด's pictures (owner, 2026-12-21; whiteboard.tsx): the enabled pictures of คลังรูปไวท์บอร์ด with their links */
   board?: WbArt[];
   /** แอนิเมชันแบบใหม่'s storyboard, a new one each clip (owner, 2026-12-18; stick-story.ts); none = each scene its plan's own picture */

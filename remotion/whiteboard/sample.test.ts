@@ -12,7 +12,8 @@ import type { VideoInput } from "@/lib/quote-video/script";
  * loaded), the pictures the library's own (art/, strokes/) copied into the bundle, the voice the Mac's Narisa.
  * Free. Writes remotion/public/props/wb-<name>.json and audio/wb-<name>.wav:
  *   WB_SAMPLE=1 npx vitest run --config remotion/whiteboard/vitest.config.ts
- *   (ART=ipad: the same samples written on the tablet, ip-<name>)
+ *   (ART=ipad: the same samples written on the tablet, ip-<name>; PADS=lifeprotect:quote,pension:life:dark picks the
+ *   plans and the page each is written on, ip-lifeprotect-quote, ip-pension-life-dark)
  *   then (in remotion/) npm run bundle && THEME=wb-pension OUT=$PWD/out/wb-pension.mp4 node render.mjs
  */
 const HERE = __dirname;
@@ -39,6 +40,16 @@ const SAMPLES: [string, VideoInput][] = [
   ["lifeprotect", { product: "LIFEPROTECT", variant: "WLF19H", age: 35, sex: "M", sumAssured: 1_000_000, style: "classic", size: "portrait", art: "whiteboard" } as VideoInput],
   ["ishield", { product: "ISHIELD", variant: "WLCI10", age: 35, sex: "F", sumAssured: 1_000_000, style: "classic", size: "portrait", art: "whiteboard" } as VideoInput],
 ];
+const MORE: [string, VideoInput][] = [
+  ["ihealthy", { product: "IHEALTHY", age: 35, sex: "M", plan: "GOLD", compare: [], style: "classic", size: "portrait", art: "whiteboard" } as unknown as VideoInput],
+];
+const PICKED: [string, VideoInput][] = process.env.PADS
+  ? process.env.PADS.split(",").map((x) => {
+      const [name, pad, dark] = x.split(":"), base = [...SAMPLES, ...MORE].find(([n]) => n === name);
+      if (!base) throw new Error(`no sample ${name}`);
+      return [[name, pad, dark].filter(Boolean).join("-"), { ...base[1], ...(pad && pad !== "book" ? { pad } : {}), ...(dark ? { padDark: true } : {}) } as VideoInput];
+    })
+  : SAMPLES;
 
 it("prepares the whiteboard samples", async () => {
   if (process.env.WB_SAMPLE !== "1") return;
@@ -64,6 +75,13 @@ it("prepares the whiteboard samples", async () => {
     const { w, h } = JSON.parse(readFileSync(join(HERE, "strokes", `${id}.json`), "utf8")) as { w: number; h: number };
     board.push({ id, kind: meta.kind, fits: meta.fits, plans: meta.plans ?? [], w, h, url: `whiteboard/art/${f}`, strokesUrl: `whiteboard/strokes/${id}.json` });
   }
+  // every storyboard is made before any key is loaded: the seeded random one, never the paid one
+  const made = new Map<string, Awaited<ReturnType<typeof directStick>>["story"]>();
+  for (const [name, asked] of PICKED) {
+    const facts = quoteVideoFacts({ ...asked, art: ART } as VideoInput, new Date("2026-12-21T12:00:00+07:00"));
+    if (!facts) throw new Error(`${name}: no facts for this input`);
+    made.set(name, (await directStick(facts, quoteVideoScript(facts, "", "F", "full", {}), 0, undefined, 1234)).story);
+  }
   // WB_LIVE=1: the live library as a clip gets it (whiteboard-store.ts clipLibrary: signed links to the bucket)
   let live: WbArt[] | undefined;
   if (process.env.WB_LIVE === "1") {
@@ -71,14 +89,14 @@ it("prepares the whiteboard samples", async () => {
     live = await (await import("@/lib/quote-video/whiteboard-store")).clipLibrary();
     console.log(`live library: ${live.length} pictures`);
   }
-  for (const [name, asked] of SAMPLES) {
+  for (const [name, asked] of PICKED) {
     const input = { ...asked, art: ART } as VideoInput;
     const facts = quoteVideoFacts(input, new Date("2026-12-21T12:00:00+07:00"));
     if (!facts) throw new Error(`${name}: no facts for this input`);
     const script = quoteVideoScript(facts, "", "F", "full", {});
-    const pcms = narisa(join(OUT, `voice-wb-${name}`), script);
+    const pcms = narisa(join(OUT, `voice-wb-${name.split("-")[0]}`), script);
     const secs = pcms.map((p) => pcmSeconds(p));
-    const { story } = await directStick(facts, script, 0, undefined, 1234);
+    const story = made.get(name)!;
     const parts = quotePartsFor({ input: { ...input, stickStory: story } as VideoInput, customer_name: "" }, CONTACT, secs);
     const total = clipLength(parts.plans);
     writeFileSync(join(PUB, `audio/${TAG}-${name}.wav`), mixNarration(pcms.map((pcm, i) => ({ pcm, at: parts.plans[i].voiceAt })), total, 24000));

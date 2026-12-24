@@ -1,11 +1,13 @@
 import { useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
 import type { QuoteVideoFacts } from "./script";
-import { figureText, type SpokenFigure } from "./classic-fill";
+import type { SpokenFigure } from "./classic-fill";
 import { bahtOf, type StickPlan, type StickScene, type StickShot } from "./stick-plan";
 import type { StickTable } from "./stick-table";
 import type { Stroke } from "./whiteboard-trace";
 import { trace } from "./whiteboard-trace";
 import { neutral, pickArt, type WbArt, type WbContact, type WbStrokes } from "./whiteboard";
+import type { IpadLook } from "./ipad-look-names";
+import { lookScene, quotePages, type Print } from "./ipad-looks";
 import { inkOf, letterOrder, shownAlpha, smoothLine, tipAt, type Ink } from "./ipad-ink";
 
 /**
@@ -35,13 +37,18 @@ const INKS = {
   hiYellow: "#ffe45c", hiBlue: "#b3d8ff", hiOrange: "#ffd2a0", hiPink: "#ffc4cf", hiGreen: "#bdebcf",
 } as const;
 export type IpadInk = keyof typeof INKS;
+/** the same pens on a black page (owner, 2026-12-24, from the stills he sent): light inks, and highlighters dark enough to read them on */
+const NIGHT: Record<IpadInk, string> = {
+  navy: "#f4f5f7", grey: "#aab2bd", blue: "#86bdff", red: "#ff9187", orange: "#ffb763", green: "#7be0aa",
+  hiYellow: "#7d6512", hiBlue: "#1f4b80", hiOrange: "#7c4a14", hiPink: "#7d2f3c", hiGreen: "#1b6043",
+};
 /** the colours of the tray at the foot of the page, and which of them each ink is picked from */
 const TRAY: IpadInk[] = ["navy", "blue", "red", "orange", "green", "hiYellow", "hiBlue", "hiPink"];
 const trayOf = (i: IpadInk): IpadInk => (i === "grey" ? "navy" : i === "hiOrange" ? "orange" : i === "hiGreen" ? "green" : i);
 /** each band's own pair: what its figures are written in, and the highlighter that goes with it */
 const PAIRS: [IpadInk, IpadInk][] = [["blue", "hiBlue"], ["orange", "hiOrange"], ["green", "hiGreen"], ["red", "hiPink"]];
 
-interface Timed { at: number; dur: number; ink: IpadInk; /** only decorates: left out when the pen has no time for it */ spare?: true; /** on the page before it is turned to */ ready?: true }
+interface Timed { at: number; dur: number; ink: IpadInk; /** only decorates: left out when the pen has no time for it */ spare?: true; /** already on the page when the pen has no time for it */ prep?: true; /** on the page before it is turned to */ ready?: true }
 export interface TextMark extends Timed { kind: "text"; text: string; x: number; y: number; size: number; bold: boolean }
 export interface LineMark extends Timed { kind: "line"; pts: Stroke; width: number }
 /** a highlighter's stroke, left to right */
@@ -49,14 +56,14 @@ export interface HiMark extends Timed { kind: "hi"; x: number; y: number; w: num
 /** a shape coloured in with slanted strokes */
 export interface FillMark extends Timed { kind: "fill"; pts: Stroke }
 export interface ArtMark extends Timed { kind: "art"; art: WbArt; x: number; y: number; w: number; h: number }
-/** a picture coloured in with a highlighter, inside its own outline */
+/** a picture given colour with a highlighter: a thing inside its own outline, a person behind them */
 export interface TintMark extends Timed { kind: "tint"; art: WbArt; x: number; y: number; w: number; h: number }
 export type IpadMark = TextMark | LineMark | HiMark | FillMark | ArtMark | TintMark;
 /** one page of the note book, in clip time */
-export interface IpadPage { key: string; start: number; end: number; marks: IpadMark[] }
+export interface IpadPage { key: string; start: number; end: number; marks: IpadMark[]; /** what is on it before the pen comes */ print?: Print[] }
 
 type Untimed<T> = T extends unknown ? Omit<T, "at" | "dur"> & { dur: number } : never;
-type Draft = Untimed<IpadMark> & { /** the page's title: before anything else on it */ lead?: true };
+export type Draft = Untimed<IpadMark> & { /** the page's title: before anything else on it */ lead?: true };
 
 // ------------------------------------------------------------------ measuring and wrapping
 type Segs = { segment: (s: string) => Iterable<{ segment: string }> };
@@ -65,6 +72,14 @@ const segmenter = (granularity: string): Segs | null => {
   return S ? new S("th", { granularity }) : null;
 };
 const LETTERS = segmenter("grapheme"), WORDS = segmenter("word");
+/** what a line is never broken inside: a word the segmenter cuts in two, an age or a count and what it is of */
+const WHOLE = /การันตี|จากไป|ได้เร็ว|ระยะลุกลาม|ตัวอย่างที่ \d+|เริ่มต้น|รุนแรง|ร้ายแรง|โรงพยาบาล|อะไรไป|ภายใต้|เงื่อนไข|เงินก้อน|ค่ารักษา|(?:ปี|วัน|เดือน|ครั้ง|สัปดาห์|คน|โรค)ละ|ทุกปี|(?:อายุ|ปีที่|ที่) \d+|\d[\d,.]* (?:โรค|ปี|วัน|เดือน|ครั้ง|สัปดาห์|คน|บาท|ล้านบาท|ล้าน)|\d+ ใน \d+/g;
+function pieces(s: string): string[] {
+  const out: string[] = [];
+  let i = 0;
+  for (const m of s.matchAll(WHOLE)) { out.push(...split(s.slice(i, m.index), WORDS), m[0]); i = m.index + m[0].length; }
+  return [...out, ...split(s.slice(i), WORDS)].filter(Boolean);
+}
 const split = (s: string, by: Segs | null) => (by ? [...by.segment(s)].map((x) => x.segment) : [...s]);
 export const letters = (s: string) => split(s, LETTERS);
 
@@ -80,13 +95,25 @@ function widthOf(s: string, size: number, bold = true): number {
   widths.set(k, w);
   return w;
 }
-/** text kept inside its room: at most `most` lines, broken between Thai words, smaller when it must */
+/** how wide the quote's own type comes */
+function typeWidth(s: string, size: number, weight: 400 | 600): number {
+  const k = `type|${size.toFixed(1)}|${weight}|${s}`, hit = widths.get(k);
+  if (hit !== undefined) return hit;
+  if (!ruler && typeof document !== "undefined") ruler = document.createElement("canvas").getContext("2d");
+  let w = letters(s).length * size * 0.56;
+  if (ruler) { ruler.font = `${weight} ${size}px Plex`; w = ruler.measureText(s).width; }
+  widths.set(k, w);
+  return w;
+}
+/** text kept inside its room: at most `most` lines, broken between Thai words, smaller when it must; a label's lines
+ * come out near one length, so no last word stands alone */
 export function fit(text: string, size: number, room: number, most: number, bold = true): { lines: string[]; size: number } {
-  for (let s = size; ; s = Math.floor(s * 0.93)) {
+  const parts = pieces(text);
+  const set = (s: number, wide: number) => {
     const out: string[] = [];
     let cur = "";
-    for (const w of split(text, WORDS)) {
-      if (widthOf(cur + w, s, bold) > room && cur.trim()) { out.push(cur.trim()); cur = w.trimStart(); } else cur += w;
+    for (const w of parts) {
+      if (widthOf(cur + w, s, bold) > wide && cur.trim()) { out.push(cur.trim()); cur = w.trimStart(); } else cur += w;
     }
     if (cur.trim()) out.push(cur.trim());
     // a line never ends on the dot that parts a plan's name from its term
@@ -95,7 +122,17 @@ export function fit(text: string, size: number, room: number, most: number, bold
       if (i < out.length - 1 && /\s*\($/.test(out[i])) { out[i] = out[i].replace(/\s*\($/, ""); out[i + 1] = `(${out[i + 1]}`; }
       out[i] = out[i].replace(/\s*[·•|]$/, "");
     }
-    if ((out.length <= most && out.every((l) => widthOf(l, s, bold) <= room)) || s <= 24) return { lines: out.slice(0, most), size: s };
+    return out;
+  };
+  for (let s = size; ; s = Math.floor(s * 0.93)) {
+    let out = set(s, room);
+    if (!((out.length <= most && out.every((l) => widthOf(l, s, bold) <= room)) || s <= 24)) continue;
+    if (!bold && out.length > 1 && out.length <= most) for (let wide = room * 0.95; wide > room * 0.5; wide -= room * 0.05) {
+      const next = set(s, wide);
+      if (next.length > out.length || next.some((l) => widthOf(l, s, bold) > wide)) break;
+      out = next;
+    }
+    return { lines: out.slice(0, most), size: s };
   }
 }
 
@@ -112,36 +149,89 @@ const hi = (x: number, y: number, w: number, h: number, ink: IpadInk): Draft => 
 const boxLine = (x: number, y: number, w: number, h: number): Stroke => [[x, y + h], [x + 1, y + 2], [x + w - 1, y], [x + w, y + h]];
 const oval = (cx: number, cy: number, rx: number, ry: number): Stroke => Array.from({ length: 33 }, (_, i) => { const a = ((-100 + i * 11.5) * Math.PI) / 180; return [cx + rx * Math.cos(a), cy + ry * Math.sin(a)]; });
 
-const figureOf = (f: SpokenFigure & { before?: string }) => `${f.before ?? ""}${figureText(f.value, f.decimals)}${f.unit ? ` ${f.unit}` : ""}`;
-/** the word before a figure that names it, as the stick stage and the whiteboard read it */
-const labelOf = (sc: StickScene, f: SpokenFigure) => clean(f.label ?? ((w) => (w && !/\d/.test(w) && w.length <= 24 ? w : ""))((sc.words[f.k - 1] ?? "").replace(/(นะคะ|นะครับ|ค่ะ|คะ|ครับ)$/, "")));
-
-/** the figures worth the pen: a plan's own number is no figure, "1 ใน 31 โรค" is written whole, weeks keep their word, nothing is written twice */
-export function penFigures(sc: StickScene, items: SpokenFigure[]): SpokenFigure[] {
-  const word = (k: number) => clean(sc.words[k] ?? "");
-  const out: SpokenFigure[] = [], bare = (k: number) => /^\d[\d,.]*$/.test(word(k)), next = (k: number) => (bare(k + 1) ? k + 1 : word(k + 1) === "หรือ" && /^\d/.test(word(k + 2)) ? k + 2 : 0);
-  for (const f of items) {
-    // a choice said in one breath ("5 10 12 หรือ 15 ปี") is one thing to write, with the first of it
-    if (bare(f.k - 1) || (word(f.k - 1) === "หรือ" && bare(f.k - 2))) continue;
-    if (bare(f.k) && !f.unit && next(f.k)) {
-      let k = f.k, before = "";
-      for (let n = next(k); n && bare(k); k = n, n = next(k)) before += `${word(k).replace(/[,.]+$/, "")}${n - k > 1 ? " หรือ " : ", "}`;
-      const [, num, glued] = /^(\d[\d,.]*)(.*)$/.exec(word(k))!, unit = glued || (/^(ปี|บาท|ล้านบาท|ล้าน|โรค|วัน|เดือน|ครั้ง|เท่า|%)/.exec(word(k + 1))?.[0] ?? "");
-      out.push({ ...f, value: Number(num.replace(/,/g, "")), label: labelOf(sc, f), before, ...(unit ? { unit } : {}) } as SpokenFigure);
+/** one line of the notes: what the voice says up to a figure, the figure, and what it says of it after */
+export interface Note { /** the word it is said at */ k: number; label: string; value: string; tail: string; amount: boolean; figure: SpokenFigure }
+const UNITS = /^(ล้านบาท|ล้าน|บาท|ปี(?!ละ|ที่)|โรค|วัน(?!ละ)|เดือน(?!ละ)|สัปดาห์(?!ละ)|คน(?!ละ)|ครั้ง(?!ละ)|เท่า|%)(แรก|ต่อปี|ต่อเดือน|ต่อคน|ต่อครั้ง)?/;
+const POLITE = /(นะคะ|นะครับ|ค่ะ|คะ|ครับ)$/;
+/** the word a figure hangs on when it only says when, or for whom, the next amount is */
+const WHEN = /(อายุ|ตั้งแต่|ปีที่|ช่วง|ครบ|ระยะ|เจอ|ตรวจพบ|เฉลี่ยปีละ|ตัวอย่างที่|ชั้น|^ถึง|^ใน)/;
+/** the words a new thing is said from: what was gathered before it is not said of the amount that comes */
+const FRESH = /^(ถ้า|พอ|แต่|ส่วน|แถม|ระหว่าง|กรณี|ที่ชอบ|ครบ|ปีที่|อายุ|ยิ่ง)/, FRESH_ALONE = /^(รวม|และ|มี)/;
+/**
+ * What the voice says of a scene, as notes: each amount with everything said for it (the age it starts at, the stage
+ * it is paid for) in its own words and order, so an amount never stands under another one's age. An age, a term or a
+ * count is a note of its own only when no amount in the same breath hangs on it.
+ */
+export function notesOf(sc: Pick<StickScene, "words" | "hookWords">): Note[] {
+  const words = sc.words.map(clean), notes: Note[] = [];
+  let cur: string[] = [], held: { k: number; n: number; value: string; figure: SpokenFigure } | null = null, last = -1;
+  const isEnd = (i: number) => POLITE.test(words[i]);
+  const flush = () => {
+    const prev = notes[notes.length - 1], t = cur.join(" ");
+    if (prev && last >= 0 && t.length <= 26 && (held ? /^(ตั้งแต่|จน)/ : /^(ของ|หัก|ต่อ)/).test(t)) prev.tail = [prev.tail, t].filter(Boolean).join(" ");
+    else if (held && !/^(ตั้งแต่|จน)/.test(t)) {
+      const said = cur.slice(held.n + 1).join(" ");
+      notes.push({ k: held.k, label: trim(cur.slice(0, held.n)), value: held.value, tail: said.length <= 30 && !/^แล้ว/.test(said) ? said : "", amount: false, figure: held.figure });
+    }
+    cur = []; held = null; last = -1;
+  };
+  for (let i = sc.hookWords; i < words.length; i++) {
+    const w = words[i], bare = w.replace(POLITE, ""), num = /^(\d+(?:,\d{3})*(?:\.\d+)?)[,.]?(.*)$/.exec(bare);
+    if (!num) {
+      if ((FRESH.test(bare) && !(/^ถ้า/.test(bare) && /^พอ/.test(cur[0] ?? "")) && !(/^(ครบ|อายุ)/.test(bare) && held)) || (FRESH_ALONE.test(bare) && !held)) flush();
+      if (bare) cur.push(bare);
+      if (isEnd(i)) flush();
       continue;
     }
-    if (/^[A-Za-z][A-Za-z ]*$/.test(word(f.k - 1)) && !f.unit) continue;
-    if (word(f.k + 1) === "ใน" && /^\d/.test(word(f.k + 2))) continue;
-    const g = !f.unit && /^สัปดาห์/.test(word(f.k + 1)) ? { ...f, unit: "สัปดาห์" } : word(f.k - 1) === "ใน" && /^\d/.test(word(f.k - 2)) ? { ...f, label: labelOf(sc, { ...f, k: f.k - 2, label: undefined }), before: `${word(f.k - 2)} ใน ` } : f;
-    if (!labelOf(sc, g) && out.some((o) => figureOf(o) === figureOf(g))) continue;
-    out.push(g);
+    const glued = num[2], after = glued ? "" : (words[i + 1] ?? "").replace(POLITE, ""), u = UNITS.exec(glued || after), n = Number(num[1].replace(/,/g, ""));
+    const unit = u?.[0] ?? "", rest = u ? (glued || after).slice(unit.length) : glued, step = u && !glued ? 1 : 0;
+    const amount = /^(ล้าน|บาท)/.test(unit) || (!unit && n >= 1000), before = cur[cur.length - 1] ?? "";
+    // a bare year count after "ตั้งแต่" is an age, said so
+    if (before === "ตั้งแต่" || before === "และตั้งแต่") if (!unit && n >= 15 && n < 100 && words.some((x) => /อายุ$/.test(x))) cur[cur.length - 1] = `${before}อายุ`;
+    const value = `${num[1]}${unit ? (unit === "%" ? "%" : ` ${unit}`) : ""}`;
+    const figure: SpokenFigure = { k: i, value: n, decimals: (num[1].split(".")[1] ?? "").length, ...(unit ? { unit } : {}) };
+    let ahead = false;
+    for (let j = i + 1 + step; j < words.length; j++) {
+      const m = /^(\d[\d,]*(?:\.\d+)?)(.*)$/.exec(words[j]);
+      if (m && (Number(m[1].replace(/,/g, "")) >= 1000 || /^(บาท|ล้าน)/.test(m[2] || (words[j + 1] ?? "")))) { ahead = true; break; }
+      if (isEnd(j)) break;
+    }
+    const named = /^[A-Za-z][A-Za-z ]*$/.test(before);
+    if (!amount && (named || (ahead && WHEN.test(before) && !/คุณผู้|เลือก/.test(before)))) {
+      cur.push(value + rest);
+      if (!named) held = { k: i, n: cur.length - 1, value, figure };
+      i += step;
+      if (isEnd(i)) flush();
+      continue;
+    }
+    const prev = notes[notes.length - 1];
+    if (prev && last === i && !prev.tail && !amount && !prev.amount && (!cur.length || cur.join("") === "หรือ") && (!prev.figure.unit || prev.figure.unit === unit)) {
+      // a choice said in one breath, "5, 10, 12 หรือ 15 ปี", is one thing to write
+      prev.value = `${prev.value.replace(/ [^\d ]+$/, "")}${cur.length ? " หรือ " : ", "}${value}`;
+      prev.figure = { ...prev.figure, ...(unit ? { unit } : {}) };
+    } else notes.push({ k: i, label: trim(cur), value, tail: rest && !/^(ก็|เลย|นี้|เต็ม|แล้ว|ด้วย)/.test(rest) ? rest : "", amount, figure });
+    cur = []; held = null; i += step;
+    // "หรือ" keeps a choice open one word more
+    last = words[i + 1]?.replace(POLITE, "") === "หรือ" && !amount ? i + 2 : i + 1;
+    if (isEnd(i)) flush();
   }
-  return out;
+  if (cur.length) flush();
+  // what the voice says is not promised is written so beside each such amount
+  if (words.some((w) => /ไม่การันตี/.test(w))) for (const x of notes) if (x.amount && /(โบนัส|ปันผล|ดัชนี|รวมรับทั้งหมด|ครบสัญญาอีก)/.test(x.label)) x.tail = /รวม/.test(x.label) ? "รวมส่วนที่ไม่การันตี" : "ไม่การันตี";
+  return notes;
+
+  /** the label, its far end let go when it is long and says no condition */
+  function trim(parts: string[]): string {
+    const p = parts.slice(), plan = p.findIndex((x) => /^[A-Z]/.test(x));
+    if (plan > 0 && p.join(" ").length > 46) p.splice(0, plan);
+    while (p.length > 1 && (p.join(" ").length > 46 || /^(ที่ชอบที่สุดคือ|เงินที่ออมไป)/.test(p[0])) && !/^(ถ้า|พอ|ครบ|ตั้งแต่|อายุ|เจอ|ปีที่|กรณี|และตั้งแต่)/.test(p[0])) p.shift();
+    return p.join(" ").replace(/^(และ|แต่|ส่วน|แถม)(?=[ก-๙])/, "");
+  }
 }
 
 /** what is written in a band: `free` whenever the pen has time, `said` when the voice reaches it */
-interface Band { free: Draft[]; said: { at: number; marks: Draft[] }[] }
-interface Box { x: number; y: number; w: number; h: number }
+export interface Band { free: Draft[]; said: { at: number; marks: Draft[] }[] }
+export interface Box { x: number; y: number; w: number; h: number }
 
 /** a picture as large as its room, its middle in the room's middle */
 function placed(a: WbArt, b: Box, ink: IpadInk): Draft[] {
@@ -150,19 +240,37 @@ function placed(a: WbArt, b: Box, ink: IpadInk): Draft[] {
   return [{ kind: "art", art: a, x, y, w, h, ink: "navy", dur: 1.9 }, { kind: "tint", art: a, x, y, w, h, ink, dur: 0.7, spare: true }];
 }
 
-/** figures one under another, each named, the first under the highlighter */
-function figureColumn(sc: StickScene, figs: SpokenFigure[], b: Box, pair: [IpadInk, IpadInk], when: (f: SpokenFigure) => number): Band["said"] {
-  const rowH = Math.min(210, b.h / figs.length), top = b.y + (b.h - rowH * figs.length) / 2;
-  return figs.map((f, j) => {
-    const label = labelOf(sc, f), value = figureOf(f);
-    const lab = label ? fit(label, Math.min(46, rowH * 0.3), b.w, 1, false) : null;
-    const val = fit(value, Math.min(j ? 78 : 92, rowH * (label ? 0.5 : 0.62)), b.w - 24, 1);
-    const cx = b.x + b.w / 2, y = top + j * rowH, base = y + (label ? rowH * 0.84 : rowH * 0.68), vw = widthOf(value, val.size);
-    return { at: when(f), marks: [
-      ...(lab ? [text(lab.lines[0], cx, y + rowH * 0.32, lab.size, "navy", false)] : []),
-      text(value, cx, base, val.size, pair[0]),
-      ...(j === 0 ? [hi(cx - vw / 2 - 12, base - val.size * 0.78, vw + 24, val.size * 1.02, pair[1])] : []),
-    ] };
+/** notes one under another, each amount under its own words, the first under the highlighter; the least of them left
+ * out when they would come too small to read */
+function noteColumn(all: Note[], b: Box, pair: [IpadInk, IpadInk], when: (f: SpokenFigure) => number): Band["said"] {
+  const notes = all.slice();
+  const set = (z: number) => {
+    const rows = notes.map((n, j) => {
+      const lab = n.label ? fit(n.label, 44 * z, b.w, notes.length > 1 ? 3 : 4, false) : null, val = fit(n.value, (j ? 78 : 90) * z, b.w - 24, 1), tail = n.tail ? fit(n.tail, 40 * z, b.w, 1, false) : null;
+      return { n, lab, val, tail, h: (lab ? lab.lines.length * lab.size * 1.22 + 6 : 0) + val.size * 1.12 + (tail ? tail.size * 1.35 : 0) };
+    });
+    return { rows, total: rows.reduce((t, r) => t + r.h, 0) };
+  };
+  const small = (r: ReturnType<typeof set>) => r.rows.some((x) => (x.lab?.size ?? 40) < 30);
+  let z = 1, got = set(z);
+  while (got.total + 24 * (notes.length - 1) > b.h || small(got)) {
+    if (z > 0.72 && !small(got)) z -= 0.06;
+    else if (notes.length > 1) { const least = notes.findLastIndex((n) => !n.amount); notes.splice(least < 0 ? notes.length - 1 : least, 1); z = 1; }
+    else break;
+    got = set(z);
+  }
+  const gap = Math.min(64, (b.h - got.total) / (notes.length + 1)), cx = b.x + b.w / 2;
+  let y = b.y + (b.h - got.total - gap * (notes.length - 1)) / 2;
+  return got.rows.map(({ n, lab, val, tail, h }, j) => {
+    const marks: Draft[] = [];
+    let base = y;
+    if (lab) { lab.lines.forEach((l, i) => marks.push(text(l, cx, y + lab.size * (0.95 + i * 1.22), lab.size, "navy", false))); base += lab.lines.length * lab.size * 1.22 + 6; }
+    base += val.size * 0.86;
+    marks.push(text(val.lines[0], cx, base, val.size, pair[0]));
+    if (j === 0) { const vw = widthOf(val.lines[0], val.size); marks.push(hi(cx - vw / 2 - 12, base - val.size * 0.78, vw + 24, val.size * 1.02, pair[1])); }
+    if (tail) marks.push(text(tail.lines[0], cx, base + val.size * 0.26 + tail.size, tail.size, "navy", false));
+    y += h + gap;
+    return { at: when(n.figure), marks };
   });
 }
 
@@ -188,21 +296,27 @@ function roadBand(plan: StickPlan, b: Box): Draft[] {
   return out;
 }
 
-/** what the voice compares, as bars that rise when each is said */
-function barsBand(sc: StickScene, items: SpokenFigure[], b: Box, when: (f: SpokenFigure) => number): Band {
-  const n = items.length, gap = 26, bw = Math.min(n < 3 ? 250 : 200, (b.w - gap * (n - 1)) / n), left = b.x + (b.w - (bw * n + gap * (n - 1))) / 2;
-  const floor = b.y + b.h - 96, room = b.h - 96 - 84, max = Math.max(1, ...items.map(bahtOf));
+/** what the voice compares, as bars that rise when each is said, each over its own words; null when those are too long to stand under a bar */
+function barsBand(items: Note[], b: Box, when: (f: SpokenFigure) => number): Band | null {
+  const n = items.length, gap = 26, bw = Math.min(n < 3 ? 300 : 230, (b.w - gap * (n - 1)) / n), left = b.x + (b.w - (bw * n + gap * (n - 1))) / 2;
+  const labs = items.map((x) => (x.label ? fit(x.label, 36, bw + gap - 10, 3, false) : null));
+  const tails = items.map((x) => (x.tail ? fit(x.tail, 32, bw + gap - 10, 2, false) : null));
+  if (labs.some((l) => !l || l.size < 31)) return null;
+  const foot = 22 + Math.max(...labs.map((l) => l!.lines.length * l!.size * 1.2)) + Math.max(...tails.map((t) => (t ? t.lines.length * 40 : 0)));
+  const floor = b.y + b.h - foot, room = b.h - foot - 84, max = Math.max(1, ...items.map((x) => bahtOf(x.figure)));
+  if (room < 130) return null;
   return {
     free: [],
-    said: items.map((f, i) => {
-      const [ink, mark] = PAIRS[i % PAIRS.length], x = left + i * (bw + gap), h = Math.max(34, room * (bahtOf(f) / max));
-      const value = fit(figureOf(f), 52, bw + gap - 6, 1), label = labelOf(sc, f), lab = label ? fit(label, 36, bw + gap - 8, 2, false) : null;
-      return { at: when(f), marks: [
+    said: items.map((x, i) => {
+      const [ink, mark] = PAIRS[i % PAIRS.length], x0 = left + i * (bw + gap), h = Math.max(34, room * (bahtOf(x.figure) / max)), lab = labs[i]!;
+      const value = fit(x.value, 52, bw + gap - 6, 1), lines = lab.lines.map((l, j) => text(l, x0 + bw / 2, floor + 40 + j * lab.size * 1.2, lab.size, "navy", false));
+      return { at: when(x.figure), marks: [
         ...(i ? [] : [line([[left - 22, floor], [left + bw * n + gap * (n - 1) + 22, floor + 2]], "navy", 6, 0.3)]),
-        { kind: "fill", pts: [[x, floor], [x, floor - h], [x + bw, floor - h], [x + bw, floor]], ink: mark, dur: 0.35 },
-        line(boxLine(x, floor - h, bw, h), "navy", 5, 0.35),
-        text(value.lines[0], x + bw / 2, floor - h - 18, value.size, ink),
-        ...(lab ? lab.lines.map((l, j) => text(l, x + bw / 2, floor + 44 + j * lab.size * 1.2, lab.size, "navy", false)) : []),
+        { kind: "fill", pts: [[x0, floor], [x0, floor - h], [x0 + bw, floor - h], [x0 + bw, floor]], ink: mark, dur: 0.35 },
+        line(boxLine(x0, floor - h, bw, h), "navy", 5, 0.35),
+        text(value.lines[0], x0 + bw / 2, floor - h - 18, value.size, ink),
+        ...lines,
+        ...(tails[i]?.lines ?? []).map((l, j) => text(l, x0 + bw / 2, floor + 42 + lab.lines.length * lab.size * 1.2 + j * 38, tails[i]!.size, "navy", false)),
       ] };
     }),
   };
@@ -224,61 +338,80 @@ function tableBand(t: StickTable, b: Box): Draft[] {
   });
 }
 
-/** the value table as a line that climbs, its last year written, and the year it gives back more than was paid */
-function valueBand(t: StickTable, b: Box): Draft[] {
-  const num = (s: string) => Number(s.replace(/[^\d.]/g, "")) || 0, rows = t.rows!, last = rows[rows.length - 1];
-  const x0 = b.x + 24, x1 = b.x + b.w - 24, y0 = b.y + b.h - 62, y1 = b.y + 120, max = Math.max(1, ...rows.map((r) => num(r.cash)));
-  const X = (i: number) => x0 + (i / Math.max(1, rows.length - 1)) * (x1 - x0), Y = (v: number) => y0 - (v / max) * (y0 - y1);
-  const curve = rows.map((r, i): [number, number] => [X(i), Y(num(r.cash))]).filter((_, i) => i % Math.ceil(rows.length / 14) === 0 || i === rows.length - 1);
+/** what the voice says the plan gives back, and at what age, when it says so */
+function backAt(plan: StickPlan): { note: Note; age: number } | null {
+  for (const scene of plan.scenes) for (const note of notesOf(scene)) {
+    const age = /อายุ (\d+)/.exec(note.label);
+    if (note.amount && age && /(ขอคืนได้|มูลค่าเงินสด)$/.test(note.label)) return { note, age: Number(age[1]) };
+  }
+  return null;
+}
+/** the value table as a line that climbs to the year the voice names (its own last year when it names none), and the
+ * year it gives back more than was paid */
+function valueBand(t: StickTable, b: Box, back: { age: number; cash: string } | null): Draft[] {
+  const num = (s: string) => Number(s.replace(/[^\d.]/g, "")) || 0, rows = t.rows!, paid = rows[rows.length - 1], later = back && back.age > paid.age && num(back.cash) >= num(paid.cash) ? back : null, last = later ?? paid;
+  const x0 = b.x + 24, x1 = b.x + b.w - 24, y0 = b.y + b.h - 62, y1 = b.y + 120, max = Math.max(1, num(last.cash), ...rows.map((r) => num(r.cash)));
+  const X = (age: number) => x0 + ((age - rows[0].age) / Math.max(1, last.age - rows[0].age)) * (x1 - x0), Y = (v: number) => y0 - (v / max) * (y0 - y1);
+  const curve = rows.map((r): [number, number] => [X(r.age), Y(num(r.cash))]).filter((_, i) => i % Math.ceil(rows.length / 14) === 0 || i === rows.length - 1);
   const value = fit(`อายุ ${last.age} ขอคืนได้ ${last.cash} บาท`, 50, b.w - 20, 1), vw = widthOf(value.lines[0], value.size);
-  const be = t.breakEven;
+  const be = t.breakEven, px = X(paid.age), pt = `ออมครบอายุ ${paid.age}`, half = widthOf(pt, 36, false) / 2;
   return [
     line([[x0, y1 - 20], [x0 + 1, y0], [x1 + 14, y0 + 2]], "navy", 6, 0.5),
     text(`อายุ ${rows[0].age}`, x0 + 56, y0 + 48, 36, "navy", false), text(`อายุ ${last.age}`, x1 - 56, y0 + 48, 36, "navy", false),
-    line(smoothLine(curve, 6), "green", 9, 1.1),
+    line([...smoothLine(curve, 6), ...(later ? [[X(later.age), Y(num(later.cash))] as [number, number]] : [])], "green", 9, 1.1),
     text(value.lines[0], b.x + b.w / 2, b.y + 56, value.size, "green"), hi(b.x + b.w / 2 - vw / 2 - 12, b.y + 56 - value.size * 0.78, vw + 24, value.size * 1.02, "hiGreen"),
+    ...(later && px - half > x0 + 130 && px + half < x1 - 130 ? [line([[px, y0], [px + 1, Y(num(paid.cash))]], "blue", 4, 0.3), text(pt, px, y0 + 48, 36, "blue", false)] : []),
     ...(be ? (() => {
-      const bx = X(be.index), by = Y(num(be.cash)), w = fit(`อายุ ${be.age} คืนมากกว่าที่ออม`, 38, b.w * 0.6, 1), ww = widthOf(w.lines[0], w.size);
+      const bx = X(be.age), by = Y(num(be.cash)), w = fit(`อายุ ${be.age} คืนมากกว่าที่ออม`, 38, b.w * 0.6, 1), ww = widthOf(w.lines[0], w.size);
       const cx = Math.max(x0 + ww / 2 + 16, Math.min(x1 - ww / 2, bx)), ty = Math.min(y0 - 24, by + 74);
       return [line(oval(bx, by, 17, 17), "red", 6, 0.25), text(w.lines[0], cx, ty, w.size, "red")];
     })() : []),
   ];
 }
 
+/** what a table's cell comes to in baht */
+const bahtIn = (s: string) => Number(/\d[\d,]*(?:\.\d+)?/.exec(s)?.[0].replace(/,/g, "") ?? NaN);
 const ON_ROAD = ["savings", "road", "bench"], CHART = ["bars", "stairs", "scale"], TABLES = ["ledger", "cards"], VALUES = ["valuechart", "slot"];
 
 /** what one shot puts in its band of the page */
 function bandOf(plan: StickPlan, sc: StickScene, sh: StickShot, b: Box, n: number, facts: QuoteVideoFacts, arts: WbArt[], strokes: WbStrokes, key: string, done: Set<string>): Band {
   const pair = PAIRS[n % PAIRS.length];
   const when = (f: SpokenFigure) => { const s = sc.starts[f.k]; return Number.isFinite(s) ? sc.start + s - 0.1 : sc.start + sh.at; };
-  const said4 = penFigures(sc, sh.items.length ? sh.items : sh.figures).slice(0, 4);
-  // no more figures than the band has room to write large: a bare age goes before an amount
-  const figs = said4.slice(), most = Math.max(1, Math.floor(b.h / 125));
-  while (figs.length > most) { const bare = figs.findLastIndex((f) => !f.unit); figs.splice(bare < 0 ? figs.length - 1 : bare, 1); }
+  const mine = notesOf(sc).filter((x) => x.k >= sh.k0 && x.k < sh.k1), notes = mine.slice(0, 4), figs = notes;
   // a table told on an earlier page is told by the figures alone here: its chapter line would name what is not drawn
   const again = (TABLES.includes(sh.shape) && done.has("table")) || (VALUES.includes(sh.shape) && done.has("value"));
-  const caption = again || (figs.length > 1 && b.h / figs.length < 200) ? "" : neutral(sh.caption ?? "");
+  const caption = again || (figs.length > 1 && b.h / figs.length < 230) ? "" : neutral(sh.caption ?? "");
   const head = (width: number, cx: number, y: number): { marks: Draft[]; used: number } => {
     if (!caption) return { marks: [], used: 0 };
     const one = fit(caption, 48, width, 1), c = one.size >= 36 ? one : fit(caption, 48, width, 2);
     return { marks: c.lines.map((l, i) => ({ ...text(l, cx, y + 44 + i * c.size * 1.25, c.size, pair[0]), spare: true as const })), used: 44 + (c.lines.length - 1) * c.size * 1.25 + 26 };
   };
   const under = (h0: { marks: Draft[]; used: number }): Box => ({ x: b.x, y: b.y + h0.used, w: b.w, h: b.h - h0.used });
-  if (CHART.includes(sh.shape) && sh.items.length > 1) {
-    const h0 = head(b.w, b.x + b.w / 2, b.y), c = barsBand(sc, sh.items, under(h0), when);
-    return { free: [...h0.marks, ...c.free], said: c.said };
+  const compared = mine.filter((x) => x.amount && sh.items.some((f) => bahtOf(f) === bahtOf(x.figure)));
+  // a table already written says what bars would say again
+  const told = done.has("table") && compared.every((x) => plan.table?.cover.some((r) => bahtIn(r.amount) === bahtOf(x.figure)));
+  if (CHART.includes(sh.shape) && compared.length > 1 && compared.length < 5 && !told) {
+    const h0 = head(b.w, b.x + b.w / 2, b.y), c = barsBand(compared, under(h0), when) ?? barsBand(compared, b, when);
+    if (c) return { free: [...(c.said.length && barsBand(compared, under(h0), when) ? h0.marks : []), ...c.free], said: c.said };
   }
-  if (TABLES.includes(sh.shape) && plan.table && plan.table.cover.length > 1 && !done.has("table")) { done.add("table"); 
-    const n0 = Math.min(5, plan.table.cover.length), full = head(b.w, b.x + b.w / 2, b.y), h0 = (b.h - full.used) / n0 >= 82 ? full : { marks: [], used: 0 }, room = under(h0);
-    const used = Math.min(room.h, 118 * n0) + 50, below: Box = { ...room, y: room.y + used, h: room.h - used };
-    return { free: [...h0.marks, ...tableBand(plan.table, room), ...(below.h > 330 ? pictures(below) : [])], said: [] };
+  // a table, a value line or the road takes the band only when every amount said here is on it or still has its room
+  const said = mine.filter((x) => x.amount), untold = plan.table ? said.filter((x) => !plan.table!.cover.some((r) => bahtIn(r.amount) === bahtOf(x.figure))) : said;
+  const tableH = plan.table ? Math.min(118, (b.h - 60) / Math.max(1, Math.min(5, plan.table.cover.length))) * Math.min(5, plan.table.cover.length) + 110 : 0;
+  if (TABLES.includes(sh.shape) && plan.table && plan.table.cover.length > 1 && !done.has("table") && (!untold.length || b.h - tableH >= untold.length * 175)) {
+    done.add("table");
+    // its own title, when the page is headed by something else: amounts a year must not read as amounts a month
+    const n0 = Math.min(5, plan.table.cover.length), name = neutral(plan.table.title), own = name && name !== neutral(sc.kicker) ? fit(name, 46, b.w, 1) : null;
+    const full = own ? { marks: [text(own.lines[0], b.x + b.w / 2, b.y + 44, own.size, pair[0])], used: 70 } : head(b.w, b.x + b.w / 2, b.y), h0 = own || (b.h - full.used) / n0 >= 82 ? full : { marks: [], used: 0 }, room = under(h0);
+    const used = Math.min(untold.length ? room.h - untold.length * 175 : room.h, 118 * n0), below: Box = { ...room, y: room.y + used + 50, h: room.h - used - 50 };
+    return { free: [...h0.marks, ...tableBand(plan.table, { ...room, h: used }), ...(!untold.length && below.h > 330 ? pictures(below) : [])], said: untold.length ? noteColumn(untold, { ...below, y: below.y - 30, h: below.h + 30 }, pair, when) : [] };
   }
-  if (VALUES.includes(sh.shape) && plan.table?.rows && !done.has("value")) { done.add("value"); return { free: valueBand(plan.table, b), said: [] }; }
-  if (ON_ROAD.includes(sh.shape) && plan.road && !done.has("road") && b.h >= 300) {
+  const back = backAt(plan);
+  if (VALUES.includes(sh.shape) && plan.table?.rows && !done.has("value") && said.every((x) => back && bahtOf(x.figure) === bahtOf(back.note.figure))) { done.add("value"); return { free: valueBand(plan.table, b, back && { age: back.age, cash: back.note.value.replace(/ บาท$/, "") }), said: [] }; }
+  if (ON_ROAD.includes(sh.shape) && plan.road && !done.has("road") && b.h >= 300 && (!said.length || b.h - 300 >= figs.length * 165)) {
     done.add("road");
     const roadH = Math.min(300, b.h), rest: Box = { x: b.x, y: b.y + roadH, w: b.w, h: b.h - roadH };
     const pics = rest.h > 200 ? pictures(figs.length ? { ...rest, w: rest.w * 0.4 } : rest) : [];
-    const said = rest.h >= 130 && figs.length ? figureColumn(sc, figs.slice(0, Math.max(1, Math.floor(rest.h / 130))), pics.length ? { ...rest, x: b.x + b.w * 0.44, w: b.w * 0.56 } : rest, pair, when) : [];
+    const said = rest.h >= 130 && figs.length ? noteColumn(figs, pics.length ? { ...rest, x: b.x + b.w * 0.44, w: b.w * 0.56 } : rest, pair, when) : [];
     return { free: [...roadBand(plan, b), ...pics], said };
   }
   // a picture on one side and what is said on the other, the sides changing down the page
@@ -286,7 +419,7 @@ function bandOf(plan: StickPlan, sc: StickScene, sh: StickShot, b: Box, n: numbe
   if (!figs.length && !caption) return { free: pictures(b), said: [] };
   const pw = b.w * 0.44, tw = b.w - pw - 30, pb: Box = { x: left ? b.x : b.x + b.w - pw, y: b.y, w: pw, h: b.h }, tx = left ? b.x + pw + 30 : b.x;
   const h0 = head(tw, tx + tw / 2, figs.length ? b.y : b.y + b.h / 2 - 50);
-  return { free: [...h0.marks, ...pictures(pb)], said: figs.length ? figureColumn(sc, figs, { x: tx, y: b.y + h0.used, w: tw, h: b.h - h0.used }, pair, when) : [] };
+  return { free: [...h0.marks, ...pictures(pb)], said: figs.length ? noteColumn(figs, { x: tx, y: b.y + h0.used, w: tw, h: b.h - h0.used }, pair, when) : [] };
 
   function pictures(room: Box): Draft[] {
     const pick = pickArt(arts, sh.shape, facts.product, key);
@@ -323,6 +456,8 @@ export function timed(bands: (Band & { from: number })[], from: number, to: numb
   let queue = bands.flatMap((b) => b.free.filter((m) => !ready.includes(m)).map((m) => ({ m, after: b.from })));
   const need = () => queue.reduce((n, q) => n + q.m.dur + rest, 0);
   for (const kind of ["tint", "text"] as const) if (need() * 0.55 > room) queue = queue.filter((q) => !(q.m.kind === kind && q.m.spare));
+  const there: Draft[] = [];
+  for (const art of [true, false]) if (need() * (art ? 0.55 : 0.75) > room) queue = queue.filter((q) => { const now = !!q.m.prep && q.m.kind === (art ? "art" : "text"); if (now) there.push(q.m); return !now; });
   const k = Math.max(0.4, Math.min(1, room / Math.max(0.01, need()))), out: IpadMark[] = said.slice();
   for (const [a, b] of gaps) {
     let at = a;
@@ -341,7 +476,7 @@ export function timed(bands: (Band & { from: number })[], from: number, to: numb
     const cut = out.map((m) => m.at).reverse().find((c) => c < by && (by - c) / (end - c) >= 0.62) ?? from, q = (by - cut) / (end - cut);
     for (const m of out) if (m.at >= cut) { m.at = cut + (m.at - cut) * q; m.dur *= q; } else m.dur = Math.min(m.dur, Math.max(0.05, cut - m.at));
   }
-  return [...ready.map((m) => ({ ...m, at: from - SWIPE, dur: 0.01, ready: true }) as IpadMark), ...out];
+  return [...[...ready, ...there].map((m) => ({ ...m, at: from - SWIPE, dur: 0.01, ready: true }) as IpadMark), ...out];
 }
 
 /** the page's title, its last line under the yellow highlighter; how far down it reaches */
@@ -370,11 +505,18 @@ function contactPage(sc: StickScene, contact: WbContact, facts: QuoteVideoFacts,
   return { free, said: [] };
 }
 
-/** the pages of a whole clip */
-export function ipadPages(plan: StickPlan, facts: QuoteVideoFacts, contact: WbContact, arts: WbArt[], strokes: WbStrokes): IpadPage[] {
+/** what the other looks (ipad-looks.ts) lay their pages out with */
+const KIT = {
+  PW, LEFT, RIGHT, BOTTOM, PAIRS, text, line, hi, fit, widthOf, typeWidth, notesOf, noteColumn, placed, titleOf,
+  fill: (pts: Stroke, ink: IpadInk, dur: number): Draft => ({ kind: "fill", pts, ink, dur }),
+};
+export type Kit = typeof KIT;
+
+/** the pages of a whole clip, in the look it asks for (the note book when it asks for none) */
+export function ipadPages(plan: StickPlan, facts: QuoteVideoFacts, contact: WbContact, arts: WbArt[], strokes: WbStrokes, look?: IpadLook): IpadPage[] {
   const pages: IpadPage[] = [];
   // the road of age, the plan's table and its value line are each drawn once a clip: twice is the same picture again
-  const done = new Set<string>();
+  const done = new Set<string>(), args = { plan, facts, arts, strokes, kit: KIT }, quotes = look === "quote" ? quotePages(args) : [];
   plan.scenes.forEach((sc, s) => {
     const page = (key: string, shots: StickShot[], title: string, big: boolean) => {
       const t0 = sc.start + shots[0].at, end = sc.start + shots[shots.length - 1].end, first = t0 + (pages.length ? SWIPE : 0.35) + 0.05;
@@ -389,15 +531,28 @@ export function ipadPages(plan: StickPlan, facts: QuoteVideoFacts, contact: WbCo
     };
     const opening = sc.shots.filter((x) => x.opening), rest = sc.shots.filter((x) => !x.opening);
     if (opening.length) page(`${s}-q`, opening, sc.words.slice(0, sc.hookWords).join(" "), true);
+    const on = quotes.find((q) => q.scenes.has(sc)), own = look && !on && sc.key !== "contact" && rest.length ? lookScene(look, args, sc, `${s}-${look}`) : null;
+    if (on) {
+      // the quote stays on the glass for every scene that speaks of it
+      if (pages.some((p) => p.key === on.key)) return;
+      const first = on.from + (pages.length ? SWIPE : 0.35) + 0.05;
+      pages.push({ key: on.key, start: on.from, end: on.to, print: on.print, marks: timed(on.bands.map((b, i) => ({ ...b.band, from: i ? b.from : first })), first, on.to) });
+      return;
+    }
+    if (own) {
+      const t0 = sc.start + rest[0].at, end = sc.start + rest[rest.length - 1].end, first = t0 + (pages.length ? SWIPE : 0.35) + 0.05;
+      pages.push({ key: `${s}-${look}`, start: t0, end, marks: timed([{ free: [...titleOf(own.title).marks, ...own.band.free], said: own.band.said, from: first }], first, end) });
+      return;
+    }
     for (let i = 0; i < rest.length; i += 3) page(`${s}-${i}`, rest.slice(i, i + 3), sc.kicker, false);
   });
   return pages;
 }
 
 /** the pictures the pages draw, so the renderer fetches only those */
-export function ipadArts(plan: StickPlan, facts: QuoteVideoFacts, arts: WbArt[]): WbArt[] {
+export function ipadArts(plan: StickPlan, facts: QuoteVideoFacts, arts: WbArt[], look?: IpadLook): WbArt[] {
   const all = Object.fromEntries(arts.map((a) => [a.id, [[[0, 0]]] as Stroke[]]));
-  const ids = new Set(ipadPages(plan, facts, { name: "", phone: "" }, arts, all).flatMap((p) => p.marks.flatMap((m) => (m.kind === "art" ? [m.art.id] : []))));
+  const ids = new Set(ipadPages(plan, facts, { name: "", phone: "" }, arts, all, look).flatMap((p) => p.marks.flatMap((m) => (m.kind === "art" ? [m.art.id] : []))));
   return arts.filter((a) => ids.has(a.id));
 }
 
@@ -528,7 +683,7 @@ function artInk(m: ArtMark, img: CanvasImageSource, st: Stroke[]): Ink {
   return inkOf(st.map((s): Stroke => s.map((p) => [p[0] * k, p[1] * k])), spread(alpha, w, h, 1), w, h, Math.round(m.x * K), Math.round(m.y * K));
 }
 
-/** what a picture's outline holds, coloured in a little off the line, as a hand does: everything the paper outside
+/** a thing's outline coloured in a little off the line, as a hand does, or a patch behind a person: inside is everything the paper outside
  * cannot reach once the outline's small gaps are closed */
 function tintInk(m: TintMark, img: CanvasImageSource): Ink {
   const { alpha, w, h } = linesOf(m, img), R = 4, wall = spread(alpha.map((v) => (v > 60 ? 255 : 0)), w, h, R), out = new Uint8ClampedArray(w * h), queue: number[] = [];
@@ -537,13 +692,19 @@ function tintInk(m: TintMark, img: CanvasImageSource): Ink {
   for (let y = 0; y < h; y++) { reach(0, y); reach(w - 1, y); }
   while (queue.length) { const i = queue.pop()!, x = i % w, y = (i / w) | 0; reach(x + 1, y); reach(x - 1, y); reach(x, y + 1); reach(x, y - 1); }
   const inside = spread(out, w, h, R).map((v) => 255 - v);
-  return inkOf([scribble(inside, w, h)], inside, w, h, Math.round(m.x * K) + 9, Math.round(m.y * K) + 7);
+  // people are left the colour of the paper: the highlighter goes behind them, never over a face or a hand
+  if (m.art.kind === "person") for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const dx = (x - w * 0.5) / (w * 0.5), dy = (y - h * 0.54) / (h * 0.4);
+    inside[y * w + x] = Math.abs(dx) ** 2.6 + Math.abs(dy) ** 2.6 <= 1 ? 255 - inside[y * w + x] : 0;
+  }
+  const off = m.art.kind === "person" ? 0 : 8;
+  return inkOf([scribble(inside, w, h)], inside, w, h, Math.round(m.x * K) + off, Math.round(m.y * K) + off);
 }
 
 const isHi = (m: IpadMark) => m.kind === "hi" || m.kind === "fill" || m.kind === "tint";
 interface Wet { ink: Ink; whole: HTMLCanvasElement }
-const rgbOf = (i: IpadInk) => [1, 3, 5].map((k) => parseInt(INKS[i].slice(k, k + 2), 16));
-function painted(ink: Ink, colour: IpadInk, p: number): HTMLCanvasElement {
+const rgbOf = (hex: string) => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
+function painted(ink: Ink, colour: string, p: number): HTMLCanvasElement {
   const { c, g } = sheet(ink.w, ink.h), d = g.createImageData(ink.w, ink.h), [r, gr, b] = rgbOf(colour);
   for (let i = 0; i < d.data.length; i += 4) { d.data[i] = r; d.data[i + 1] = gr; d.data[i + 2] = b; }
   shownAlpha(ink, p, d.data);
@@ -554,24 +715,41 @@ function painted(ink: Ink, colour: IpadInk, p: number): HTMLCanvasElement {
 /** the pages' ink, each mark made the first time its page is shown and kept */
 export class IpadBook {
   private made = new Map<IpadMark, Wet>();
-  constructor(readonly pages: IpadPage[], private images: IpadImages, private strokes: WbStrokes) {}
+  constructor(readonly pages: IpadPage[], private images: IpadImages, private strokes: WbStrokes, readonly dark = false) {}
   wet(m: IpadMark): Wet {
     const hit = this.made.get(m);
     if (hit) return hit;
     const key = `${m.kind}${m.at.toFixed(2)}`;
     const ink = m.kind === "text" ? textInk(m) : m.kind === "line" ? lineInk(m, key) : m.kind === "hi" ? hiInk(m, key) : m.kind === "fill" ? fillInk(m) : m.kind === "tint" ? tintInk(m, this.images[m.art.id]) : artInk(m, this.images[m.art.id], this.strokes[m.art.id]);
-    const got = { ink, whole: painted(ink, m.ink, 1) };
+    const got = { ink, whole: painted(ink, (this.dark ? NIGHT : INKS)[m.ink], 1) };
     this.made.set(m, got);
     return got;
+  }
+  private sheets = new Map<Print[], HTMLCanvasElement>();
+  /** the quote a page is written over */
+  private printed(print: Print[]): HTMLCanvasElement {
+    const hit = this.sheets.get(print);
+    if (hit) return hit;
+    const { c, g } = sheet(PW * K, PH * K);
+    g.scale(K, K);
+    for (const p of print) {
+      g.fillStyle = p.fill;
+      if (p.kind === "box") { g.save(); if (p.shadow) { g.shadowColor = "rgba(40,35,25,0.28)"; g.shadowBlur = 26 * K; g.shadowOffsetY = 8 * K; } g.beginPath(); g.roundRect(p.x, p.y, p.w, p.h, p.r); g.fill(); g.restore(); }
+      else { g.font = `${p.weight} ${p.size}px Plex`; g.textAlign = p.align; g.textBaseline = "alphabetic"; g.fillText(p.text, p.x, p.y); }
+    }
+    this.sheets.set(print, c);
+    return c;
   }
   /** a page as far as the pen has got at T */
   draw(g: CanvasRenderingContext2D, page: IpadPage, T: number) {
     g.clearRect(0, 0, PW * K, PH * K);
+    if (page.print) g.drawImage(this.printed(page.print), 0, 0);
     for (const m of page.marks) {
       if (T <= m.at) continue;
       const { ink, whole } = this.wet(m), p = (T - m.at) / m.dur;
-      g.globalCompositeOperation = isHi(m) ? "multiply" : "source-over";
-      g.drawImage(p >= 1 ? whole : painted(ink, m.ink, p), ink.x, ink.y);
+      // over white a highlighter darkens what it crosses; on black it goes behind the light ink
+      g.globalCompositeOperation = !isHi(m) ? "source-over" : this.dark ? "destination-over" : "multiply";
+      g.drawImage(p >= 1 ? whole : painted(ink, (this.dark ? NIGHT : INKS)[m.ink], p), ink.x, ink.y);
     }
     g.globalCompositeOperation = "source-over";
   }
@@ -653,21 +831,21 @@ function Sheet({ book, page, T, dx }: { book: IpadBook; page: IpadPage; T: numbe
 }
 
 /** the note book's own bar and colour tray, drawn for this clip and no real app's */
-function Chrome({ ink }: { ink: IpadInk }) {
-  const g = "#626874", on = trayOf(ink), step = 66, x0 = PW / 2 - ((TRAY.length - 1) * step) / 2;
+function Chrome({ ink, dark }: { ink: IpadInk; dark: boolean }) {
+  const g = dark ? "#c3c8d0" : "#626874", on = trayOf(ink), step = 66, x0 = PW / 2 - ((TRAY.length - 1) * step) / 2;
   return (
     <svg width={PW} height={PH} style={fillAll}>
-      <rect width={PW} height={72} fill="#f4f4f3" /><line x1={0} y1={72} x2={PW} y2={72} stroke="#dedede" strokeWidth={1.5} />
+      <rect width={PW} height={72} fill={dark ? "#1d2025" : "#f4f4f3"} /><line x1={0} y1={72} x2={PW} y2={72} stroke={dark ? "#33373e" : "#dedede"} strokeWidth={1.5} />
       <g stroke={g} strokeWidth={4} fill="none" strokeLinecap="round" strokeLinejoin="round">
         <path d="M48 24 L35 37 L48 50" /><path d="M90 28 H116 M90 38 H116 M90 48 H116" />
         <path d={`M${PW - 194} 44 a15 15 0 1 0 6 -17`} /><path d={`M${PW - 196} 24 l7 4 l-5 8`} /><path d={`M${PW - 122} 25 V49 M${PW - 134} 37 H${PW - 110}`} />
       </g>
       {[0, 1, 2].map((i) => <circle key={i} cx={PW - 62 + i * 12} cy={37} r={3.2} fill={g} />)}
-      <rect x={x0 - 54} y={1428} width={(TRAY.length - 1) * step + 108} height={78} rx={39} fill="#ffffff" stroke="#d6d8dc" strokeWidth={2.5} />
+      <rect x={x0 - 54} y={1428} width={(TRAY.length - 1) * step + 108} height={78} rx={39} fill={dark ? "#2a2e35" : "#ffffff"} stroke={dark ? "#454a53" : "#d6d8dc"} strokeWidth={2.5} />
       {TRAY.map((t, i) => (
         <g key={t}>
           {t === on ? <circle cx={x0 + i * step} cy={1467} r={29} fill="none" stroke="#78808c" strokeWidth={3} /> : null}
-          <circle cx={x0 + i * step} cy={1467} r={t === on ? 22 : 18} fill={INKS[t]} />
+          <circle cx={x0 + i * step} cy={1467} r={t === on ? 22 : 18} fill={dark && !t.startsWith("hi") ? NIGHT[t] : INKS[t]} />
         </g>
       ))}
     </svg>
@@ -686,10 +864,10 @@ export function IpadFrame({ book, contact, T, table, hand, shadows }: { book: Ip
       <div style={{ ...fillAll, width: PLANE.w, height: PLANE.h, transformOrigin: "0 0", transform: css3(cam) }}>
         {/* eslint-disable-next-line @next/next/no-img-element -- drawn by Remotion, not served by Next */}
         <img src={table} alt="" style={{ ...fillAll, width: PLANE.w, height: PLANE.h }} />
-        <div style={{ position: "absolute", left: PLANE.x, top: PLANE.y, width: PW, height: PH, borderRadius: 30, overflow: "hidden", isolation: "isolate", background: "#fcfcfa", backgroundImage: "radial-gradient(circle, #cfd2d7 1.4px, rgba(207,210,215,0) 2px)", backgroundSize: "34px 34px", backgroundPosition: "14px 4px" }}>
+        <div style={{ position: "absolute", left: PLANE.x, top: PLANE.y, width: PW, height: PH, borderRadius: 30, overflow: "hidden", isolation: "isolate", background: book.dark ? "#121418" : "#fcfcfa", backgroundImage: book.dark ? "radial-gradient(circle, #343942 1.4px, rgba(52,57,66,0) 2px)" : "radial-gradient(circle, #cfd2d7 1.4px, rgba(207,210,215,0) 2px)", backgroundSize: "34px 34px", backgroundPosition: "14px 4px" }}>
           {i > 0 && swipe < 1 ? <Sheet key={pages[i - 1].key} book={book} page={pages[i - 1]} T={T} dx={-PW * swipe} /> : null}
           <Sheet key={page.key} book={book} page={page} T={T} dx={PW * (1 - swipe)} />
-          <Chrome ink={doing?.ink ?? "navy"} />
+          <Chrome ink={doing?.ink ?? "navy"} dark={book.dark} />
           {/* the room's light across the glass */}
           <div style={{ ...fillAll, width: PW, height: PH, background: "linear-gradient(125deg, rgba(255,255,255,0.10), rgba(60,50,40,0.02) 55%, rgba(60,50,40,0.08))" }} />
         </div>

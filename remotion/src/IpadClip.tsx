@@ -49,7 +49,7 @@ export function IpadClip(p: ClassicClipProps) {
       // the pages measure their words, so the fonts must be in before the first of them is laid out
       await Promise.all([loadFonts(), loadPen()]);
       await document.fonts.ready;
-      const used = ipadArts(plan, p.facts, board);
+      const used = ipadArts(plan, p.facts, board, p.pad);
       const pictures = used.map(async (a) => {
         const r = await fetch(a.strokesUrl);
         if (!r.ok) throw new Error(`strokes of ${a.id}: ${r.status}`);
@@ -60,7 +60,7 @@ export function IpadClip(p: ClassicClipProps) {
       continueRender(handle);
     })().catch((e) => { console.error(e); throw e; });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const book = useMemo(() => (got ? new IpadBook(ipadPages(plan, p.facts, p.contact, got.used, got.strokes), got.images, got.strokes) : null), [plan, p, got]);
+  const book = useMemo(() => (got ? new IpadBook(ipadPages(plan, p.facts, p.contact, got.used, got.strokes, p.pad), got.images, got.strokes, p.padDark === true) : null), [plan, p, got]);
   if (!book) return null;
   return (
     <AbsoluteFill style={{ background: "#8a6440" }}>

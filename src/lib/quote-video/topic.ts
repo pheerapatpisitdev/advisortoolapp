@@ -1,4 +1,5 @@
 import { quoted } from "@/lib/ai/activity-alert";
+import { ipadName } from "./ipad-look-names";
 import { PICTURE_STYLES } from "@/lib/prompt-story/types";
 import { VIDEO_PLAN } from "@/lib/stats/usage";
 import { boardOf } from "./board";
@@ -45,7 +46,7 @@ export function clipLookName(input: unknown): string {
   if (board === "prompt") {
     return i.design === "motion" ? "โมชันกราฟิก" : i.design === "stage" ? "ละครตัวเส้น" : PICTURE_STYLES.find((s) => s.id === i.style)?.name ?? "";
   }
-  return i.style === "motion" ? "Motion" : i.style === "chat" ? "แชท" : i.art === "stick" ? "แอนิเมชัน" : i.art === "whiteboard" ? "ไวท์บอร์ด" : i.art === "ipad" ? "เขียนบน iPad" : "ปกติ";
+  return i.style === "motion" ? "Motion" : i.style === "chat" ? "แชท" : i.art === "stick" ? "แอนิเมชัน" : i.art === "whiteboard" ? "ไวท์บอร์ด" : i.art === "ipad" ? ipadName(i.pad, i.padDark === true) : "ปกติ";
 }
 
 /**

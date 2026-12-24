@@ -3,6 +3,7 @@
  * src/app/studio/quote-video/actions.ts, 2026-11-22, R7): a "use server" file may export async functions only, and
  * วิดีโอโฆษณา (src/app/studio/ad-video/actions.ts) checks its quote the same way.
  */
+import { canBeDark, looksFor, type IpadLook } from "./ipad-look-names";
 import { pickedVoice } from "@/lib/voice/picked";
 import { GROUP_NO_BUDGET, PA_NO_BUDGET, RIDERS_NOT_SOLD, cleanBudget, resolveBudget } from "@/lib/quote-video/budget";
 import { iHealthyTable } from "@/lib/ihealthy-table";
@@ -131,7 +132,7 @@ export function checked(v: VideoInput, hide: PayMode[] = [], pen = true): VideoI
     if (first) return `${FIELD_WORD[first[0]] ?? "ประโยค"}: ${first[1]}`;
     lines = l;
   }
-  const made: VideoInput = { ...c, ...voice, style, ...look, ...(style === "motion" && v.mascot === true ? { mascot: true } : {}), ...(style === "motion" && v.carry === true ? { carry: true } : {}), length, size, ...(brief ? { brief } : {}), ...(lines ? { lines } : {}), ...(v.noMusic === true ? { noMusic: true } : {}), ...(style === "classic" && !foreign ? { tell: 2 as const } : {}), ...(style === "classic" && !foreign && size === "portrait" && (v.art === "stick" || v.art === "whiteboard" || v.art === "ipad") ? { art: v.art } : {}) };
+  const made: VideoInput = { ...c, ...voice, style, ...look, ...(style === "motion" && v.mascot === true ? { mascot: true } : {}), ...(style === "motion" && v.carry === true ? { carry: true } : {}), length, size, ...(brief ? { brief } : {}), ...(lines ? { lines } : {}), ...(v.noMusic === true ? { noMusic: true } : {}), ...(style === "classic" && !foreign ? { tell: 2 as const } : {}), ...(style === "classic" && !foreign && size === "portrait" && (v.art === "stick" || v.art === "whiteboard" || v.art === "ipad") ? { art: v.art, ...(v.art === "ipad" ? padOf(v, String(c.product)) : {}) } : {}) };
   // สูตรคลิป Motion (owner, 2026-11-11, ก ก ก): kept only where it fits this quote, else the standing Motion clip is made (spec, Errors)
   return recipeInput(made, v.recipe, facts);
 }
@@ -231,4 +232,10 @@ function cleanRiders(raw: unknown): CardRiders | undefined {
   const q = new URLSearchParams();
   try { writeRiders(q, raw as CardRiders); } catch { return undefined; }
   return readRiders((k) => q.get(k)) ?? undefined;
+}
+
+/** เขียนบน iPad's page as asked for, kept only where this plan can be told in it */
+function padOf(v: Record<string, unknown>, product: string): { pad?: IpadLook; padDark?: true } {
+  const pad = looksFor(product).find((l) => l.id === v.pad)?.id;
+  return { ...(pad ? { pad } : {}), ...(v.padDark === true && canBeDark(pad) ? { padDark: true as const } : {}) };
 }
