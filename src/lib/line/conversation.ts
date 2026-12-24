@@ -19,8 +19,10 @@ import { withoutForm } from "@/lib/line/no-form";
 import { answerClipChat } from "@/lib/line/clip-order-run";
 import { asksForClip, startsClip, startsOrder } from "@/lib/line/clip-order";
 import { plainClipOrder } from "@/lib/line/plain-clip";
-import { answerPremiumChat, premiumFirst } from "@/lib/line/premium-chat";
+import { premiumFirst } from "@/lib/line/premium-chat";
 import { assistedAgent } from "@/lib/line/quote-store";
+import { answerTalk } from "@/lib/line/talk";
+import { chatBefore } from "@/lib/line/talk-memory";
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** the wait for a burst; a test sets GATHER_MS=0 rather than wait five seconds a turn */
@@ -227,7 +229,7 @@ export async function handle(event: LineEvent, destination = "", opts: { started
   // ผู้ช่วยในแชท (owner, 2026-12-24), only for the agents it is on for; null for everybody else, for whom nothing changes
   const helped = await assistedAgent(userId).catch((e) => { console.error("[line] assistant not read:", e); return null; });
   const premium = async (): Promise<boolean> => {
-    const quoted = helped && await answerPremiumChat(asked, userId, helped).catch((e) => {
+    const quoted = helped && await answerTalk(asked, userId, helped, await chatBefore(userHash, session.messages)).catch((e) => {
       console.error("[line] premium not answered:", e);
       return null;
     });

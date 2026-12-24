@@ -6,7 +6,7 @@ import { FANCY, type FancyLook } from "@/lib/line/chat-looks";
 import { fancyUrl, lookFor, lookIn, lookWords } from "@/lib/line/fancy-quote";
 import { fancyPrice, startBackground } from "@/lib/line/fancy-quote-job";
 import { readByAi } from "@/lib/line/premium-ai";
-import { answerCard, compareMessages, pictureMessages, quoteQuestion, say } from "@/lib/line/premium-cards";
+import { answerCard, answerNotes, answerRows, answerTitle, compareMessages, personWords, pictureMessages, quoteQuestion, say } from "@/lib/line/premium-cards";
 import {
   asksTheBot, comparesAll, mayBeQuote, planKindIn, quoteNeed, readQuote, SAY, startsQuote, type QuoteDraft, type Read,
 } from "@/lib/line/premium-read";
@@ -83,6 +83,23 @@ async function answer(agentId: string, read: Pick<Read, "draft"> & Partial<Read>
   return [answerCard(d, p.input, p.facts, { unwell: read.unwell, others: read.others })];
 }
 
+/** the same, for a message understood by talk.ts */
+export const makeQuote = (agentId: string, read: Pick<Read, "draft"> & Partial<Read>, compare = false): Promise<LineMessage[]> => answer(agentId, read, compare);
+
+/** the quote on the table as lines an answer may be written from: the calculators' own figures */
+export async function quoteLines(agentId: string, d: QuoteDraft): Promise<string[]> {
+  const p = await priced(agentId, d);
+  if (!p.ok) return [];
+  const f = p.facts;
+  return [
+    "## ใบเสนอที่คุยอยู่ตอนนี้",
+    `- ${answerTitle(f)} · ${personWords(d)}`,
+    ...f.prices.map((x) => `- เบี้ย${x.label} ${x.amount} บาท`),
+    ...answerRows(f, p.input).map(([a, b]) => `- ${a} ${b}`),
+    ...answerNotes(f, false).map((n) => `- ${n}`),
+  ];
+}
+
 /* ── the buttons under a card ─────────────────────────────────────────────────────────── */
 
 async function otherPlan(agentId: string, d: QuoteDraft): Promise<LineMessage[]> {
@@ -153,7 +170,7 @@ async function fancy(agentId: string, d: QuoteDraft, asked: string): Promise<Lin
 }
 
 const isFancy = (t: string) => t.startsWith(SAY.fancy) || t.startsWith(SAY.fancyAi) || t.startsWith(SAY.fancyGet) || lookIn(t) !== undefined;
-const isButton = (t: string) => t === SAY.picture || t === SAY.otherPlan || t === SAY.next || isFancy(t);
+export const isButton = (t: string) => t === SAY.picture || t === SAY.otherPlan || t === SAY.next || isFancy(t);
 
 /**
  * Whether a message is the premium's although a clip order waits in the same chat: a premium card's own button, a

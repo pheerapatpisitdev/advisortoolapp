@@ -21,7 +21,7 @@ export async function planDocuments(conversation: string): Promise<string> {
  * which sends one plan's column; a proposal says which plans have a thing, so it needs them all.
  * Plans that read the same are said together.
  */
-function benefitSheet(): string {
+export function benefitSheet(): string {
   const { plans, rows, terms, juvenileBelowAge } = iHealthyFacts();
   const table = iHealthyTable();
   const child = plansFor(table, table.ageMin).map((p) => planLabel(p.code)).join(", ");
