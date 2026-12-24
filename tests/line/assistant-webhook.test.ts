@@ -96,6 +96,13 @@ describe("clips ordered in the chat", () => {
     expect(JSON.stringify(card)).toContain("฿5 จากกระเป๋า");
     expect((await send("Uon", "สร้างคลิป ฿5"))![0].text).toContain("กำลังสร้างคลิป");
   });
+  it("one LINE linked to two accounts: the order is kept on the one the assistant is on for", async () => {
+    rows.unshift({ agent_id: "A9", line_user_id: "Uon", assistant_on: false, quote_draft: null, clip_draft: null });
+    await send("Uon", "คลิป iHealthy หญิง 35 แผน 2");
+    expect(rows.find((r) => r.agent_id === "A9")!.clip_draft).toBeNull();
+    expect(rows.find((r) => r.agent_id === "A1")!.clip_draft).not.toBeNull();
+    expect((await send("Uon", "แผน 3"))![0].altText).toContain("Silver");
+  });
   it("from a premium card to its clip, and back to a premium", async () => {
     await send("Uon", "หญิง 35 สุขภาพ แผน 3");
     expect(JSON.stringify(await send("Uon", "คลิป iHealthy แผน 3 หญิง 35"))).toContain("Silver");

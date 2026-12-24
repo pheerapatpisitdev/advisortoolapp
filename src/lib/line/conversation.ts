@@ -126,8 +126,9 @@ async function answeredClipChat(
   session: Awaited<ReturnType<typeof loadSession>>,
   thread: Parameters<typeof keepTranscript>[0],
   order: string = asked,
+  assisted?: string,
 ): Promise<boolean> {
-  const messages = await answerClipChat(order, userId, session.slots).catch((e) => {
+  const messages = await answerClipChat(order, userId, session.slots, assisted).catch((e) => {
     console.error("[line] clip order not answered:", e);
     // an order the bot failed on is still answered as one, not handed to the sales bot
     return startsOrder(asked) || asksForClip(asked) || startsClip(asked) ? [{ type: "text" as const, text: CLIP_ORDER_FAILED }] : null;
@@ -239,7 +240,7 @@ export async function handle(event: LineEvent, destination = "", opts: { started
   // a linked agent ordering a clip in the chat, or asking ขอคลิป (src/lib/line/clip-order.ts); the assistant's agents
   // may order in plain words, which are written as the order it reads (src/lib/line/plain-clip.ts)
   const order = helped && !premiumTook ? await plainClipOrder(asked, helped).catch((e) => { console.error("[line] plain order not read:", e); return asked; }) : asked;
-  if (premiumTook || await answeredClipChat(asked, userId, replyToken, session, thread, order) || (helped && await premium())) {
+  if (premiumTook || await answeredClipChat(asked, userId, replyToken, session, thread, order, helped?.agentId) || (helped && await premium())) {
     await record(conversationId, ledger, productOf(session.slots));
     return;
   }

@@ -42,9 +42,13 @@ const ORDER_GONE = "คำสั่งคลิปนี้หมดเวลา
 const text = (t: string): LineMessage => ({ type: "text", text: t });
 const baht = (satang: number) => `฿${(satang / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 
-/** the agent behind this LINE and the order they are putting together; null = a customer */
-async function agentChat(lineUserId: string): Promise<{ agentId: string; draft: ClipDraft | null } | null> {
-  const { data, error } = await lineRows().select("agent_id, clip_draft").eq("line_user_id", lineUserId).limit(1);
+/**
+ * the agent behind this LINE and the order they are putting together; null = a customer. One LINE may be linked to two
+ * accounts: `agentId` is the one ผู้ช่วยในแชท is on for, so its order and its wallet are never the other's
+ */
+async function agentChat(lineUserId: string, agentId?: string): Promise<{ agentId: string; draft: ClipDraft | null } | null> {
+  const linked = lineRows().select("agent_id, clip_draft").eq("line_user_id", lineUserId);
+  const { data, error } = await (agentId ? linked.eq("agent_id", agentId) : linked).limit(1);
   if (error) throw new Error(`agent line not read: ${error.message}`);
   const row = ((data ?? []) as { agent_id: string; clip_draft: unknown }[])[0];
   return row ? { agentId: row.agent_id, draft: freshDraft(row.clip_draft) } : null;
@@ -60,9 +64,9 @@ async function keepDraft(agentId: string, draft: ClipDraft | null): Promise<void
  * the card's buttons, or "ขอคลิป" — or null for anything else, which goes on to the sales bot.
  * `slots`: the quote this chat holds, which an order naming nothing of its own starts from.
  */
-export async function answerClipChat(asked: string, lineUserId: string, slots: WithPdf<AnySlots> | null | undefined): Promise<LineMessage[] | null> {
+export async function answerClipChat(asked: string, lineUserId: string, slots: WithPdf<AnySlots> | null | undefined, assisted?: string): Promise<LineMessage[] | null> {
   if (!asked.trim() || asked.length > LONGEST) return null;
-  const chat = await agentChat(lineUserId);
+  const chat = await agentChat(lineUserId, assisted);
   if (!chat) return null;
   const { agentId, draft } = chat;
   if (asksForClip(asked)) return fetchClip(agentId);
