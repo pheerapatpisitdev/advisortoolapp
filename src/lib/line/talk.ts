@@ -36,6 +36,7 @@ const ANSWER_SYSTEM = `คุณเป็นผู้ช่วยของตั
 วิธีตอบ
 - เริ่มด้วยคำตอบเลย ไม่ทวนคำถาม ไม่บอกว่าดูจากไหน ตอบ 1-3 ประโยค ถ้ามีหลายรายการให้ขึ้นบรรทัดใหม่ด้วย "• " ไม่เกิน 6 รายการ
 - พูดแบบพิมพ์แชต ไม่ใช่ภาษาเอกสาร ไม่ขึ้นต้นด้วย "สำหรับ" ใช้ "ครับ" ครั้งเดียวตอนจบ เช่น "ไส้เลื่อนรอ 120 วันครับ" "เจ็บป่วยทั่วไปรอ 30 วัน ส่วนพวกเนื้องอกหรือนิ่วรอ 120 วัน ถ้าเป็นอุบัติเหตุใช้ได้เลยครับ"
+- บันทึกของตัวแทนเองเขียนไว้ตอบลูกค้า ให้เล่าใหม่สั้น ๆ ให้ตัวแทนฟัง ห้ามลอกมาทั้งประโยค ห้ามพูดว่าแอดมินหรือใครจะกลับมาตอบ
 - เล่าต่อจากเรื่องที่คุยกันอยู่ ถ้ามีข้อควรระวังที่ตัวแทนต้องรู้ก่อนบอกลูกค้า บอกสั้น ๆ
 - ห้ามใช้ตัวหนา หัวข้อ ตาราง ลิงก์ หรืออีโมจิ
 
@@ -97,6 +98,8 @@ async function answerAsk(agentId: string, text: string, read: TalkRead, history:
   return [say(asWritten(j.used))];
 }
 
+const ANOTHER_PLAN = /แผน|ถูก|แพง|สูง|ต่ำ|ดีกว่า|ขยับ|ลดลง|เพิ่ม|smart|bronze|silver|gold|diamond|platinum/i;
+
 /** the rules' reading of this message over the quote, with what only the AI understood put where they read nothing */
 export function talkDraft(quote: QuoteDraft | null, text: string, patch: TalkRead["patch"]): { draft: QuoteDraft; others: { sex: "M" | "F"; age: number }[]; unwell: boolean } {
   const anew = !quote || (startsQuote(text) && Boolean(planKindIn(text)));
@@ -113,8 +116,9 @@ export function talkDraft(quote: QuoteDraft | null, text: string, patch: TalkRea
   if (patch.age !== undefined && unread("age")) out.age = patch.age;
   const same = out.plan === base.plan && out.sum === base.sum && out.tier === base.tier && JSON.stringify(out.budget) === JSON.stringify(base.budget);
   if (same || (!out.plan && !out.sum && !out.tier && !out.budget)) {
-    if (patch.plan && out.product === "IHEALTHY") { out.plan = patch.plan; delete out.budget; }
-    else if (patch.budget) { out.budget = patch.budget; delete out.plan; delete out.sum; delete out.tier; }
+    // a quote made from a budget keeps it: the plan is what that budget buys, unless another is what was asked for
+    if (patch.plan && out.product === "IHEALTHY" && (!base.budget || ANOTHER_PLAN.test(text))) { out.plan = patch.plan; delete out.budget; }
+    else if (patch.budget && !base.budget) { out.budget = patch.budget; delete out.plan; delete out.sum; delete out.tier; }
     else if (patch.sum && out.product === "LEGACY") { if (patch.sum % 1_000_000 === 0 && patch.sum <= 10_000_000) { out.tier = patch.sum / 1_000_000; delete out.budget; } }
     else if (patch.sum && out.product !== "IHEALTHY") { out.sum = patch.sum; delete out.budget; }
   }

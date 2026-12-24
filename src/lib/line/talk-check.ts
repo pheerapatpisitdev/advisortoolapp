@@ -67,7 +67,7 @@ export function strangers(said: string, sources: string[]): Figure[] {
 }
 
 /** links, promises that a person will write, and markdown a LINE bubble would show as signs */
-const NOT_OURS = /https?:|www\.|\.(?:com|co\.th|net|app)\b|line\.me|แอดมิน(?:จะ|กลับมา)|ติดต่อกลับ|โทรกลับ|\*\*|^#|\|.*\|/m;
+const NOT_OURS = /https?:|www\.|\.(?:com|co\.th|net|app)\b|line\.me|แอดมิน|ติดต่อกลับ|โทรกลับ|กลับมาตอบ|\*\*|^#|\|.*\|/m;
 /** a claim about a contract, or a promise: never in a line written without the documents */
 const CLAIMS = /คุ้มครอง|เคลม|รอคอย|ลดหย่อน|การันตี|แน่นอน|รับประกันว่า|ถูกที่สุด|ดีที่สุด|เวนคืน|เงินคืน|อนุมัติ|เบี้ย(?:จะ)?(?:ถูก|แพง|ขึ้น|ลง|คงที่)/;
 
@@ -90,6 +90,9 @@ const ALIAS: Partial<Record<TalkPlan, RegExp>> = {
 
 export interface Line { id: number; text: string; under: string }
 
+/** as a person types: no "สำหรับ…" to open with, and one ครับ at the end of it all */
+export const spoken = (t: string): string => t.replace(/^สำหรับ\s*/, "").replace(/(?:นะ)?ครับ(?=[\s\S]*ครับ)/g, "").replace(/[ \t]{2,}/g, " ").replace(/ +\n/g, "\n");
+
 export type Judged = { ok: true; text: string; used: Line[] } | { ok: false; why: "none" | "words" | "figure" | "plan"; used: Line[] };
 
 /**
@@ -104,6 +107,7 @@ export function judged(reply: unknown, cited: unknown, lines: Line[], said: stri
   if (!t) return { ok: false, why: "words", used };
   if (strangers(t, [...used.map((l) => `${l.under} ${l.text}`), ...said]).length) return { ok: false, why: "figure", used };
   const about = used.map((l) => `${l.under} ${l.text}`).join("\n");
-  if (plansNamed(t).some((p) => !TALK_PLANS[p].re.test(about) && !ALIAS[p]?.test(about))) return { ok: false, why: "plan", used };
-  return { ok: true, text: t, used };
+  // lines that name no plan are the rules of them all: papers, tax, the back office's notes
+  if (plansNamed(about).length && plansNamed(t).some((p) => !TALK_PLANS[p].re.test(about) && !ALIAS[p]?.test(about))) return { ok: false, why: "plan", used };
+  return { ok: true, text: spoken(t), used };
 }

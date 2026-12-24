@@ -101,6 +101,9 @@ export function nearNotes(library: string, question: string, most = 14): string 
   return `${library.slice(0, at)}${near.length ? [head, ...near.map((n) => n.text)].join("\n") : ""}${end < 0 ? "" : library.slice(end)}`;
 }
 
+/** a note was written to a customer: its promise that a person will write back is not this chat's to repeat */
+const PROMISE = /(?:เดี๋ยว)?(?:ทาง)?แอดมิน[^.\n]*?(?:(?:กลับมาตอบ|ติดต่อกลับ)(?:ให้|กลับไป)?(?:ในแชทนี้)?|ในแชทนี้)\s*(?:นะ)?(?:ครับ|ค่ะ|คะ)?|\p{Extended_Pictographic}\uFE0F?/gu;
+
 /** Each line numbered, with the headings it stands under. */
 export function numbered(text: string): Line[] {
   const lines: Line[] = [];
@@ -111,7 +114,7 @@ export function numbered(text: string): Line[] {
     if (!l) continue;
     if (/^#{1,2} /.test(l)) { h2 = l.replace(/^#+ /, ""); h3 = ""; continue; }
     if (/^### /.test(l)) { h3 = l.replace(/^#+ /, ""); continue; }
-    lines.push({ id: lines.length + 1, text: l.replace(/^- /, ""), under: h3 ? `${h2} › ${h3}` : h2 });
+    lines.push({ id: lines.length + 1, text: l.replace(/^- /, "").replace(PROMISE, "").replace(/ {2,}/g, " ").trim(), under: h3 ? `${h2} › ${h3}` : h2 });
   }
   return lines;
 }

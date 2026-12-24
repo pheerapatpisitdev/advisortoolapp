@@ -84,6 +84,15 @@ describe("the figures of a worded answer", () => {
     expect(judged("ดูที่ https://x.com รอ 30 วัน", [1], lines, [])).toMatchObject({ ok: false, why: "words" });
     expect(judged("เดี๋ยวแอดมินจะติดต่อกลับครับ", [1], lines, [])).toMatchObject({ ok: false, why: "words" });
   });
+  it("rules that name no plan stand for the plan asked about", () => {
+    const papers = numbered("## เอกสารที่ใช้\n- สำเนาบัตรประชาชน\n- ใบคำขอ");
+    expect(judged("สำหรับ iHealthy ใช้สำเนาบัตรประชาชนครับ กับใบคำขอครับ", [1, 2], papers, [])).toMatchObject({ ok: true, text: "iHealthy ใช้สำเนาบัตรประชาชน กับใบคำขอครับ" });
+  });
+  it("a note's promise to a customer is not passed on", () => {
+    const [n] = numbered("- ยื่นขอทำได้ครับ ผลเป็นของบริษัท เดี๋ยวแอดมินเช็กให้แล้วกลับมาตอบในแชทนี้ 🙏 และแถลงสุขภาพตามจริง");
+    expect(n.text).toBe("ยื่นขอทำได้ครับ ผลเป็นของบริษัท และแถลงสุขภาพตามจริง");
+    expect(judged("ทำได้ เดี๋ยวแอดมินเช็กให้ครับ", [1], [n], [])).toMatchObject({ ok: false, why: "words" });
+  });
   it("a short line may repeat the agent's figures and make no claim", () => {
     expect(smallWords("ดูแผนสุขภาพงบ 3,000 ให้เลยครับ", ["งบสามพัน"], 110)).toBeTruthy();
     expect(smallWords("เบี้ยราว 2,000 ครับ", ["งบสามพัน"], 110)).toBeNull();
@@ -148,6 +157,11 @@ describe("a premium talked about", () => {
     const d = talkDraft({ product: "IHEALTHY", plan: "SILVER", sex: "F", age: 35, at: "" }, "แล้วถ้าเป็นแบบมรดกสามล้านล่ะ คนเดิม", { product: "LEGACY", sex: "F", age: 35, sum: 3_000_000 });
     expect(d.draft).toMatchObject({ product: "LEGACY", tier: 3, sex: "F", age: 35 });
     expect(d.draft.plan).toBeUndefined();
+  });
+  it("a quote made from a budget keeps it when only the age moves, and gives it up for another plan", () => {
+    const q = { product: "IHEALTHY" as const, sex: "F" as const, age: 42, budget: { baht: 5000, per: "month" as const }, at: "" };
+    expect(talkDraft(q, "แล้วถ้าแกรออีกสักห้าปีค่อยทำล่ะ", { product: "IHEALTHY", plan: "GOLD", age: 47 }).draft).toMatchObject({ age: 47, budget: q.budget });
+    expect(talkDraft(q, "แพงไปอะ มีถูกกว่านี้ไหม", { plan: "BRONZE" }).draft).toMatchObject({ plan: "BRONZE" });
   });
   it("a question back keeps the line in the same bubble, and its buttons", async () => {
     says = [read({ product: "IHEALTHY", say: "ได้ครับ ดูให้คุณแม่เลย" })];
