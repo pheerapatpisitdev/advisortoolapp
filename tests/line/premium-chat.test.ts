@@ -238,6 +238,9 @@ describe("a clip ordered in plain words", () => {
     expect(need(withMessage({ style: "classic", at: "" }, o, null))).toBeNull();
     expect(await order("อยากได้คลิปประกันชีวิต ผู้ชาย 42 งบเดือนละสองพัน")).toBe("คลิป Life Protect ชาย 42 ทุน 600,000");
   });
+  it.each(["เทียบสุขภาพทุกแผน หญิง 35", "เปรียบเทียบ iHealthy ทั้ง 6 แผน หญิง 35", "เทียบประกันสุขภาพ 6 แผน หญิง 35"])("%s: all six", async (text) => {
+    expect((await say(text))![0].altText).toBe("เบี้ยสุขภาพ หญิง 35 เทียบ 6 แผน");
+  });
   it("the plan's number beside the sex is not the age", async () => {
     expect((await order("คลิป iHealthy แผน 3 หญิง 35")).trim()).toMatch(/หญิง 35 แผน 3$/);
     expect((await say("สุขภาพ แผน 3 หญิง 35"))![0].altText).toContain("Silver หญิง 35");
