@@ -3,7 +3,7 @@ import { AbsoluteFill, Audio, continueRender, delayRender, Sequence, staticFile,
 import type { ClassicClipProps } from "@/lib/quote-video/remotion";
 import type { OverlayState } from "@/lib/quote-video/timeline";
 import { stickPlan } from "@/lib/quote-video/stick-plan";
-import { IpadBook, IpadFrame, ipadArts, ipadPages, ipadPenTimes, type IpadImages } from "@/lib/quote-video/ipad";
+import { IpadBook, IpadFrame, IpadPainter, ipadArts, ipadPages, ipadPenTimes, type IpadImages, type IpadRoom } from "@/lib/quote-video/ipad";
 import type { WbArt, WbStrokes } from "@/lib/quote-video/whiteboard";
 import { classicCues } from "@/lib/quote-video/fx-cues";
 import { loadFonts } from "./Clip";
@@ -37,7 +37,7 @@ export function IpadClip(p: ClassicClipProps) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const [handle] = useState(() => delayRender("fonts, the hand and the pictures' strokes"));
-  const [got, setGot] = useState<{ used: WbArt[]; strokes: WbStrokes; images: IpadImages } | null>(null);
+  const [got, setGot] = useState<{ used: WbArt[]; strokes: WbStrokes; images: IpadImages; room: IpadRoom } | null>(null);
   const plan = useMemo(() => {
     const starts = p.scenes.map((sc) => wordStarts(sc.frames, sc.voice.split(" ").filter(Boolean).length));
     return stickPlan(p.facts, p.scenes, starts, p.shown.hookWords ?? 0, p.story);
@@ -55,16 +55,17 @@ export function IpadClip(p: ClassicClipProps) {
         if (!r.ok) throw new Error(`strokes of ${a.id}: ${r.status}`);
         return [a.id, ((await r.json()) as { strokes: WbStrokes[string] }).strokes, await loadImage(a.url)] as const;
       });
-      const [all] = await Promise.all([Promise.all(pictures), loadImage(TABLE), loadImage(HAND), ...SHADOWS.map(loadImage)]);
-      setGot({ used, strokes: Object.fromEntries(all.map(([id, s]) => [id, s])), images: Object.fromEntries(all.map(([id, , i]) => [id, i])) });
+      const [all, table, hand, near, far] = await Promise.all([Promise.all(pictures), loadImage(TABLE), loadImage(HAND), loadImage(SHADOWS[0]), loadImage(SHADOWS[1])]);
+      setGot({ used, strokes: Object.fromEntries(all.map(([id, s]) => [id, s])), images: Object.fromEntries(all.map(([id, , i]) => [id, i])), room: { table, hand, shadows: [near, far] } });
       continueRender(handle);
     })().catch((e) => { console.error(e); throw e; });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const book = useMemo(() => (got ? new IpadBook(ipadPages(plan, p.facts, p.contact, got.used, got.strokes, p.pad), got.images, got.strokes, p.padDark === true) : null), [plan, p, got]);
-  if (!book) return null;
+  const painter = useMemo(() => (book && got ? new IpadPainter(book, p.contact, got.room) : null), [book, got, p.contact]);
+  if (!book || !painter) return null;
   return (
     <AbsoluteFill style={{ background: "#8a6440" }}>
-      <IpadFrame book={book} contact={p.contact} T={frame / fps} table={TABLE} hand={HAND} shadows={SHADOWS} />
+      <IpadFrame painter={painter} T={frame / fps} />
       <Audio src={linkOf(p.audio)} />
       {ipadPenTimes(book.pages).map(([a, b]) => (
         <Sequence key={a} from={Math.round(a * fps)} durationInFrames={Math.max(1, Math.round((b - a) * fps))}>
