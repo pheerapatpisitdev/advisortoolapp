@@ -67,7 +67,7 @@ describe("the job list a queue consumer reads", () => {
   it("names every job once", () => {
     const names = LATER_JOBS.map((j) => j.name);
     expect(new Set(names).size).toBe(names.length);
-    expect(names).toEqual(["facebook-answers", "line-answers", "clip-produce", "clip-redraw", "later-ping"]);
+    expect(names).toEqual(["facebook-answers", "line-answers", "clip-produce", "clip-redraw", "line-fancy-background", "later-ping"]);
     for (const n of names) expect(laterJob(n)?.name).toBe(n);
     expect(laterJob("nope")).toBeUndefined();
   });

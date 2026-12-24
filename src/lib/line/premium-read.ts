@@ -146,6 +146,12 @@ function planEnd(text: string, age: number | undefined): string | undefined {
   return undefined;
 }
 
+/** "แผน 3 หญิง 35": the plan's number, moved from beside the sex, where it would read as an age of three */
+export const planLast = (text: string): string => {
+  const plan = /แผน(?:ที่)?\s*\d(?!\d)/.exec(text)?.[0];
+  return plan ? `${text.replace(plan, " ")} ${plan}` : text;
+};
+
 export type QuoteNeed = "product" | "plan" | "person" | "sex" | "age" | "sum" | "tier";
 
 /**
@@ -189,7 +195,7 @@ export function readQuote(d: QuoteDraft, raw: string, asked: QuoteNeed | null, n
     else delete out.tier;
     delete out.variant; delete out.plan;
   }
-  const people = peopleIn(text);
+  const people = peopleIn(planLast(text));
   if (people.length) { out.sex = people[0].sex; out.age = people[0].age; }
   else {
     const sex = sexSaid(text);

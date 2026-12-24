@@ -4,7 +4,7 @@ import {
 import { readByAi } from "@/lib/line/premium-ai";
 import { clipWords } from "@/lib/line/premium-cards";
 import { inputOfQuote } from "@/lib/line/premium-chat";
-import { budgetSaid, planKindIn, quoteNeed, readQuote, type QuoteDraft } from "@/lib/line/premium-read";
+import { budgetSaid, planKindIn, planLast, quoteNeed, readQuote, type QuoteDraft } from "@/lib/line/premium-read";
 import { keepQuote, type Assisted } from "@/lib/line/quote-store";
 import { thaiNumbers } from "@/lib/line/thai-numbers";
 import { checked } from "@/lib/quote-video/check-input";
@@ -62,7 +62,7 @@ function inOrder(text: string, clip: ClipDraft, quote: QuoteDraft | null): strin
 export async function plainClipOrder(asked: string, who: Assisted): Promise<string> {
   const trimmed = asked.trim();
   if (asksForClip(trimmed) || startsClip(trimmed) || swapsStyle(trimmed) || cancels(trimmed) || trimmed.length > 200) return asked;
-  const text = thaiNumbers(trimmed);
+  const text = /แผน(?:ที่)?\s*\d\s*(?:ผู้)?(?:ชาย|หญิง|ช|ญ)/.test(trimmed) ? planLast(thaiNumbers(trimmed)) : thaiNumbers(trimmed);
   // an order under way is answered before a new one is looked for, as the clip chat does
   if (who.clip && !(startsOrder(text) && planKindIn(text))) return inOrder(text, who.clip, who.quote);
   if (!startsOrder(text) || productIn(text) === "other" || planKindIn(text) === "other") return asked;

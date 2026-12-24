@@ -3,7 +3,8 @@ import { NAMED_CACHE } from "@/lib/customer-name";
 import { backgroundDataUri } from "@/lib/content/store";
 import { pngResponse } from "@/lib/draw-png";
 import { cardFont } from "@/lib/draw/fonts";
-import { bgPath, FANCY, FANCY_KEYS, fancyFacts, fancyFrom } from "@/lib/line/fancy-quote";
+import { FANCY } from "@/lib/line/chat-looks";
+import { bgPath, FANCY_KEYS, fancyFacts, fancyFrom } from "@/lib/line/fancy-quote";
 import { publicFile } from "@/lib/cloudflare/env";
 import { toCanonical } from "../canonical";
 

@@ -5,6 +5,7 @@ import { fullCardPath } from "@/lib/ihealthy-full-link";
 import { iHealthyCard } from "@/lib/ihealthy-card";
 import { iHealthyTable } from "@/lib/ihealthy-table";
 import { withCustomerName } from "@/lib/customer-name";
+import { CARD_GREY as GREY } from "@/lib/line/chat-looks";
 import type { LineMessage } from "@/lib/line/client";
 import { PLAN_NAMES, type OrderProduct } from "@/lib/line/clip-order";
 import { healthPlans, SAY, type QuoteDraft, type QuoteNeed } from "@/lib/line/premium-read";
@@ -24,7 +25,6 @@ import { siteUrl } from "@/lib/site-url";
 const NAVY = C.ground;
 /** LINE's own green, as the clip order's card (clip-order.ts) */
 const GREEN = "#06C755";
-const GREY = "#667085";
 const baht = (n: number) => n.toLocaleString("en-US");
 
 type Button = string | { label: string; text: string };
@@ -293,9 +293,10 @@ export function pageOf(input: VideoInput): string {
 /** the whole quote as the words that order its clip (clip-order.ts reads them, and asks before it makes one) */
 export function clipWords(input: VideoInput, customer?: string): string {
   const v = input as Priced;
+  // the person first: in "แผน 3 หญิง 35" the plan's number stands beside the sex and reads as an age
   const who = `${SEX[v.sex]} ${v.age}${customer ? ` คุณ${customer}` : ""}`;
-  if (v.product === "IHEALTHY") return `คลิป iHealthy แผน ${iHealthyPlanCodes().indexOf(v.plan) + 1} ${who}`;
-  if (v.product === "LEGACY") return `คลิป มรดก ${v.tier} ล้าน ${who}`;
+  if (v.product === "IHEALTHY") return `คลิป iHealthy ${who} แผน ${iHealthyPlanCodes().indexOf(v.plan) + 1}`;
+  if (v.product === "LEGACY") return `คลิป มรดก ${who} ${v.tier} ล้าน`;
   const years = Number(/\d+/.exec(v.variant)?.[0]);
   return `คลิป ${PLAN_NAMES[kindOf(v)]} ${who} ทุน ${baht(v.sumAssured)} จ่าย ${years} ปี`;
 }
