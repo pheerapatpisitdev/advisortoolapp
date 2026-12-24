@@ -8,7 +8,8 @@ import { queryFrom } from "@/lib/ihealthy-link";
 import { chatCardPath } from "@/lib/ihealthy-short-link";
 import { quotePdfPath } from "@/lib/quote-pdf/link";
 import { deathBenefitOf, iHealthyPricing, plansFor, shownAt, territoriesFor } from "@/lib/ihealthy-quote";
-import { iHealthyTable } from "@/lib/ihealthy-table";
+import { iHealthyTable, type IHealthyTable } from "@/lib/ihealthy-table";
+import { NO_DAILY_CASH } from "@/lib/daily-cash-said";
 import { WANTS_IN, baht, one, type QuoteFigures, type Reply } from "../common";
 import type { HealthSlots } from "./route";
 
@@ -30,7 +31,7 @@ export const THIS_PLAN_BENEFITS = "ผลประโยชน์แผนนี
  * different totals.
  */
 export function arrangementFor(slots: {
-  age: number; sex: Sex; plan: string; territory?: string;
+  age: number; sex: Sex; plan: string; territory?: string; noDailyCash?: true;
 }): IHealthyInitial {
   return {
     ...IHEALTHY_OPENING,
@@ -38,7 +39,22 @@ export function arrangementFor(slots: {
     sex: slots.sex,
     plan: slots.plan,
     territory: slots.territory ?? IHEALTHY_OPENING.territory,
+    // the fold emptied, which every link and card already prices apart from a fold never opened
+    ...(slots.noDailyCash ? { riders: [] } : {}),
   };
+}
+
+/** What `iHealthyPricing` adds for an arrangement whose fold is empty: nothing, in every instalment. */
+const NOTHING_ATTACHED = {
+  label: "", premiums: (["annual", "semi", "monthly"] as const).map((mode) => ({ mode, total: 0 })),
+};
+
+/** The arrangement priced, with the daily cash on it unless the customer said they do not want it. */
+export function priceOf(table: IHealthyTable, v: IHealthyInitial): ReturnType<typeof iHealthyPricing> {
+  return iHealthyPricing(table, {
+    base: v.base, sex: v.sex, age: v.age, sumAssured: v.sumAssured,
+    plan: v.plan, territory: v.territory, coverage: v.coverage,
+  }, v.riders?.length === 0 ? NOTHING_ATTACHED : undefined);
 }
 
 /** The buttons under a quotation. Titles stay under twenty characters, which is all Messenger shows. */
@@ -84,11 +100,8 @@ export function healthQuote(
     ? slots.territory
     : IHEALTHY_OPENING.territory;
 
-  const v = arrangementFor({ age, sex, plan: chosen.code, territory });
-  const priced = iHealthyPricing(table, {
-    base: v.base, sex, age, sumAssured: v.sumAssured,
-    plan: v.plan, territory: v.territory, coverage: v.coverage,
-  });
+  const v = arrangementFor({ age, sex, plan: chosen.code, territory, noDailyCash: slots.noDailyCash });
+  const priced = priceOf(table, v);
   const facts = iHealthyFacts();
   const text = iHealthyQuoteText({
     arrangement: {
@@ -118,7 +131,7 @@ export function healthQuote(
   const annual = priced?.total.find((m) => m.mode === "annual");
   return {
     messages: [{
-      text,
+      text: slots.noDailyCash ? `เบี้ยนี้${NO_DAILY_CASH}ครับ\n\n${text}` : text,
       card: `${chatCardPath(table, v)}&fit=phone`,
       // the same arrangement the card draws, so the file and the picture are one quotation
       pdfPath: quotePdfPath({ kind: "ihealthy", query: queryFrom(table, v) }),

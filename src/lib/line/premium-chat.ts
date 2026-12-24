@@ -1,6 +1,7 @@
 import type { Viewer } from "@/lib/auth/access";
 import { viewerOfAgent } from "@/lib/auth/viewer";
 import type { LineMessage } from "@/lib/line/client";
+import { NO_DAILY_CASH_SETUP } from "@/lib/daily-cash-said";
 import { cancels } from "@/lib/line/clip-order";
 import { FANCY, type FancyLook } from "@/lib/line/chat-looks";
 import { fancyUrl, lookFor, lookIn, lookWords } from "@/lib/line/fancy-quote";
@@ -36,7 +37,7 @@ export function inputOfQuote(d: QuoteDraft): VideoInput | null {
     age: d.age!, sex: d.sex!, style: "classic" as const, length: "full" as const, ...(d.budget ? { budget: d.budget } : {}),
   };
   switch (d.product) {
-    case "IHEALTHY": return { ...v, product: "IHEALTHY", plan: d.plan ?? "SMART", compare: [] };
+    case "IHEALTHY": return { ...v, product: "IHEALTHY", plan: d.plan ?? "SMART", compare: [], ...(d.noDailyCash ? { setup: NO_DAILY_CASH_SETUP } : {}) };
     case "LEGACY": return { ...v, product: "LEGACY", tier: d.tier ?? 1 };
     default: return { ...v, product: d.product, variant: d.variant ?? DEFAULT_TERM[d.product], sumAssured: d.sum ?? 500_000 };
   }

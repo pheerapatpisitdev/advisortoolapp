@@ -3,6 +3,7 @@ import type { AnySlots, WithPdf } from "@/lib/assistant/slots";
 import { iHealthyTable } from "@/lib/ihealthy-table";
 import type { LineMessage } from "@/lib/line/client";
 import { C } from "@/lib/line/rich-menu-image";
+import { dailyCashSaid, NO_DAILY_CASH_SETUP } from "@/lib/daily-cash-said";
 import { videoFormLink, videoStartOfChat } from "@/lib/line/agent-video";
 import type { VideoStart } from "@/lib/quote-video/link";
 import type { QuoteVideoFacts, VideoInput } from "@/lib/quote-video/script";
@@ -28,6 +29,8 @@ export interface ClipDraft {
   variant?: string;
   /** iHealthy's plan code ("SILVER") */
   plan?: string;
+  /** iHealthy without the daily cash, when the order or the quote it comes from says so (daily-cash-said.ts) */
+  noDailyCash?: true;
   /** มรดก: the millions the family receives, 1–10 */
   tier?: number;
   /** the customer's name for the clip, without คุณ */
@@ -170,6 +173,7 @@ export function draftFromChat(slots: WithPdf<AnySlots> | null | undefined, now =
     product: s.product, sex: s.sex, age: s.age,
     ...(s.sumAssured ? { sum: s.sumAssured } : {}), ...(s.variant ? { variant: s.variant } : {}),
     ...(s.plan ? { plan: s.plan } : {}), ...(s.tier ? { tier: s.tier } : {}),
+    ...(s.setup === NO_DAILY_CASH_SETUP ? { noDailyCash: true as const } : {}),
     style: ORDER_STYLE, at: now.toISOString(),
   };
 }
@@ -202,6 +206,9 @@ export function withMessage(d: ClipDraft, text: string, asked: Need | null, now 
   if (product === "IHEALTHY") {
     const plan = ihPlanIn(text, asked === "plan");
     if (plan) out.plan = plan;
+    const cash = dailyCashSaid(text);
+    if (cash === false) out.noDailyCash = true;
+    else if (cash) delete out.noDailyCash;
   }
   if (product === "LEGACY") {
     const tier = tierIn(text, asked === "tier");
@@ -220,7 +227,7 @@ export function inputOf(d: ClipDraft): VideoInput | null {
     case "ISHIELD":
       return { product: d.product, variant: d.variant ?? DEFAULT_TERM[d.product], ...person, sumAssured: d.sum!, ...look };
     case "IHEALTHY":
-      return { product: "IHEALTHY", ...person, plan: d.plan!, compare: [], ...look };
+      return { product: "IHEALTHY", ...person, plan: d.plan!, compare: [], ...(d.noDailyCash ? { setup: NO_DAILY_CASH_SETUP } : {}), ...look };
     case "LEGACY":
       return { product: "LEGACY", ...person, tier: d.tier!, ...look };
   }
@@ -233,6 +240,7 @@ export function formOf(d: ClipDraft): string {
       product: d.product, ...(d.sex ? { sex: d.sex } : {}), ...(d.age !== undefined ? { age: d.age } : {}),
       ...(d.sum ? { sumAssured: d.sum } : {}), ...(d.variant ? { variant: d.variant } : {}),
       ...(d.plan ? { plan: d.plan } : {}), ...(d.tier ? { tier: d.tier } : {}),
+      ...(d.product === "IHEALTHY" && d.noDailyCash ? { setup: NO_DAILY_CASH_SETUP } : {}),
     }
     : null;
   return videoFormLink(start);

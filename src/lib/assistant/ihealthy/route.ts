@@ -20,6 +20,8 @@ export interface HealthSlots {
   plan?: string;
   /** a territory label the rate table spells; absent means ประเทศไทย, which is what it opens on */
   territory?: string;
+  /** the customer said they do not want the daily cash every quote carries (src/lib/daily-cash-said.ts) */
+  noDailyCash?: true;
   /** a stand-alone rewrite of the question, with pronouns from earlier turns filled in */
   question?: string;
   /** the application form has been handed over; "กรอกแล้ว" after this is about that form */
@@ -247,5 +249,14 @@ export function merge(previous: HealthSlots | null, current: HealthSlots): Healt
   if (merged.plan === undefined) merged.plan = previous.plan;
   if (merged.territory === undefined) merged.territory = previous.territory;
   if (merged.formSent === undefined) merged.formSent = previous.formSent;
+  if (merged.noDailyCash === undefined && previous.noDailyCash) merged.noDailyCash = true;
   return merged;
+}
+
+/** What is remembered, with the daily cash as this message asks for it. */
+export function withDailyCash(before: HealthSlots | null, said: boolean | undefined): HealthSlots | null {
+  if (said === undefined || (said && !before?.noDailyCash)) return before;
+  const { noDailyCash: _was, ...rest } = before ?? { product: "ihealthy" as const, intent: "other" as const };
+  void _was;
+  return said ? rest : { ...rest, noDailyCash: true };
 }

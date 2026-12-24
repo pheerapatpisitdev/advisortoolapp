@@ -1,11 +1,12 @@
 import { chat } from "@/lib/ai/client";
 import type { ChatMessage } from "@/lib/ai/types";
 import type { Sex } from "@/calc/types";
+import { dailyCashSaid } from "@/lib/daily-cash-said";
 import { hospitalReply } from "../hospitals";
 import { APPLICATION_FORM, keepGivenFigures, one, recentTurns, spoken, type Reply, type Said } from "../common";
 import type { HealthAnswer } from "../ihealthy/answer";
 import { hasHealthQuote } from "../ihealthy/quote";
-import { asksForPicture, asksShareOfBill, plansNamedIn, type HealthSlots } from "../ihealthy/route";
+import { asksForPicture, asksShareOfBill, plansNamedIn, withDailyCash, type HealthSlots } from "../ihealthy/route";
 import { exclusionsLineEn, faqFor, HEALTH, mentionsCondition, saysNoCondition } from "./faq";
 import { HEALTH_PLAN_INFO_SYSTEM_EN, HEALTH_SMALL_TALK_SYSTEM_EN, healthFactsForEn } from "./prompts";
 import {
@@ -93,14 +94,16 @@ function withMenu(a: HealthAnswer, history: ChatMessage[], said: { age?: number;
     return { ...a, messages: [...a.messages, { text: askForMissing(a.slots) }] };
   }
   if (hasHealthQuote(a.slots) || pricedBefore(history, age, sex as Sex)) return a;
-  const menu = healthMenuEn(age, sex as Sex);
+  const menu = healthMenuEn(age, sex as Sex, new Date(), undefined, a.slots.noDailyCash);
   return { ...a, messages: [...a.messages, ...menu.messages], ...(menu.replies ? { replies: menu.replies } : {}) };
 }
 
 async function answerOnce(
-  history: ChatMessage[], previous: HealthSlots | null,
+  history: ChatMessage[], stored: HealthSlots | null,
 ): Promise<HealthAnswer> {
   const asked = lastAsked(history).trim();
+  const cash = dailyCashSaid(asked);
+  const previous = withDailyCash(stored, cash);
   const known: HealthSlots = { ...(previous ?? { product: "ihealthy", intent: "other" }), lang: "en" };
   // asked last turn which province; the question holds for this message only
   const awaitingProvince = known.hospitalAsked === true;
@@ -131,12 +134,27 @@ async function answerOnce(
     const onward = { ...known };
     delete onward.healthAsked;
     return onward.age !== undefined && onward.sex !== undefined
-      ? { ...healthMenuEn(onward.age, onward.sex), slots: onward }
+      ? { ...healthMenuEn(onward.age, onward.sex, new Date(), undefined, onward.noDailyCash), slots: onward }
       : { ...one(ASK_DETAILS_EN), slots: onward };
   }
   // two people or more in one message: each priced on their own menu
   const people = peopleInEn(asked);
   if (people.length >= 2) return pricedEach(asked, people, known, history);
+  // the daily cash taken off, or put back: the quote on the table again, without a model, unless something else is asked
+  if ((cash === false || known.noDailyCash !== stored?.noDailyCash) && !HEALTH.test(asked) && !faqFor(asked)) {
+    const who = personInEn(asked);
+    const next: HealthSlots = {
+      ...known, intent: "quote",
+      ...(who.age !== undefined ? { age: who.age } : {}), ...(who.sex !== undefined ? { sex: who.sex } : {}),
+      ...(planNamedInEn(asked) ? { plan: planNamedInEn(asked) } : {}),
+    };
+    if (next.age === undefined || next.sex === undefined) return { ...one(askForMissing(next)), slots: next };
+    const { age, sex, plan } = next;
+    return {
+      ...(plan ? healthQuoteEn({ ...next, age, sex, plan }) : healthMenuEn(age, sex, new Date(), undefined, next.noDailyCash)),
+      slots: next,
+    };
+  }
 
   /**
    * The reply to the health answer's question: their condition, treatment and medication.
@@ -170,7 +188,7 @@ async function answerOnce(
   // a few plans named at once: those plans, side by side
   const several = plansNamedIn(asked);
   if (several.length >= 2 && told.age !== undefined && told.sex !== undefined) {
-    return { ...healthMenuEn(told.age, told.sex, new Date(), several), slots: told };
+    return { ...healthMenuEn(told.age, told.sex, new Date(), several, told.noDailyCash), slots: told };
   }
   const faq = faqFor(asked);
   if (faq) {
@@ -212,7 +230,7 @@ async function answerOnce(
     && planNamedInEn(asked) === undefined && !ASKS.test(asked);
   if (GREETS.test(asked) && bare) {
     return known.age !== undefined && known.sex !== undefined
-      ? { ...healthMenuEn(known.age, known.sex), slots: known }
+      ? { ...healthMenuEn(known.age, known.sex, new Date(), undefined, known.noDailyCash), slots: known }
       : { ...one(GREETING_EN), slots: known };
   }
 
@@ -221,13 +239,13 @@ async function answerOnce(
     if (asksForPicture(asked)) {
       return known.plan
         ? { ...healthQuoteEn({ ...who, plan: known.plan }), slots: known }
-        : { ...healthMenuEn(who.age, who.sex), slots: known };
+        : { ...healthMenuEn(who.age, who.sex, new Date(), undefined, who.noDailyCash), slots: known };
     }
     if (FULL_TABLE.test(asked)) return { ...fullTableEn(who), slots: known };
     if (asked === SEE_OTHER_PLANS_EN || OTHER_PLANS.test(asked)) {
-      return { ...otherPlansEn(who.age, who.sex), slots: known };
+      return { ...otherPlansEn(who.age, who.sex, new Date(), who.noDailyCash), slots: known };
     }
-    if (CHEAPER.test(asked)) return { ...cheaperEn(who.age, who.sex, known.plan), slots: known };
+    if (CHEAPER.test(asked)) return { ...cheaperEn(who.age, who.sex, known.plan, who.noDailyCash), slots: known };
     const wanted = territoryNamedInEn(asked);
     if (wanted && known.plan) return territoryAnswerEn({ ...who, plan: known.plan }, wanted);
   }
@@ -248,7 +266,7 @@ async function answerOnce(
     }
     return { ...(await planInfo(history, slots)), slots };
   }
-  if (slots.intent === "quote") return { ...healthMenuEn(slots.age, slots.sex), slots };
+  if (slots.intent === "quote") return { ...healthMenuEn(slots.age, slots.sex, new Date(), undefined, slots.noDailyCash), slots };
   return withMenu({ ...(await smallTalk(history, slots)), slots }, history, said);
 }
 
@@ -271,7 +289,7 @@ function pricedEach(
     if (faq.key === "health") slots.healthAsked = true;
   }
   for (const p of people.filter((who) => !pricedBefore(history, who.age, who.sex))) {
-    messages.push(...healthMenuEn(p.age, p.sex).messages);
+    messages.push(...healthMenuEn(p.age, p.sex, new Date(), undefined, known.noDailyCash).messages);
   }
   messages.push({ text: WHICH_PLAN_FOR_WHOM_EN });
   return { messages, slots };
@@ -375,7 +393,7 @@ function manyAnswers(asked: string, asks: Asked, known: HealthSlots, awaitingPro
   const known2 = age !== undefined && sex !== undefined;
   const quotedThem = hasHealthQuote(known) && known.age === age && known.sex === sex;
   if (known2 && !quotedThem) {
-    const menu = healthMenuEn(age, sex as Sex);
+    const menu = healthMenuEn(age, sex as Sex, new Date(), undefined, known.noDailyCash);
     messages.push(...menu.messages);
     replies = menu.replies;
   }

@@ -19,8 +19,8 @@ import { iHealthyPlanCodes, type VideoInput } from "@/lib/quote-video/script";
 const nothing = (): QuoteDraft => ({ at: new Date().toISOString() });
 
 /** the plan or the sum a budget buys, as the clip chat's own words; "" when it buys none, and the chat asks */
-function bought(d: Pick<QuoteDraft, "product" | "sex" | "age" | "variant">, budget: NonNullable<QuoteDraft["budget"]>): string {
-  const asked = inputOfQuote({ ...nothing(), product: d.product, sex: d.sex, age: d.age, ...(d.variant ? { variant: d.variant } : {}), budget });
+function bought(d: Pick<QuoteDraft, "product" | "sex" | "age" | "variant" | "noDailyCash">, budget: NonNullable<QuoteDraft["budget"]>): string {
+  const asked = inputOfQuote({ ...nothing(), product: d.product, sex: d.sex, age: d.age, ...(d.variant ? { variant: d.variant } : {}), ...(d.noDailyCash ? { noDailyCash: d.noDailyCash } : {}), budget });
   const input = asked && checked(asked);
   if (!input || typeof input === "string") return "";
   const v = input as VideoInput & { plan?: string; tier?: number; sumAssured?: number };
@@ -36,7 +36,7 @@ export function orderWords(d: QuoteDraft): string {
     : d.plan ? `แผน ${iHealthyPlanCodes().indexOf(d.plan) + 1}`
       : d.product === "LEGACY" ? (d.tier ? `${d.tier} ล้าน` : "") : d.sum ? `ทุน ${d.sum.toLocaleString("en-US")}` : "";
   const years = d.variant ? `จ่าย ${Number(/\d+/.exec(d.variant)?.[0])} ปี` : "";
-  return ["คลิป", d.product === "IHEALTHY" ? "iHealthy" : d.product ? PLAN_NAMES[d.product] : "", person, figure, years, d.customer ? `คุณ${d.customer}` : ""].filter(Boolean).join(" ");
+  return ["คลิป", d.product === "IHEALTHY" ? "iHealthy" : d.product ? PLAN_NAMES[d.product] : "", person, figure, years, d.product === "IHEALTHY" && d.noDailyCash ? "ไม่เอาค่าชดเชย" : "", d.customer ? `คุณ${d.customer}` : ""].filter(Boolean).join(" ");
 }
 
 /** a message while an order is being put together: its budget turned into the plan or sum the chat is asking for */

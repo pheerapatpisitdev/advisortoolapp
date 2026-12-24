@@ -8,12 +8,13 @@ import { IHEALTHY_OPENING, type IHealthyInitial } from "@/lib/ihealthy-choice";
 import { queryFrom } from "@/lib/ihealthy-link";
 import { chatCardPath, chatTableQuery } from "@/lib/ihealthy-short-link";
 import { phoneColumns } from "@/lib/ihealthy-phone";
-import { deathBenefitOf, iHealthyPricing, plansFor, shownAt, territoriesFor } from "@/lib/ihealthy-quote";
+import { deathBenefitOf, plansFor, shownAt, territoriesFor } from "@/lib/ihealthy-quote";
 import { iHealthyTable, type IHealthyTable } from "@/lib/ihealthy-table";
 import { baseWords, WORDS } from "@/lib/ihealthy-words";
 import { quotePdfPath } from "@/lib/quote-pdf/link";
 import { baht, one, type QuoteFigures, type Reply } from "../common";
-import { arrangementFor } from "../ihealthy/quote";
+import { NO_DAILY_CASH_EN } from "@/lib/daily-cash-said";
+import { arrangementFor, priceOf } from "../ihealthy/quote";
 import type { HealthSlots } from "../ihealthy/route";
 import {
   FULL_TABLE_EN, HAND_OVER_EN, NO_PRICE_EN, OUT_OF_RANGE_EN, PLAN_BENEFITS_EN, RATES_EXPIRED_EN,
@@ -67,11 +68,8 @@ export function healthQuoteEn(
   const territory = slots.territory && territories.includes(slots.territory)
     ? slots.territory
     : IHEALTHY_OPENING.territory;
-  const v = arrangementFor({ age, sex, plan: chosen.code, territory });
-  const priced = iHealthyPricing(table, {
-    base: v.base, sex, age, sumAssured: v.sumAssured,
-    plan: v.plan, territory: v.territory, coverage: v.coverage,
-  });
+  const v = arrangementFor({ age, sex, plan: chosen.code, territory, noDailyCash: slots.noDailyCash });
+  const priced = priceOf(table, v);
   const facts = iHealthyFacts();
   const standardPlan = table.standard.plan[age - table.ageMin];
   const text = iHealthyQuoteText({
@@ -99,7 +97,7 @@ export function healthQuoteEn(
   const annual = priced?.total.find((m) => m.mode === "annual");
   return {
     messages: [{
-      text,
+      text: slots.noDailyCash ? `This premium is ${NO_DAILY_CASH_EN}.\n\n${text}` : text,
       card: `${chatCardPath(table, v, "en")}&fit=phone`,
       // the same proposal the page prints, printed in English (/api/quote-pdf?…&l=en)
       ...withPdf(quotePdfPath({ kind: "ihealthy", query: queryFrom(table, v), lang: "en" })),
@@ -118,26 +116,22 @@ export function healthQuoteEn(
 }
 
 /** A plan's yearly total in baht, as the Thai menu prices it. */
-function yearly(table: IHealthyTable, age: number, sex: Sex, plan: string): string | undefined {
-  const v = arrangementFor({ age, sex, plan });
-  const priced = iHealthyPricing(table, {
-    base: v.base, sex, age, sumAssured: v.sumAssured,
-    plan, territory: v.territory, coverage: v.coverage,
-  });
+function yearly(table: IHealthyTable, age: number, sex: Sex, plan: string, noDailyCash?: true): string | undefined {
+  const priced = priceOf(table, arrangementFor({ age, sex, plan, noDailyCash }));
   const annual = priced?.total.find((m) => m.mode === "annual");
   return annual ? formatBaht(annual.total) : undefined;
 }
 
-function pricedPlans(table: IHealthyTable, age: number, sex: Sex, codes: string[]) {
+function pricedPlans(table: IHealthyTable, age: number, sex: Sex, codes: string[], noDailyCash?: true) {
   return codes
-    .map((code) => ({ code, amount: yearly(table, age, sex, code) }))
+    .map((code) => ({ code, amount: yearly(table, age, sex, code, noDailyCash) }))
     .filter((row): row is { code: string; amount: string } => row.amount !== undefined);
 }
 
 const lines = (priced: { code: string; amount: string }[]) =>
   priced.map((row) => `${planLabel(row.code)} ${row.amount} THB`).join("\n");
 
-export function healthMenuEn(age: number, sex: Sex, today: Date = new Date(), named?: readonly string[]): Reply {
+export function healthMenuEn(age: number, sex: Sex, today: Date = new Date(), named?: readonly string[], noDailyCash?: true): Reply {
   const table = iHealthyTable(today);
   const no = unpriceable(table, age);
   if (no) return one(no);
@@ -147,12 +141,12 @@ export function healthMenuEn(age: number, sex: Sex, today: Date = new Date(), na
   // the plans asked for by name, when a few were; else the three the adverts sell
   const chosen = named?.filter((code) => sellable.includes(code)) ?? [];
   const codes = chosen.length >= 2 ? order.filter((code) => chosen.includes(code)) : phoneColumns(order, sellable);
-  const priced = pricedPlans(table, age, sex, codes);
+  const priced = pricedPlans(table, age, sex, codes, noDailyCash);
   if (priced.length === 0) return one(NO_PRICE_EN);
 
-  const v = arrangementFor({ age, sex, plan: priced[0].code });
+  const v = arrangementFor({ age, sex, plan: priced[0].code, noDailyCash });
   const inIt = `(Includes the base policy ${baseNameOf(table, v)}, sum assured ${v.sumAssured.toLocaleString("en-US")}, `
-    + "and the daily cash benefit · treatment costs paid as charged on every plan)";
+    + `${noDailyCash ? NO_DAILY_CASH_EN : "and the daily cash benefit"} · treatment costs paid as charged on every plan)`;
   return {
     messages: [{
       text: `${W.sex[sex]}, age ${age} — yearly premium 🏥\n${lines(priced)}\n${inIt}`,
@@ -162,9 +156,9 @@ export function healthMenuEn(age: number, sex: Sex, today: Date = new Date(), na
   };
 }
 
-export function otherPlansEn(age: number, sex: Sex, today: Date = new Date()): Reply {
+export function otherPlansEn(age: number, sex: Sex, today: Date = new Date(), noDailyCash?: true): Reply {
   const table = iHealthyTable(today);
-  if (unpriceable(table, age)) return healthMenuEn(age, sex, today);
+  if (unpriceable(table, age)) return healthMenuEn(age, sex, today, undefined, noDailyCash);
 
   const sellable = plansFor(table, age).map((p) => p.code);
   const order = table.plans.map((p) => p.code);
@@ -176,15 +170,15 @@ export function otherPlansEn(age: number, sex: Sex, today: Date = new Date()): R
       replies: sellable.map(planLabel),
     };
   }
-  const priced = pricedPlans(table, age, sex, rest);
+  const priced = pricedPlans(table, age, sex, rest, noDailyCash);
   return {
-    ...one(`${priced.length} more plans, yearly premium:\n${lines(priced)}`),
+    ...one(`${priced.length} more plans, yearly premium${noDailyCash ? ` ${NO_DAILY_CASH_EN}` : ""}:\n${lines(priced)}`),
     replies: priced.map((row) => planLabel(row.code)),
   };
 }
 
-export function cheaperEn(age: number, sex: Sex, plan?: string): Reply {
-  if (!plan) return healthMenuEn(age, sex);
+export function cheaperEn(age: number, sex: Sex, plan?: string, noDailyCash?: true): Reply {
+  if (!plan) return healthMenuEn(age, sex, new Date(), undefined, noDailyCash);
   const table = iHealthyTable();
   const sellable = plansFor(table, age).map((p) => p.code);
   const below = sellable.slice(0, sellable.indexOf(plan));
@@ -226,7 +220,7 @@ export function fullTableEn(slots: HealthSlots & { age: number; sex: Sex }): Rep
   const sellable = plansFor(table, slots.age).map((p) => p.code);
   const plan = slots.plan && sellable.includes(slots.plan) ? slots.plan : sellable[sellable.length - 1];
   const query = queryFrom(table, arrangementFor({
-    age: slots.age, sex: slots.sex, plan, territory: slots.territory,
+    age: slots.age, sex: slots.sex, plan, territory: slots.territory, noDailyCash: slots.noDailyCash,
   }));
   return {
     messages: [{ text: FULL_TABLE_EN, file: quotePdfPath({ kind: "ihealthy", query, lang: "en" }) }],

@@ -8,6 +8,7 @@ import { cancels } from "@/lib/line/clip-order";
 import { answerPremiumChat, isButton, makeQuote, quoteLines } from "@/lib/line/premium-chat";
 import { say, withButtons } from "@/lib/line/premium-cards";
 import { asksTheBot, comparesAll, planKindIn, quoteNeed, readQuote, startsQuote, type QuoteDraft } from "@/lib/line/premium-read";
+import { dailyCashSaid } from "@/lib/daily-cash-said";
 import type { Assisted } from "@/lib/line/quote-store";
 import { answerAccount } from "@/lib/line/talk-account";
 import { figuresIn, judged, strangers, type Line } from "@/lib/line/talk-check";
@@ -148,6 +149,8 @@ export function withWords(words: string | null, messages: LineMessage[]): LineMe
 /** words the rules read whole need no AI to be understood: a button, a cancel, "หญิง 42", "LP ชาย 35 ทุน 1 ล้าน" */
 export function plainEnough(text: string, quote: QuoteDraft | null): boolean {
   if (isButton(text) || (quote && cancels(text))) return true;
+  // "ตัดค่าชดเชยได้ไหม" over a health quote: the quote again without it, not a question about the plan
+  if (quote?.product === "IHEALTHY" && Array.from(text).length <= 34 && dailyCashSaid(text) !== undefined && !asksTheBot(text)) return true;
   if (Array.from(text).length > 34 || /ไหม|มั้ย|ทำไม|ยังไง|อย่างไร|ล่ะ|เหรอ|หรอ|อะไร|\?/.test(text) || asksTheBot(text)) return false;
   if (comparesAll(text)) return true;
   if (quote && readQuote(quote, text, quoteNeed(quote)).took) return true;

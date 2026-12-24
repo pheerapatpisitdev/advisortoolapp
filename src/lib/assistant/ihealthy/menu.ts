@@ -3,11 +3,12 @@ import type { Sex } from "@/calc/types";
 import { planLabel } from "@/lib/ihealthy-facts";
 import { chatTableQuery } from "@/lib/ihealthy-short-link";
 import { phoneColumns } from "@/lib/ihealthy-phone";
-import { iHealthyPricing, plansFor } from "@/lib/ihealthy-quote";
+import { plansFor } from "@/lib/ihealthy-quote";
 import { iHealthyTable, type IHealthyTable } from "@/lib/ihealthy-table";
 import type { IHealthyInitial } from "@/lib/ihealthy-choice";
 import { one, type Reply } from "../common";
-import { HEALTH_HAND_OVER, arrangementFor } from "./quote";
+import { NO_DAILY_CASH } from "@/lib/daily-cash-said";
+import { HEALTH_HAND_OVER, arrangementFor, priceOf } from "./quote";
 
 const SEX_WORD: Record<Sex, string> = { M: "ชาย", F: "หญิง" };
 
@@ -18,12 +19,8 @@ const SEX_WORD: Record<Sex, string> = { M: "ชาย", F: "หญิง" };
  * refuses a monthly instalment under its own floor — and a menu with a gap in it reads as a
  * plan that cannot be bought.
  */
-function yearly(table: IHealthyTable, age: number, sex: Sex, plan: string): string | undefined {
-  const v = arrangementFor({ age, sex, plan });
-  const priced = iHealthyPricing(table, {
-    base: v.base, sex, age, sumAssured: v.sumAssured,
-    plan, territory: v.territory, coverage: v.coverage,
-  });
+function yearly(table: IHealthyTable, age: number, sex: Sex, plan: string, noDailyCash?: true): string | undefined {
+  const priced = priceOf(table, arrangementFor({ age, sex, plan, noDailyCash }));
   const annual = priced?.total.find((m) => m.mode === "annual");
   return annual ? formatBaht(annual.total) : undefined;
 }
@@ -40,13 +37,13 @@ function whatIsInIt(table: IHealthyTable, v: IHealthyInitial): string {
   const base = table.bases.find((b) => b.variant === v.base);
   const name = base ? `${base.label} ` : "";
   return `(รวมสัญญาหลัก ${name}ทุน ${v.sumAssured.toLocaleString("en-US")}`
-    + " กับค่าชดเชยรายวันแล้ว · ค่ารักษาที่เหลือจ่ายตามจริงทุกแผน)";
+    + (v.riders?.length === 0 ? `แล้ว ${NO_DAILY_CASH}` : " กับค่าชดเชยรายวันแล้ว") + " · ค่ารักษาที่เหลือจ่ายตามจริงทุกแผน)";
 }
 
 /** Priced, in the sheet's order, dropping any the engine has no figure for. */
-function pricedPlans(table: IHealthyTable, age: number, sex: Sex, codes: string[]) {
+function pricedPlans(table: IHealthyTable, age: number, sex: Sex, codes: string[], noDailyCash?: true) {
   return codes
-    .map((code) => ({ code, amount: yearly(table, age, sex, code) }))
+    .map((code) => ({ code, amount: yearly(table, age, sex, code, noDailyCash) }))
     .filter((row): row is { code: string; amount: string } => row.amount !== undefined);
 }
 
@@ -61,7 +58,7 @@ function lines(priced: { code: string; amount: string }[]): string {
  * is something a customer compares, and they compare it on a phone — so the picture carries
  * the three the sales page shows on one, and the buttons under it are those three by name.
  */
-export function healthMenu(age: number, sex: Sex, today: Date = new Date(), named?: readonly string[]): Reply {
+export function healthMenu(age: number, sex: Sex, today: Date = new Date(), named?: readonly string[], noDailyCash?: true): Reply {
   const table = iHealthyTable(today);
   if (age < table.ageMin || age > table.ageMax) {
     return one(`ไอเฮลท์ตี้ อัลตร้า รับประกันอายุ ${table.ageMin}-${table.ageMax} ปีครับ อายุ ${age} ปีอยู่นอกช่วงนี้ ${HEALTH_HAND_OVER}`);
@@ -75,7 +72,7 @@ export function healthMenu(age: number, sex: Sex, today: Date = new Date(), name
   // the plans asked for by name, when a few were (`plansNamedIn`); else the three the adverts sell
   const chosen = named?.filter((code) => sellable.includes(code)) ?? [];
   const codes = chosen.length >= 2 ? order.filter((code) => chosen.includes(code)) : phoneColumns(order, sellable);
-  const priced = pricedPlans(table, age, sex, codes);
+  const priced = pricedPlans(table, age, sex, codes, noDailyCash);
 
   if (priced.length === 0) {
     return one(`ตอนนี้ยังคิดราคาให้ไม่ได้ครับ ${HEALTH_HAND_OVER}`);
@@ -83,7 +80,7 @@ export function healthMenu(age: number, sex: Sex, today: Date = new Date(), name
 
   // the picture opens on the first of them; nothing is highlighted, so which one only decides
   // the arrangement the table is priced from, and all of them share it
-  const v = arrangementFor({ age, sex, plan: priced[0].code });
+  const v = arrangementFor({ age, sex, plan: priced[0].code, noDailyCash });
   return {
     messages: [{
       text: `${SEX_WORD[sex]} ${age} ปี เบี้ยรวมต่อปีครับ 🏥\n${lines(priced)}\n${whatIsInIt(table, v)}`,
@@ -100,9 +97,9 @@ export function healthMenu(age: number, sex: Sex, today: Date = new Date(), name
  * customer who asks what else there is gets them rather than a shrug — and an age that has no
  * others is told that in one line instead of being shown an empty list.
  */
-export function otherPlansReply(age: number, sex: Sex, today: Date = new Date()): Reply {
+export function otherPlansReply(age: number, sex: Sex, today: Date = new Date(), noDailyCash?: true): Reply {
   const table = iHealthyTable(today);
-  if (age < table.ageMin || age > table.ageMax || table.expired) return healthMenu(age, sex, today);
+  if (age < table.ageMin || age > table.ageMax || table.expired) return healthMenu(age, sex, today, undefined, noDailyCash);
 
   const sellable = plansFor(table, age).map((p) => p.code);
   const order = table.plans.map((p) => p.code);
@@ -118,9 +115,9 @@ export function otherPlansReply(age: number, sex: Sex, today: Date = new Date())
   }
 
   // counted rather than written: how many are left over is the rate table's answer, not ours
-  const priced = pricedPlans(table, age, sex, rest);
+  const priced = pricedPlans(table, age, sex, rest, noDailyCash);
   return {
-    ...one(`อีก ${priced.length} แผนที่มีครับ เบี้ยรวมต่อปี\n${lines(priced)}`),
+    ...one(`อีก ${priced.length} แผนที่มีครับ เบี้ยรวมต่อปี${noDailyCash ? ` ${NO_DAILY_CASH}` : ""}\n${lines(priced)}`),
     replies: priced.map((row) => planLabel(row.code)),
   };
 }

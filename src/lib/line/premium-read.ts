@@ -1,4 +1,5 @@
 import { ageAlone, ageIn, budgetIn, coverIn, peopleIn, saysUnwell, sexIn } from "@/lib/assistant/common";
+import { dailyCashSaid } from "@/lib/daily-cash-said";
 import { iHealthyCard } from "@/lib/ihealthy-card";
 import { customerIn, ihPlanIn, productIn, sumIn, tierIn, type OrderProduct } from "@/lib/line/clip-order";
 import { thaiNumbers } from "@/lib/line/thai-numbers";
@@ -22,6 +23,8 @@ export interface QuoteDraft {
   variant?: string;
   /** iHealthy's plan code */
   plan?: string;
+  /** iHealthy without the daily cash every quote carries: only when it was said (daily-cash-said.ts) */
+  noDailyCash?: true;
   /** มรดก: millions the family receives */
   tier?: number;
   /** what the customer can pay, in place of a sum or a plan */
@@ -213,6 +216,9 @@ export function readQuote(d: QuoteDraft, raw: string, asked: QuoteNeed | null, n
   const budget = budgetSaid(text, !answersPerson && (asked === "sum" || asked === "tier" || asked === "plan"));
   const product = out.product;
   if (product === "IHEALTHY") {
+    const cash = dailyCashSaid(text);
+    if (cash === false) out.noDailyCash = true;
+    else if (cash) delete out.noDailyCash;
     const plan = ihPlanIn(text, asked === "plan") ?? planEnd(text, out.age);
     if (plan) { out.plan = plan; delete out.budget; }
     else if (budget && !(asked === "plan" && budget.baht < 300)) { out.budget = budget; delete out.plan; }

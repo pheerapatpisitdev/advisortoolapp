@@ -6,6 +6,7 @@ import { iHealthyCard } from "@/lib/ihealthy-card";
 import { iHealthyTable } from "@/lib/ihealthy-table";
 import { withCustomerName } from "@/lib/customer-name";
 import { CARD_GREY as GREY } from "@/lib/line/chat-looks";
+import { NO_DAILY_CASH, NO_DAILY_CASH_SETUP } from "@/lib/daily-cash-said";
 import type { LineMessage } from "@/lib/line/client";
 import { PLAN_NAMES, type OrderProduct } from "@/lib/line/clip-order";
 import { healthPlans, SAY, type QuoteDraft, type QuoteNeed } from "@/lib/line/premium-read";
@@ -131,6 +132,8 @@ export function answerRows(facts: QuoteVideoFacts, input: VideoInput): [string, 
 /** what a premium is not: a first year's where it rises, and the company's to accept */
 export function answerNotes(facts: QuoteVideoFacts, unwell: boolean): string[] {
   const notes: string[] = [];
+  // said whenever it is not on the quote: taken off, or an age it is not sold at
+  if (facts.product === "IHEALTHY" && facts.includes && !facts.includes.includes("ค่าชดเชยรายวัน")) notes.push(NO_DAILY_CASH);
   if (facts.product === "IHEALTHY") notes.push(facts.priceNotes.at(-1) ?? "");
   if (facts.product === "LEGACY") notes.push("เบี้ยปีแรก ส่วนโรคร้ายแรงปรับตามอายุในปีถัดไป");
   if (unwell) notes.push("มีโรคประจำตัว บริษัทเป็นผู้พิจารณา เบี้ยอาจต่างจากนี้");
@@ -185,8 +188,8 @@ export function answerCard(d: QuoteDraft, input: VideoInput, facts: QuoteVideoFa
 export interface PlanPrice { code: string; no: number; name: string; ceiling: string; month?: string; year?: string }
 
 /** what each plan this age can buy costs, by the page's own card */
-export function healthPrices(age: number, sex: "M" | "F", today: Date = new Date()): PlanPrice[] {
-  const card = iHealthyCard(setupQuery({ age, sex }), today);
+export function healthPrices(age: number, sex: "M" | "F", today: Date = new Date(), setup?: string): PlanPrice[] {
+  const card = iHealthyCard(setupQuery({ age, sex, setup }), today);
   const codes = iHealthyPlanCodes();
   const cell = (label: string, i: number) => {
     const t = card.premiumRows.find((r) => r.label === label)?.cells[i]?.text;
@@ -200,17 +203,18 @@ export function healthPrices(age: number, sex: "M" | "F", today: Date = new Date
 }
 
 /** the arrangement every iHealthy link of this chat is of: the page's own defaults for this person */
-const healthInitial = (v: { age: number; sex: "M" | "F"; plan?: string }) => {
+const healthInitial = (v: { age: number; sex: "M" | "F"; plan?: string; setup?: string }) => {
   const table = iHealthyTable();
   return { table, v: initialFrom(table, Object.fromEntries(setupQuery(v))) };
 };
 
 /** เทียบทั้ง 6 แผน: the plans as a list to pick from, then the comparison picture the customers' bot sends, with every plan in it */
 export function compareMessages(d: QuoteDraft & { age: number; sex: "M" | "F" }): LineMessage[] | string {
-  const plans = healthPrices(d.age, d.sex);
+  const setup = d.noDailyCash ? NO_DAILY_CASH_SETUP : undefined;
+  const plans = healthPrices(d.age, d.sex, new Date(), setup);
   if (!plans.length) return `iHealthy Ultra ยังคิดเบี้ยอายุ ${d.age} ไม่ได้ครับ ลองแบบอื่นได้เลย`;
   const monthly = plans.every((p) => p.month);
-  const { table, v } = healthInitial({ age: d.age, sex: d.sex, plan: plans[0].code });
+  const { table, v } = healthInitial({ age: d.age, sex: d.sex, plan: plans[0].code, setup });
   const all = healthPlans().length;
   const picture = siteUrl(`/api/ihealthy-card/table?${chatTableQuery(table, v)}&fit=phone&${new URLSearchParams({ plans: plans.map((p) => p.code).join(",") })}`);
   const list: LineMessage = {
@@ -239,7 +243,7 @@ export function compareMessages(d: QuoteDraft & { age: number; sex: "M" | "F" })
               ],
             },
           ]),
-          line(`${plans.length < all ? `อายุนี้ซื้อได้ ${plans.length} จาก ${all} แผน · ` : ""}เบี้ยปีแรก ปีต่อไปคิดตามอายุ · แตะแผนเพื่อดูรายละเอียด`, { size: "xxs", color: GREY, margin: "md" }),
+          line(`${plans.length < all ? `อายุนี้ซื้อได้ ${plans.length} จาก ${all} แผน · ` : ""}${setup ? `${NO_DAILY_CASH} · ` : ""}เบี้ยปีแรก ปีต่อไปคิดตามอายุ · แตะแผนเพื่อดูรายละเอียด`, { size: "xxs", color: GREY, margin: "md" }),
         ],
       },
       footer: {
@@ -295,7 +299,7 @@ export function clipWords(input: VideoInput, customer?: string): string {
   const v = input as Priced;
   // the person first: in "แผน 3 หญิง 35" the plan's number stands beside the sex and reads as an age
   const who = `${SEX[v.sex]} ${v.age}${customer ? ` คุณ${customer}` : ""}`;
-  if (v.product === "IHEALTHY") return `คลิป iHealthy ${who} แผน ${iHealthyPlanCodes().indexOf(v.plan) + 1}`;
+  if (v.product === "IHEALTHY") return `คลิป iHealthy ${who} แผน ${iHealthyPlanCodes().indexOf(v.plan) + 1}${v.setup === NO_DAILY_CASH_SETUP ? " ไม่เอาค่าชดเชย" : ""}`;
   if (v.product === "LEGACY") return `คลิป มรดก ${who} ${v.tier} ล้าน`;
   const years = Number(/\d+/.exec(v.variant)?.[0]);
   return `คลิป ${PLAN_NAMES[kindOf(v)]} ${who} ทุน ${baht(v.sumAssured)} จ่าย ${years} ปี`;

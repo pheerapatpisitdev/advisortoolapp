@@ -1,3 +1,4 @@
+import { NO_DAILY_CASH_SETUP } from "@/lib/daily-cash-said";
 import { cleanCustomerName, NAME_KEY } from "@/lib/customer-name";
 import { FANCY, type FancyLook } from "@/lib/line/chat-looks";
 import { answerNotes, answerRows, answerTitle, mainPrice, personWords } from "@/lib/line/premium-cards";
@@ -57,14 +58,14 @@ export const BG_FOLDER = "line-quote";
 export const bgPath = (bg: string): string | null => (BG.test(bg) ? `${BG_FOLDER}/${bg}` : null);
 
 export interface FancyAsk { input: VideoInput; look: FancyLook; bg?: string; customer?: string; agent?: string; phone?: string; hide?: PayMode[]; small?: boolean }
-export const FANCY_KEYS = ["p", "sex", "age", "sum", "variant", "plan", "tier", "look", "bg", "by", "tel", "hide", "fit", "v", NAME_KEY] as const;
+export const FANCY_KEYS = ["p", "sex", "age", "sum", "variant", "plan", "cash", "tier", "look", "bg", "by", "tel", "hide", "fit", "v", NAME_KEY] as const;
 /** bumped when the drawing changes, so an old copy is not served */
 const FANCY_REVISION = 1;
 
 export function fancyUrl(a: FancyAsk): string {
-  const v = a.input as VideoInput & { sex: "M" | "F"; age: number; sumAssured?: number; variant?: string; plan?: string; tier?: number };
+  const v = a.input as VideoInput & { sex: "M" | "F"; age: number; sumAssured?: number; variant?: string; plan?: string; tier?: number; setup?: string };
   const q = new URLSearchParams({ p: v.product ?? "LIFEPROTECT", sex: v.sex, age: String(v.age) });
-  if (v.product === "IHEALTHY") q.set("plan", v.plan!);
+  if (v.product === "IHEALTHY") { q.set("plan", v.plan!); if (v.setup === NO_DAILY_CASH_SETUP) q.set("cash", "0"); }
   else if (v.product === "LEGACY") q.set("tier", String(v.tier));
   else { q.set("sum", String(v.sumAssured)); q.set("variant", v.variant!); }
   q.set("look", a.look);
@@ -88,7 +89,7 @@ export function fancyFrom(q: URLSearchParams): FancyAsk | null {
   const sex = q.get("sex");
   const base = { sex: sex as "M" | "F", age: Number(q.get("age") || NaN), style: "classic" as const, length: "full" as const };
   const p = q.get("p");
-  const raw = p === "IHEALTHY" ? { ...base, product: p, plan: q.get("plan") ?? "", compare: [] }
+  const raw = p === "IHEALTHY" ? { ...base, product: p, plan: q.get("plan") ?? "", compare: [], ...(q.get("cash") === "0" ? { setup: NO_DAILY_CASH_SETUP } : {}) }
     : p === "LEGACY" ? { ...base, product: p, tier: Number(q.get("tier")) }
       : p === "LIFEPROTECT" || p === "ISHIELD" ? { ...base, product: p, sumAssured: Number(q.get("sum")), variant: q.get("variant") ?? "" } : null;
   if (!raw) return null;

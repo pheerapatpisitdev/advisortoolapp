@@ -53,7 +53,7 @@ const { answerPremiumChat, premiumFirst } = await import("@/lib/line/premium-cha
 const { plainClipOrder } = await import("@/lib/line/plain-clip");
 const { assistedAgent } = await import("@/lib/line/quote-store");
 const { healthPrices } = await import("@/lib/line/premium-cards");
-const { startsOrder, need, withMessage } = await import("@/lib/line/clip-order");
+const { startsOrder, need, withMessage, inputOf } = await import("@/lib/line/clip-order");
 const { fancyFacts, fancyFrom, fancyUrl, backgroundPrompt } = await import("@/lib/line/fancy-quote");
 const { checkedRead } = await import("@/lib/line/premium-ai");
 
@@ -284,5 +284,50 @@ describe("every age", () => {
       const said = await say(`iHealthy ${sex === "F" ? "หญิง" : "ชาย"} ${age} แผน ${p.no}`);
       expect(said![0].altText).toContain(p.month ? `เดือนละ ${p.month} บาท` : `ปีละ ${p.year} บาท`);
     }
+  });
+});
+
+/** the daily cash stays on every quote until it is said it is not wanted (owner, 2026-12-24) */
+describe("ไม่เอาค่าชดเชย", () => {
+  const YEAR = "22,610 บาท";
+  it("is on the quote when nothing is said, iHealthy Ultra alone included", async () => {
+    const said = await say("iHealthy Ultra อย่างเดียว หญิง 35 แผน 2");
+    expect(words(said)).toContain("23,910 บาท");
+    expect(words(said)).not.toContain("ไม่รวมค่าชดเชยรายวัน");
+  });
+  it("comes off the quote on the table, stays off for the next plan and person, and goes back on when asked", async () => {
+    await say("iHealthy หญิง 35 แผน 2");
+    const off = await say("ไม่เอาค่าชดเชย");
+    expect(off![0].altText).toContain("Bronze หญิง 35");
+    expect(words(off)).toContain(YEAR);
+    expect(words(off)).toContain("ไม่รวมค่าชดเชยรายวัน");
+    expect(words(await say("แผน 3"))).toContain("34,510 บาท");
+    const list = await say("ลองแผนอื่น");
+    expect(words(list)).toContain("ไม่รวมค่าชดเชยรายวัน");
+    expect(new URL(list![1].originalContentUrl!).searchParams.get("r")).toBe("");
+    await say("แผน 2");
+    expect(words(await say("ใส่ค่าชดเชยกลับมา"))).toContain("23,910 บาท");
+    expect(chat).not.toHaveBeenCalled();
+  });
+  it("said in the first message; the picture, the PDF, the page, the pretty picture and the clip are of the same quote", async () => {
+    expect(words(await say("เบี้ยสุขภาพ หญิง 35 แผน 2 ไม่เอาชดเชย"))).toContain(YEAR);
+    const files = await say("ขอรูปใบเสนอ");
+    expect(new URL(files![0].originalContentUrl!).searchParams.get("r")).toBe("");
+    expect(words(files)).toMatch(/quote-pdf\?[^"]*[?&]r=(?:&|")/);
+    expect(words(files)).toContain("คลิป iHealthy หญิง 35 แผน 2 ไม่เอาค่าชดเชย");
+    const url = new URL(fancyUrl({ input: { product: "IHEALTHY", sex: "F", age: 35, plan: "BRONZE", compare: [], setup: "r=" }, look: "emerald" }));
+    expect(url.searchParams.get("cash")).toBe("0");
+    expect(JSON.stringify(fancyFacts(fancyFrom(url.searchParams)!))).toContain(YEAR);
+    const order = withMessage({ style: "classic", at: "" }, "คลิป iHealthy หญิง 35 แผน 2 ไม่เอาค่าชดเชย", null);
+    expect(inputOf(order)).toMatchObject({ plan: "BRONZE", setup: "r=" });
+    // ordered in plain words with a budget, or from the quote on the table
+    const spoken = await plainClipOrder("ทำคลิปสุขภาพหญิง 35 งบปีละ 23,000 ไม่เอาชดเชย", (await assistedAgent(USER))!);
+    expect(spoken).toContain("แผน 2");
+    expect(inputOf(withMessage({ style: "classic", at: "" }, spoken, null))).toMatchObject({ plan: "BRONZE", setup: "r=" });
+  });
+  it("a budget buys the plan it buys without it", async () => {
+    const said = await say("หญิง 35 สุขภาพ งบปีละ 23,000 ไม่เอาชดเชย");
+    expect(said![0].altText).toContain("Bronze");
+    expect((await say("ใส่ค่าชดเชยด้วย"))![0].altText).toContain("Smart");
   });
 });

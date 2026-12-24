@@ -1,4 +1,5 @@
 import type { AnySlots, WithPdf } from "@/lib/assistant/slots";
+import { NO_DAILY_CASH_SETUP } from "@/lib/daily-cash-said";
 import { EXTERNAL_BROWSER } from "@/lib/quote-pdf/link";
 import { VIDEO_PAGE, videoStartHref, type VideoStart } from "@/lib/quote-video/link";
 import { siteUrl } from "@/lib/site-url";
@@ -38,7 +39,7 @@ export function videoStartOfChat(slots: WithPdf<AnySlots> | null | undefined): V
     }
     case "ihealthy": {
       const s = slots as Extract<AnySlots, { product: "ihealthy" }>;
-      return { product: "IHEALTHY", ...person, ...(s.plan ? { plan: s.plan } : {}) };
+      return { product: "IHEALTHY", ...person, ...(s.plan ? { plan: s.plan } : {}), ...(s.noDailyCash ? { setup: NO_DAILY_CASH_SETUP } : {}) };
     }
     case "legacy": {
       const s = slots as Extract<AnySlots, { product: "legacy" }>;

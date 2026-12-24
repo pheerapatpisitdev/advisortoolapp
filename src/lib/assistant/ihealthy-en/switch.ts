@@ -57,7 +57,7 @@ function lead(reply: Reply, first: string): Reply {
 function premiumEn(known: HealthSlots): Reply {
   const { age, sex, plan } = known;
   if (age !== undefined && sex !== undefined) {
-    return plan ? healthQuoteEn({ ...known, age, sex: sex as Sex, plan }) : healthMenuEn(age, sex as Sex);
+    return plan ? healthQuoteEn({ ...known, age, sex: sex as Sex, plan }) : healthMenuEn(age, sex as Sex, new Date(), undefined, known.noDailyCash);
   }
   if (age !== undefined) return one(ASK_SEX_EN);
   if (sex !== undefined) return one(ASK_AGE_EN);
@@ -80,7 +80,7 @@ function drawnUp(asked: string, before: HealthSlots, known: HealthSlots): Reply 
   if (age === undefined || sex === undefined) return undefined;
   const who = { ...known, age, sex: sex as Sex };
   const moved = age !== before.age || sex !== before.sex || plan !== before.plan;
-  const premium = moved ? (plan ? healthQuoteEn({ ...who, plan }) : healthMenuEn(age, sex as Sex)) : undefined;
+  const premium = moved ? (plan ? healthQuoteEn({ ...who, plan }) : healthMenuEn(age, sex as Sex, new Date(), undefined, known.noDailyCash)) : undefined;
   if (!asksFullTable(asked)) return premium;
   const table = fullTableEn(who);
   if (!premium) return table;
@@ -111,7 +111,7 @@ function toThai(stored: HealthSlots, memory: PdfMemory | undefined): AnyAnswer {
   if (age === undefined || sex === undefined) {
     return { ...askWhich(SWITCHED_TH), slots: { product: "undecided", ...(age !== undefined ? { age } : {}), ...(sex ? { sex: sex as "M" | "F" } : {}) } };
   }
-  const reply = plan ? healthQuote({ ...known, age, sex: sex as Sex, plan }) : healthMenu(age, sex as Sex);
+  const reply = plan ? healthQuote({ ...known, age, sex: sex as Sex, plan }) : healthMenu(age, sex as Sex, new Date(), undefined, known.noDailyCash);
   return withPdfOffer({ ...lead(reply, SWITCHED_TH), slots: known }, memory);
 }
 

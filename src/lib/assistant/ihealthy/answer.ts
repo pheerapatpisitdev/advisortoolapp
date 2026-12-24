@@ -12,7 +12,8 @@ import {
   peopleIn, recentTurns, saysFormDone, sexIn, spoken, stallReply, stalls, wantsToBuy, type Reply,
 } from "../common";
 import { CHOOSE_HEALTH } from "../choose";
-import { healthFaqAnswer } from "./faq";
+import { dailyCashSaid } from "@/lib/daily-cash-said";
+import { FAQ, healthFaqAnswer } from "./faq";
 import { hospitalReply } from "../hospitals";
 import { healthMenu, otherPlansReply } from "./menu";
 import { HEALTH_PLAN_INFO_SYSTEM, HEALTH_SMALL_TALK_SYSTEM, healthFactsFor } from "./prompts";
@@ -20,7 +21,7 @@ import {
   HEALTH_HAND_OVER, SEE_OTHER_PLANS, THIS_PLAN_BENEFITS, arrangementFor, hasHealthQuote, healthQuote,
 } from "./quote";
 import {
-  asksForPicture, asksFullTable, asksOtherPlans, asksShareOfBill, planNamedIn, routeHealth, territoryNamedIn,
+  asksForPicture, withDailyCash, asksFullTable, asksOtherPlans, asksShareOfBill, planNamedIn, routeHealth, territoryNamedIn,
   plansNamedIn, type HealthSlots,
 } from "./route";
 
@@ -58,6 +59,36 @@ function lastAsked(history: ChatMessage[]): string {
 }
 
 /**
+ * "ไม่เอาค่าชดเชย", "ตัดชดเชยออก": the daily cash every quote carries, taken off or put back (owner, 2026-12-24: kept on
+ * until the customer says they do not want it). Priced again at once, without a model. A question asked in the same
+ * message is answered first, the usual way, and the next quote is priced without it all the same.
+ */
+function dailyCashTurn(asked: string, known: HealthSlots, quoted: boolean): HealthAnswer | undefined {
+  if (wantsToBuy(asked, quoted) || asksAboutCompany(asked) || asksShareOfBill(asked) || asksFullTable(asked)) return undefined;
+  // "รายเดือนเท่าไหร่" beside it asks for the premium, which the quote gives
+  const asks = FAQ.find((e) => e.match.test(asked))?.key;
+  if (asks && asks !== "monthly") return undefined;
+  const pair = peopleIn(asked)[0];
+  const age = ageIn(asked) ?? pair?.age ?? known.age;
+  const sex = sexIn(asked) ?? pair?.sex ?? known.sex;
+  const plan = planNamedIn(asked) ?? known.plan;
+  const territory = territoryNamedIn(asked) ?? known.territory;
+  const slots: HealthSlots = {
+    ...known, intent: "quote",
+    ...(age !== undefined ? { age } : {}), ...(sex ? { sex } : {}), ...(plan ? { plan } : {}), ...(territory ? { territory } : {}),
+  };
+  if (age === undefined || sex === undefined) {
+    const kept = known.noDailyCash ? "ได้ครับ ไม่ใส่ค่าชดเชยรายวันให้\n" : "ได้ครับ ใส่ค่าชดเชยรายวันให้\n";
+    return { ...one(`${kept}${askForMissing(slots)}`), slots };
+  }
+  const several = plansNamedIn(asked);
+  if (several.length >= 2 || !plan) {
+    return { ...healthMenu(age, sex, new Date(), several, slots.noDailyCash), slots };
+  }
+  return { ...healthQuote({ ...slots, age, sex, plan }), slots };
+}
+
+/**
  * The health brain.
  *
  * Everything answerable from the engine or from a written sentence is answered before a model
@@ -65,15 +96,20 @@ function lastAsked(history: ChatMessage[]): string {
  * checks below is the whole of that guarantee.
  */
 export async function answerHealth(
-  history: ChatMessage[], previous: HealthSlots | null,
+  history: ChatMessage[], stored: HealthSlots | null,
 ): Promise<HealthAnswer> {
   const asked = lastAsked(history);
+  const previous = withDailyCash(stored, dailyCashSaid(asked));
   const known: HealthSlots = { ...(previous ?? { product: "ihealthy", intent: "other" }) };
   // asked last turn which province; the question holds for this message only
   const awaitingProvince = known.hospitalAsked === true;
   delete known.hospitalAsked;
   const quoted = hasHealthQuote(known);
 
+  if (known.noDailyCash !== stored?.noDailyCash || dailyCashSaid(asked) === false) {
+    const turn = dailyCashTurn(asked, known, quoted);
+    if (turn) return turn;
+  }
   // leaving to think it over needs no model and changes nothing the bot knows
   if (stalls(asked)) return { ...one(stallReply(quoted)), slots: known };
   // the form is out and they say it is filled in: the agent takes it from here
@@ -105,7 +141,7 @@ export async function answerHealth(
    */
   if (asked === CHOOSE_HEALTH) {
     return known.age !== undefined && known.sex !== undefined
-      ? { ...healthMenu(known.age, known.sex), slots: known }
+      ? { ...healthMenu(known.age, known.sex, new Date(), undefined, known.noDailyCash), slots: known }
       : { ...one(askForMissing(known)), slots: known };
   }
 
@@ -126,7 +162,7 @@ export async function answerHealth(
     const age = ageIn(asked) ?? pair?.age ?? known.age;
     const sex = sexIn(asked) ?? pair?.sex ?? known.sex;
     if (age !== undefined && sex !== undefined) {
-      return { ...healthMenu(age, sex, new Date(), several), slots: { ...known, age, sex } };
+      return { ...healthMenu(age, sex, new Date(), several, known.noDailyCash), slots: { ...known, age, sex } };
     }
   }
 
@@ -143,12 +179,12 @@ export async function answerHealth(
     if (asksForPicture(asked)) {
       return known.plan
         ? { ...healthQuote({ ...who, plan: known.plan }), slots: known }
-        : { ...healthMenu(who.age, who.sex), slots: known };
+        : { ...healthMenu(who.age, who.sex, new Date(), undefined, who.noDailyCash), slots: known };
     }
     if (asksOtherPlans(asked) || asked === SEE_OTHER_PLANS) {
-      return { ...otherPlansReply(who.age, who.sex), slots: known };
+      return { ...otherPlansReply(who.age, who.sex, new Date(), who.noDailyCash), slots: known };
     }
-    if (asksCheaper(asked)) return { ...cheaper(who.age, who.sex, known.plan), slots: known };
+    if (asksCheaper(asked)) return { ...cheaper(who.age, who.sex, known.plan, who.noDailyCash), slots: known };
     // a territory named while a plan is on the table either re-prices it or is turned down
     const wanted = territoryNamedIn(asked);
     if (wanted && known.plan) return territoryAnswer({ ...who, plan: known.plan }, wanted);
@@ -182,7 +218,7 @@ export async function answerHealth(
     }
     return { ...(await planInfo(history, slots)), slots };
   }
-  if (slots.intent === "quote") return { ...healthMenu(slots.age, slots.sex), slots };
+  if (slots.intent === "quote") return { ...healthMenu(slots.age, slots.sex, new Date(), undefined, slots.noDailyCash), slots };
   return { ...(await smallTalk(history, slots)), slots };
 }
 
@@ -193,8 +229,8 @@ export async function answerHealth(
  * back — what is left after that is the two ways of sharing the bill, which is what this says
  * instead.
  */
-function cheaper(age: number, sex: Sex, plan?: string): Reply {
-  if (!plan) return healthMenu(age, sex);
+function cheaper(age: number, sex: Sex, plan?: string, noDailyCash?: true): Reply {
+  if (!plan) return healthMenu(age, sex, new Date(), undefined, noDailyCash);
   const table = iHealthyTable();
   const sellable = plansFor(table, age).map((p) => p.code);
   const below = sellable.slice(0, sellable.indexOf(plan));
@@ -241,7 +277,7 @@ function fullTable(slots: HealthSlots & { age: number; sex: Sex }): Reply {
   const sellable = plansFor(table, slots.age).map((p) => p.code);
   const plan = slots.plan && sellable.includes(slots.plan) ? slots.plan : sellable[sellable.length - 1];
   const query = queryFrom(table, arrangementFor({
-    age: slots.age, sex: slots.sex, plan, territory: slots.territory,
+    age: slots.age, sex: slots.sex, plan, territory: slots.territory, noDailyCash: slots.noDailyCash,
   }));
   return {
     messages: [

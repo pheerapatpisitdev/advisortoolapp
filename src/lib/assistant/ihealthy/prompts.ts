@@ -4,10 +4,10 @@ import {
   benefitValue, iHealthyFacts, isHeading, planLabel, type BenefitRow,
 } from "@/lib/ihealthy-facts";
 import { PHONE_ROW_LABEL, phoneColumns } from "@/lib/ihealthy-phone";
-import { iHealthyPricing, plansFor } from "@/lib/ihealthy-quote";
+import { plansFor } from "@/lib/ihealthy-quote";
 import { iHealthyTable } from "@/lib/ihealthy-table";
 import { VOICE, addressLine } from "../prompts";
-import { arrangementFor } from "./quote";
+import { arrangementFor, priceOf } from "./quote";
 import type { HealthSlots } from "./route";
 
 /**
@@ -142,6 +142,7 @@ function known(slots: HealthSlots, today: Date): string {
   if (slots.age !== undefined) bits.push(`อายุ ${slots.age} ปี`);
   if (slots.plan) bits.push(`แผน ${planLabel(slots.plan)}`);
   if (slots.territory) bits.push(`อาณาเขต${slots.territory}`);
+  if (slots.noDailyCash) bits.push("ไม่เอาค่าชดเชยรายวัน");
   if (bits.length === 0) return "";
 
   const quoted = quotedFigures(slots, today);
@@ -162,11 +163,8 @@ function quotedFigures(slots: HealthSlots, today: Date): string | undefined {
   if (age === undefined || sex === undefined || plan === undefined || table.expired) return undefined;
   if (!plansFor(table, age).some((p) => p.code === plan)) return undefined;
 
-  const v = arrangementFor({ age, sex, plan, territory: slots.territory });
-  const priced = iHealthyPricing(table, {
-    base: v.base, sex, age, sumAssured: v.sumAssured,
-    plan, territory: v.territory, coverage: v.coverage,
-  });
+  const v = arrangementFor({ age, sex, plan, territory: slots.territory, noDailyCash: slots.noDailyCash });
+  const priced = priceOf(table, v);
   if (!priced) return undefined;
   return priced.total
     .filter((m) => !m.belowMinimum)
