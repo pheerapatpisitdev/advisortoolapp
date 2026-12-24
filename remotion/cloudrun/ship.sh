@@ -9,6 +9,7 @@
 #   2. the image, :drawing-<fingerprint> (skipped when a stopped run built it already)
 #   3. smoke renders of it on the trial job remotion-port (a paper วิดีโอนำเสนอ, กองกลาง 48 คน, a คลิปตามโจทย์, a แบบปกติ,
 #      a สูตรคลิป Motion เปิดด้วยคำถาม, ประกันสุขภาพ ค่าห้องเกิน ใครจ่าย, นีออน's waiting episode, ทุนชีวิตเท่าไหร่ถึงพอ,
+#      two เขียนบน iPad clips (over the quote; a mind map on black),
 #      “ซื้อประกันเหมือนแช่งตัวเอง”, เก็บเงินไว้ใช้ตอนเกษียณ, ผู้ป่วยใน ผู้ป่วยนอก ต่างกันยังไง, a วิดีโอโฆษณา,
 #      ละครตัวเส้น's round-1 pair and its round-2 story-shot pair, white and dark), which must end in clips
 #   4. the job remotion-<fingerprint> (8 vCPU / 8 GiB, as clip-runner), startable by clip-render
@@ -72,7 +73,7 @@ smoke() {
   return 1
 }
 pids=()
-for theme in paper cinematic st-pool48 st-free c-lp r-ask st-health-roomcost st-neon-health st-money-lifeneed st-meta-mythjinx st-save-retiresave st-health2-ipdopd ad-lp st-free-stage st-free-stage-2 st-free-stage-white st-free-stage-mix st-free-stage-cinematic; do
+for theme in paper cinematic st-pool48 st-free c-lp ip-smoke-quote ip-smoke-mind r-ask st-health-roomcost st-neon-health st-money-lifeneed st-meta-mythjinx st-save-retiresave st-health2-ipdopd ad-lp st-free-stage st-free-stage-2 st-free-stage-white st-free-stage-mix st-free-stage-cinematic; do
   smoke "$theme" &
   pids+=("$!:$theme")
 done

@@ -662,6 +662,32 @@ it.skipIf(Boolean(process.env.IHEALTHY))("prepares the แบบปกติ sam
 });
 
 /**
+ * เขียนบน iPad samples (2026-12-25), so a release writes one on Google Cloud before any agent asks for it: the quote written
+ * over, and a mind map on the black page, as props/ip-smoke-quote.json and ip-smoke-mind.json. The storyboard is the seeded
+ * one (no key, no paid call), the voice silence, and the picture library, which only the live app has, is left out.
+ */
+it.skipIf(Boolean(process.env.IHEALTHY))("prepares the เขียนบน iPad samples", async () => {
+  const { quoteVideoFacts, quoteVideoScript } = await import("@/lib/quote-video/script");
+  const { quotePartsFor } = await import("@/lib/quote-video/make");
+  const { clipLength } = await import("@/lib/quote-video/timeline");
+  const { REMOTION_DRAWING } = await import("@/lib/quote-video/remotion");
+  const base = { product: "LIFEPROTECT" as const, variant: "WLF19H", age: 35, sex: "M" as const, sumAssured: 1_000_000, style: "classic" as const, size: "portrait" as const, art: "ipad" as const };
+  for (const [name, input] of [["quote", { ...base, pad: "quote" as const }], ["mind", { ...base, pad: "mind" as const, padDark: true as const }]] as const) {
+    const script = quoteVideoScript(quoteVideoFacts(input, TODAY)!, "", "F", "full", {});
+    const secs = script.map((s) => Math.max(2.5, [...s.voice].length / 9));
+    const parts = quotePartsFor({ input, customer_name: "" }, CONTACT, secs);
+    const total = clipLength(parts.plans);
+    writeFileSync(join(PUB, `audio/ip-smoke-${name}.wav`), silentWav(total));
+    const { layers, ...drawn } = parts.classic$!;
+    if (drawn.art !== "ipad") throw new Error(`the iPad sample is drawn as ${drawn.art ?? "the card"}`);
+    writeFileSync(join(PUB, `props/ip-smoke-${name}.json`), JSON.stringify({
+      composition: "ClassicClip", drawing: REMOTION_DRAWING, ...drawn, board: [], total, audio: `audio/ip-smoke-${name}.wav`,
+      scenes: parts.plans.map((p, i) => ({ key: p.key, voice: parts.script[i].voice, voiceSec: secs[i], start: p.start, dur: p.dur, frames: p.frames, ...(layers[i] ? { layer: layers[i] } : {}) })),
+    }));
+  }
+});
+
+/**
  * สูตรคลิป Motion samples (owner, 2026-11-11, mockup https://claude.ai/artifact/2yaTZU2RVFVmMn9VNi9K88, ก ก ก): the Life
  * Protect quote above (ชาย 35, ทุน 1 ล้าน) told as each recipe, as props/r-ask.json, r-life.json and r-versus.json, made
  * as the app makes a recipe clip (quotePartsFor on an input that asks for the recipe). The voice is the Mac's Narisa, as
