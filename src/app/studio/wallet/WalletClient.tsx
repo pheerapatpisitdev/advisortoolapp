@@ -183,7 +183,7 @@ export function WalletClient({ enabled, multiplier, balanceSatang, frozen = fals
         ) : enabled ? (
           <>
             {promo && (
-              <div className="rounded-xl bg-[#a8142a] px-4 py-3 text-white">
+              <div className="rounded-xl bg-[var(--promo-red)] px-4 py-3 text-white">
                 <p className="text-lg font-semibold">{promo.label}</p>
                 <p className="text-sm">
                   {promo.leftSatang > 0

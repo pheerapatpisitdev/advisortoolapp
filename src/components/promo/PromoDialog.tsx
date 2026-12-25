@@ -40,23 +40,23 @@ export function PromoDialog({ promo, agentId }: { promo: TopUpPromo; agentId: st
 
   return (
     <dialog ref={ref} onClose={remember} onClick={(e) => { if (e.target === e.currentTarget) close(); }} aria-labelledby="promo-title"
-      className="m-auto w-[calc(100%-40px)] max-w-[330px] overflow-hidden rounded-[18px] border-0 bg-white p-0 text-center text-[#1d2430] shadow-2xl backdrop:bg-black/60">
-      <div className="bg-[#a8142a] px-4 pb-[18px] pt-[22px] text-white">
+      className="m-auto w-[calc(100%-40px)] max-w-[330px] overflow-hidden rounded-[18px] border-0 bg-white p-0 text-center text-[var(--promo-ink)] shadow-2xl backdrop:bg-black/60">
+      <div className="bg-[var(--promo-red)] px-4 pb-[18px] pt-[22px] text-white">
         <svg viewBox="0 0 92 84" aria-hidden="true" className="mx-auto mb-2 block w-[92px]">
-          <path d="M46 24C30 2 10 12 22 24zM46 24C62 2 82 12 70 24z" fill="#ffd9a0" />
+          <path d="M46 24C30 2 10 12 22 24zM46 24C62 2 82 12 70 24z" fill="var(--promo-bow)" />
           <rect x="12" y="38" width="68" height="44" rx="4" fill="#fff" />
-          <rect x="6" y="24" width="80" height="17" rx="4" fill="#f5e4e2" />
-          <rect x="39" y="24" width="14" height="58" fill="#1f6b45" />
+          <rect x="6" y="24" width="80" height="17" rx="4" fill="var(--promo-lid)" />
+          <rect x="39" y="24" width="14" height="58" fill="var(--promo-ribbon)" />
         </svg>
         <h2 id="promo-title" className="mx-auto max-w-[9.5em] text-2xl font-semibold leading-snug text-white">{promo.label}</h2>
       </div>
       <div className="px-[18px] pb-[18px] pt-4">
         <p className="text-base">เติม ฿100 ใช้ได้ ฿200 ทันที</p>
-        <p className="mt-1.5 text-sm text-[#5b6472]">
+        <p className="mt-1.5 text-sm text-[var(--promo-mute)]">
           ถึง {lastMinute(promo.endsAt)}<br />โบนัสสูงสุด ฿{promo.capSatang / 100} ต่อคน
         </p>
-        <Link href={WALLET} onClick={close} className="mt-3.5 block rounded-[10px] bg-[#a8142a] p-3 text-base font-semibold text-white">เติมเงินเลย</Link>
-        <button type="button" onClick={close} className="mt-1 min-h-11 w-full p-2.5 text-base text-[#5b6472]">ไว้ทีหลัง</button>
+        <Link href={WALLET} onClick={close} className="mt-3.5 block rounded-[10px] bg-[var(--promo-red)] p-3 text-base font-semibold text-white">เติมเงินเลย</Link>
+        <button type="button" onClick={close} className="mt-1 min-h-11 w-full p-2.5 text-base text-[var(--promo-mute)]">ไว้ทีหลัง</button>
       </div>
     </dialog>
   );
