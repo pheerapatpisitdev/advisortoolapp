@@ -225,6 +225,17 @@
 .rc-slides [data-hidden] :is(.rc-tile, strong) { opacity: .5; }
 .rc-words { padding: .5rem 0 .4rem; }
 .rc-words-do { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin-top: .75rem; }
+.rc-lib-open { margin-top: .75rem; }
+.rc-lib { max-height: 88dvh; }
+.rc-lib ul { display: grid; }
+.rc-lib li { display: flex; gap: .8rem; align-items: flex-start; padding: .8rem 1rem; }
+.rc-lib li + li { border-top: 1px solid var(--rc-line); }
+.rc-lib li input { flex: none; width: 1.5rem; height: 1.5rem; margin-top: .05rem; accent-color: var(--rc-solid); }
+.rc-lib li label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.rc-lib li small { display: block; color: var(--rc-warn); font-size: .88rem; }
+.rc-lib-foot { position: sticky; bottom: 0; padding: .1rem 0 .4rem; background: var(--rc-panel); }
+.rc-lib-foot .rc-note { margin-bottom: .5rem; }
+.rc-lib-foot .rc-note[data-over] { color: var(--rc-alert); }
 .rc-quiet { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; margin-top: .5rem; color: var(--rc-alert); font-size: .93rem; }
 @media (max-width: 30rem) { .rc-slide-head > .rc-tile { display: none; } .rc-slide-do button { width: 2.3rem; } .rc-field input { width: 5.8rem; padding: 0 .45rem; } .rc-field i { min-width: 1.9rem; } }
 

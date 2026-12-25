@@ -23,6 +23,7 @@ import {
 import { lifeProtectNamedIn, lifeProtectQaSection } from "@/lib/lifeprotect-knowledge";
 import { quickQuoteSection, quickQuoteTopicsFor } from "@/lib/quickquote-knowledge";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { notesForAi } from "@/lib/web-library/store";
 import type { PlanRules } from "@/calc/types";
 
 /**
@@ -416,21 +417,29 @@ function faqSection(question: string): string {
     ...wanted.map((f) => `- [${f.plan} · ${f.key}] ${f.answer.replace(/\n+/g, " ")}`)].join("\n");
 }
 
-/** What the agent has typed in for themselves: objections, comparisons, anything else. */
+/**
+ * What the agent has typed in for themselves: objections, comparisons, anything else; and what คลังข้อมูล
+ * holds with ถาม AI และแชตบอต switched on (owner, 2026-12-25), read the same way.
+ */
 async function ownNotesSection(): Promise<string> {
+  const [typed, kept] = await Promise.all([typedNotes(), notesForAi()]);
+  const rows = [...typed, ...kept];
+  if (rows.length === 0) return "";
+  return ["## บันทึกของตัวแทนเอง (พิมพ์ไว้ในหลังบ้าน ไม่ใช่เอกสารบริษัท)",
+    ...rows.map((r) => `- ถาม: ${r.question}\n  ตอบ: ${r.answer.replace(/\n+/g, " ")}`)].join("\n");
+}
+
+async function typedNotes(): Promise<{ question: string; answer: string }[]> {
   try {
     const { data, error } = await supabaseAdmin()
       .from("ins_faq").select("question, answer").eq("enabled", true).limit(300);
     if (error) throw new Error(error.message);
-    const rows = (data ?? []) as { question: string; answer: string }[];
-    if (rows.length === 0) return "";
-    return ["## บันทึกของตัวแทนเอง (พิมพ์ไว้ในหลังบ้าน ไม่ใช่เอกสารบริษัท)",
-      ...rows.map((r) => `- ถาม: ${r.question}\n  ตอบ: ${r.answer.replace(/\n+/g, " ")}`)].join("\n");
+    return (data ?? []) as { question: string; answer: string }[];
   } catch (e) {
     // a note the assistant cannot read is a note it answers without; the plan rules are the
     // part that must never be missing, and they are not in the database
     console.error("อ่านบันทึกของตัวแทนไม่สำเร็จ:", e);
-    return "";
+    return [];
   }
 }
 

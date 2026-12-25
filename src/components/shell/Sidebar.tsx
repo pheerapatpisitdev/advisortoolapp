@@ -89,6 +89,8 @@ function Icon({ name }: { name: MenuIcon }) {
   switch (name) {
     case "grid":
       return <svg {...common}><path d="M4.5 5.5h5v5h-5zM14.5 5.5h5v5h-5zM4.5 13.5h5v5h-5zM14.5 13.5h5v5h-5z" /></svg>;
+    case "book":
+      return <svg {...common}><path d="M12 6.5C10 5 7 4.5 4 5v13.500c3-.5 6 0 8 1.500 2-1.500 5-2 8-1.500V5c-3-.5-6 0-8 1.500zM12 6.500V20" /></svg>;
     case "calc":
       return <svg {...common}><path d="M6.5 3.5h11v17h-11zM9 7.5h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01" /></svg>;
     case "spark":

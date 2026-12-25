@@ -19,6 +19,7 @@ import type { ToolLogoId } from "./tool-logos";
 /** The drawings the menu has. One per kind of work, not one per link — see `icon` below. */
 export type MenuIcon =
   | "grid"
+  | "book"
   | "calc"
   | "spark"
   | "users"
@@ -303,6 +304,8 @@ export const ADMIN_SECTIONS: MenuGroup[] = [
     title: "ข้อมูลและประกาศ", icon: "bell",
     links: [
       { href: "/admin/updates", label: "มีอะไรใหม่", icon: "bell", hue: "#672c7c", keywords: "อัปเดต ข่าว" },
+      // what is read off websites for Advisor Recruit and the AI (owner, 2026-12-25)
+      { href: "/admin/library", label: "คลังข้อมูล", icon: "book", hue: "#5a2d7c", keywords: "เว็บไซต์ ดึงข้อมูล ลิงก์ พรีเซนต์ recruit" },
       { href: "/admin/hospitals", label: "โรงพยาบาลในเครือ", icon: "hospital", hue: "#6d2b7a", keywords: "เบอร์โทร รพ" },
       { href: "/admin/whiteboard", label: "คลังรูปไวท์บอร์ด", icon: "image", hue: "#1b4fbf", keywords: "รูปลายเส้น วิดีโอ whiteboard" },
     ],

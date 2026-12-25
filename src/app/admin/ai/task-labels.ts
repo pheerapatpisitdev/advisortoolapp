@@ -57,6 +57,8 @@ const LABEL: Record<string, string> = {
   "quote-video-fact-check": "วิดีโอนำเสนอ — ตรวจบทให้ตรงแผนก่อนสร้าง",
   "quote-video-plan": "วิดีโอนำเสนอ — วางโครงเรื่องตามช่วงวัย",
   "quote-video-review": "วิดีโอนำเสนอ — อ่านบทในมุมลูกค้าก่อนใช้",
+  "web-library": "คลังข้อมูล — สรุปหน้าเว็บ",
+  "web-library-check": "คลังข้อมูล — เช็กว่าเว็บเปลี่ยนไหม",
   // trials and checks
   probe: "ทดสอบกุญแจ",
   "content-bakeoff": "ทดลองเทียบโมเดล",

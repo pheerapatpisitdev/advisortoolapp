@@ -6,6 +6,7 @@ import { baht, LIMITS, type IncomeInput } from "@/lib/recruit/income";
 import { MoreInputs } from "../looks/plain/IncomeTool";
 import { removeDeck, saveDeck } from "../actions";
 import { Icon, type IconName } from "./icons";
+import { LibraryPicker, type Pickable } from "./LibraryPicker";
 import { Stepper } from "./Stepper";
 
 export const SLIDE_ICON: Record<SlideId, IconName> = {
@@ -13,7 +14,7 @@ export const SLIDE_ICON: Record<SlideId, IconName> = {
 };
 
 /** One presentation: its order, which pages show, their words and its numbers. Every change is saved as it is made. */
-export function DeckEditor({ deck, year }: { deck: Deck; /** this year's figures; null while there are none */ year: number | null }) {
+export function DeckEditor({ deck, year, library }: { deck: Deck; /** this year's figures; null while there are none */ year: number | null; /** what คลังข้อมูล lets Advisor Recruit use */ library: Pickable[] }) {
   const router = useRouter();
   const [name, setName] = useState(deck.name);
   const [slides, setSlides] = useState(deck.slides);
@@ -94,7 +95,7 @@ export function DeckEditor({ deck, year }: { deck: Deck; /** this year's figures
                     <button type="button" disabled={!editable} onClick={() => setOpen(open === s.id ? null : s.id)} aria-expanded={open === s.id} aria-label={`แก้คำ ${shown.title}`}><Icon name="pen" size={18} /></button>
                   </span>
                 </div>
-                {open === s.id && <Words slide={s} deck={deck} onDone={(next) => { change(cleanSlides(slides.map((x) => (x.id === s.id ? next : x)), deck.audience)); setOpen(null); }} />}
+                {open === s.id && <Words slide={s} deck={deck} library={library} onDone={(next) => { change(cleanSlides(slides.map((x) => (x.id === s.id ? next : x)), deck.audience)); setOpen(null); }} />}
               </li>
             );
           })}
@@ -108,18 +109,22 @@ export function DeckEditor({ deck, year }: { deck: Deck; /** this year's figures
   );
 }
 
-function Words({ slide, deck, onDone }: { slide: DeckSlide; deck: Deck; onDone: (s: DeckSlide) => void }) {
+function Words({ slide, deck, library, onDone }: { slide: DeckSlide; deck: Deck; library: Pickable[]; onDone: (s: DeckSlide) => void }) {
   const own = ownPoints(slide.id, deck.audience);
   const shown = shownSlide(slide, deck.audience);
   const [title, setTitle] = useState(shown.title);
   const [points, setPoints] = useState(shown.points.join("\n"));
+  const [put, setPut] = useState(0);
+  const lines = points.split("\n").map((p) => p.trim()).filter(Boolean);
   return (
     <form className="rc-words" onSubmit={(e) => { e.preventDefault(); onDone({ ...slide, title, points: own ? points.split("\n") : undefined }); }}>
       <label className="rc-label" htmlFor={`t-${slide.id}`}>หัวข้อ</label>
       <input id={`t-${slide.id}`} className="rc-input" maxLength={TITLE_MAX} value={title} onChange={(e) => setTitle(e.target.value)} />
       {own && <>
         <label className="rc-label" htmlFor={`p-${slide.id}`}>เนื้อหา บรรทัดละข้อ ไม่เกิน {POINTS_MAX} ข้อ</label>
-        <textarea id={`p-${slide.id}`} className="rc-input" rows={5} maxLength={POINT_MAX * POINTS_MAX} value={points} onChange={(e) => setPoints(e.target.value)} />
+        <textarea id={`p-${slide.id}`} className="rc-input" rows={5} maxLength={(POINT_MAX + 1) * POINTS_MAX} value={points} onChange={(e) => { setPoints(e.target.value); setPut(0); }} />
+        <LibraryPicker items={library} have={lines} onPut={(picked) => { setPoints([...lines, ...picked].join("\n")); setPut(picked.length); }} />
+        {put > 0 && <p className="rc-tip" role="status"><Icon name="check" size={20} />ใส่จากคลังแล้ว {put} ข้อ กดบันทึกคำเพื่อเก็บ</p>}
       </>}
       <div className="rc-words-do">
         <button type="submit" className="rc-btn rc-btn-main">บันทึกคำ</button>

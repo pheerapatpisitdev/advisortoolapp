@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import { AppShell } from "@/components/shell/AppShell";
 import { gatePage } from "@/lib/auth/viewer";
 import { shellWho } from "@/lib/shell/who";
+import { recruitTest } from "@/lib/recruit/test-mode";
+import { TRIAL_WHO } from "@/lib/web-library/gate";
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./admin.css";
@@ -36,8 +38,8 @@ export const metadata: Metadata = { title: "หลังบ้าน | AdvisorTo
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   // the Super Admin's alone since 2026-10-15 (owner): agents, the owner's own account included,
   // are sent back to /home
-  const viewer = await gatePage("/admin", "backoffice");
-  const who = await shellWho(viewer);
+  // the trial on the owner's Mac has nobody to sign in; each page still asks for itself
+  const who = recruitTest() ? TRIAL_WHO : await shellWho(await gatePage("/admin", "backoffice"));
   if (!who) redirect("/?next=%2Fadmin");
   return (
     // named for where it is, as Studio's menu is (owner chose ข, 2026-10-14); no way out to the
