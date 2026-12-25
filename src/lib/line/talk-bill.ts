@@ -3,6 +3,7 @@ import { viewerOfAgent } from "@/lib/auth/viewer";
 import { UNCOUNTED, WALLET_FROZEN } from "@/lib/auth/quota";
 import { memberAccess, PASS_EXPIRED, passOpen } from "@/lib/members/access";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { notePrep, type PrepUse } from "@/lib/line/prep-store";
 import { priceBaht } from "@/lib/wallet/prices";
 import { holdWallet, releaseWallet, settleWallet, walletFrozen, walletPrices, walletSettings } from "@/lib/wallet/store";
 
@@ -26,7 +27,7 @@ export type Bill =
   | { kind: "wallet"; holdId: string; satang: number };
 
 /** where an answer's bill waits until the answer has gone out, or has not */
-export interface Till { bill?: Bill; costThb?: number }
+export interface Till { bill?: Bill; costThb?: number; /** a reply of เตรียมนัด, free and counted (prep-store.ts) */ prep?: PrepUse }
 
 async function told(agentId: string): Promise<boolean> {
   const { data, error } = await supabaseAdmin().from("ins_audit").select("id").eq("agent_id", agentId).eq("action", TOLD).limit(1);
@@ -67,8 +68,10 @@ export async function openBill(agentId: string): Promise<{ ok: true; bill: Bill 
  * throws: a settle that fails leaves the hold to be swept back to the agent in fifteen minutes.
  */
 export async function closeTill(till: Till, sent: boolean): Promise<void> {
-  const { bill, costThb = 0 } = till;
+  const { bill, costThb = 0, prep } = till;
   delete till.bill;
+  delete till.prep;
+  if (prep && sent) await notePrep(prep).catch((e) => console.error("[line] prep not counted:", e instanceof Error ? e.message : e));
   if (!bill || bill.kind === "free") return;
   try {
     if (bill.kind === "wallet") {

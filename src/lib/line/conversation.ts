@@ -18,6 +18,7 @@ import { GATHER_MS, botTurn, gathered, keepTranscript } from "@/lib/chat/transcr
 import { withoutForm } from "@/lib/line/no-form";
 import { answerClipChat } from "@/lib/line/clip-order-run";
 import { asksForClip, startsClip, startsOrder } from "@/lib/line/clip-order";
+import { answerPrep } from "@/lib/line/prep";
 import { plainClipOrder } from "@/lib/line/plain-clip";
 import { premiumFirst } from "@/lib/line/premium-chat";
 import { assistedAgent } from "@/lib/line/quote-store";
@@ -241,6 +242,23 @@ export async function handle(event: LineEvent, destination = "", opts: { started
     if (quoted) await sayToAgent(quoted, asked, userId, replyToken, session, thread, till);
     return Boolean(quoted);
   };
+  // เตรียมนัด (owner, 2026-12-25): a customer the agent is getting ready for, and what is said of them after
+  const prepared = async (): Promise<boolean> => {
+    if (!helped) return false;
+    const till: Till = {};
+    const busy = () => { void showLoading(userId).catch(() => {}); };
+    const ready = await answerPrep(asked, helped, await chatBefore(userHash, session.messages), till, busy).catch(async (e) => {
+      await closeTill(till, false);
+      console.error("[line] prep not answered:", e);
+      return null;
+    });
+    if (ready) await sayToAgent(ready, asked, userId, replyToken, session, thread, till);
+    return Boolean(ready);
+  };
+  if (await prepared()) {
+    await record(conversationId, ledger, productOf(session.slots));
+    return;
+  }
   // a premium asked for while a clip order waits in the same chat
   const premiumTook = helped !== null && premiumFirst(asked, helped) && await premium();
 

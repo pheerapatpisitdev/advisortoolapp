@@ -108,7 +108,7 @@ function changed(a: ClipDraft, b: ClipDraft): boolean {
 }
 
 /** the next question, or the card once nothing is missing; the order kept either way */
-async function answerDraft(agentId: string, d: ClipDraft): Promise<LineMessage[]> {
+async function answerDraft(agentId: string, d: ClipDraft, later?: string): Promise<LineMessage[]> {
   await keepDraft(agentId, d);
   const n = need(d);
   if (n) return [question(n, d)];
@@ -121,8 +121,12 @@ async function answerDraft(agentId: string, d: ClipDraft): Promise<LineMessage[]
   if (!facts) return [text(`${NOT_PRICED}\nพิมพ์แก้ได้เลยครับ`)];
   const cost = await orderCost(viewer, c);
   if (!cost.ok) return [text(cost.text)];
-  return [summaryCard(d, facts, cost)];
+  return [summaryCard(d, facts, cost, later)];
 }
+
+/** a clip asked for in the middle of another job: its card with the price, made only once confirmed; `later` puts it off */
+export const confirmClip = (agentId: string, d: ClipDraft, later: string): Promise<LineMessage[]> => answerDraft(agentId, d, later);
+export const dropClip = (agentId: string): Promise<void> => keepDraft(agentId, null);
 
 /** how the clip is paid for, as the card says it; or why it cannot be */
 export async function orderCost(viewer: Viewer, input: VideoInput): Promise<OrderCost> {

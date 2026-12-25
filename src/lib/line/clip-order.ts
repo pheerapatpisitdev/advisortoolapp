@@ -78,7 +78,9 @@ export const SWAP_STYLE = "เปลี่ยนแบบคลิป";
 export const OTHER_PLAN = "แบบอื่น";
 const CANCEL = /^\s*(?:ยกเลิก|ไม่เอาแล้ว|ไม่ทำแล้ว|cancel)\s*$/i;
 
-export const startsClip = (text: string) => new RegExp(`^\\s*${START}`).test(text);
+/** the same press on the card เตรียมนัด puts up (prep.ts) */
+export const CONFIRM = "ยืนยันทำคลิป";
+export const startsClip = (text: string) => new RegExp(`^\\s*(?:${START}|${CONFIRM})`).test(text);
 export const swapsStyle = (text: string) => text.trim() === SWAP_STYLE;
 export const cancels = (text: string) => CANCEL.test(text);
 
@@ -305,18 +307,22 @@ const NAVY = C.ground;
 const GREEN = "#06C755";
 
 /** สรุปก่อนสร้างคลิป: the order, its price, and สร้างคลิป / แก้ละเอียดบนเว็บ */
-export function summaryCard(d: ClipDraft, facts: QuoteVideoFacts, cost: Extract<OrderCost, { ok: true }>): LineMessage {
+export function summaryCard(d: ClipDraft, facts: QuoteVideoFacts, cost: Extract<OrderCost, { ok: true }>, later?: string): LineMessage {
   const rows = cardRows(d, facts, cost);
-  const startWords = cost.price ? `${START} ${cost.price}` : START;
+  // `later`: the card asked for in the middle of a job, which can be put off (prep.ts)
+  const title = later ? "ยืนยันก่อนทำคลิป" : "สรุปก่อนสร้างคลิป";
+  const start = later ? CONFIRM : START;
+  const price = later ? cost.price.replace(/^฿(.+)$/, "$1 บาท") : cost.price;
+  const startWords = price ? `${start} ${price}` : start;
   return {
     type: "flex",
-    altText: `สรุปก่อนสร้างคลิป · ${rows.slice(0, 3).map(([, v]) => v).join(" · ")}`,
+    altText: `${title} · ${rows.slice(0, 3).map(([, v]) => v).join(" · ")}`,
     contents: {
       type: "bubble",
       size: "kilo",
       header: {
         type: "box", layout: "vertical", backgroundColor: NAVY, paddingAll: "12px",
-        contents: [{ type: "text", text: "สรุปก่อนสร้างคลิป", color: C.ink, weight: "bold", size: "sm" }],
+        contents: [{ type: "text", text: title, color: C.ink, weight: "bold", size: "sm" }],
       },
       body: {
         type: "box", layout: "vertical", spacing: "sm", paddingAll: "12px",
@@ -332,7 +338,9 @@ export function summaryCard(d: ClipDraft, facts: QuoteVideoFacts, cost: Extract<
         type: "box", layout: "vertical", spacing: "sm", paddingAll: "12px", paddingTop: "0px",
         contents: [
           { type: "button", style: "primary", color: GREEN, height: "sm", action: { type: "message", label: startWords, text: startWords } },
-          { type: "button", style: "link", height: "sm", action: { type: "uri", label: "แก้ละเอียดบนเว็บ", uri: formOf(d) } },
+          later
+            ? { type: "button", style: "link", height: "sm", action: { type: "message", label: later, text: later } }
+            : { type: "button", style: "link", height: "sm", action: { type: "uri", label: "แก้ละเอียดบนเว็บ", uri: formOf(d) } },
         ],
       },
     },

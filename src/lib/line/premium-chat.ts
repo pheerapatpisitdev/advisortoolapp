@@ -25,7 +25,7 @@ import { quoteVideoFacts, type QuoteVideoFacts, type VideoInput } from "@/lib/qu
 
 const DEFAULT_TERM = { LIFEPROTECT: "WLF19H", ISHIELD: "WLCI10" } as const;
 const NOT_PRICED = "แผนนี้คิดเบี้ยไม่ได้ในอายุนี้ครับ ลองเปลี่ยนอายุ ทุน หรือแผน";
-const NO_ACCESS = "บัญชีนี้ยังใช้ส่วนนี้ไม่ได้ครับ ลองเข้าสู่ระบบที่ advisortool.app เพื่อตรวจสอบสิทธิ์";
+export const NO_ACCESS = "บัญชีนี้ยังใช้ส่วนนี้ไม่ได้ครับ ลองเข้าสู่ระบบที่ advisortool.app เพื่อตรวจสอบสิทธิ์";
 const GONE = `ใบเสนอนี้หมดเวลาแล้วครับ พิมพ์ลูกค้าใหม่ได้เลย เช่น "หญิง 42 สุขภาพ งบ 3,000"`;
 /** a background still not drawn after this long is not waited on */
 const DRAW_MINUTES = 6;
@@ -43,19 +43,25 @@ export function inputOfQuote(d: QuoteDraft): VideoInput | null {
   }
 }
 
-type Priced = { ok: true; input: VideoInput; facts: QuoteVideoFacts } | { ok: false; why: string };
+export type Priced = { ok: true; input: VideoInput; facts: QuoteVideoFacts } | { ok: false; why: string };
 
-async function priced(agentId: string, d: QuoteDraft): Promise<Priced> {
+/** what this agent hides or shows on every quote (ตั้งค่าส่วนตัว), as checked() takes it */
+export type Prefs = Awaited<ReturnType<typeof payAndPen>>;
+
+/** a quote put through the calculators; many of one agent's may be priced with one reading of their settings */
+export function priceQuote(d: QuoteDraft, prefs: Prefs): Priced {
   const asked = inputOfQuote(d);
   if (!asked) return { ok: false, why: NOT_PRICED };
   // checked as the clip form checks it, with the instalments this agent hides (ตั้งค่าส่วนตัว)
-  const input = checked(asked, ...(await payAndPen(agentId)));
+  const input = checked(asked, ...prefs);
   if (typeof input === "string") return { ok: false, why: input };
   const facts = quoteVideoFacts(input);
   return facts && facts.prices.length ? { ok: true, input, facts } : { ok: false, why: NOT_PRICED };
 }
 
-const member = async (agentId: string): Promise<Viewer | null> => {
+const priced = async (agentId: string, d: QuoteDraft): Promise<Priced> => priceQuote(d, await payAndPen(agentId));
+
+export const member = async (agentId: string): Promise<Viewer | null> => {
   const viewer = await viewerOfAgent(agentId);
   return viewer && viewer.kind !== "demo" && viewer.kind !== "super" ? viewer : null;
 };

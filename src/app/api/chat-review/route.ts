@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { refuseUnlessCron } from "@/lib/cron-auth";
 import { pruneTranscripts, runChatReview } from "@/lib/chat/review";
+import { prunePreps } from "@/lib/line/prep-store";
 
 export const dynamic = "force-dynamic";
 /** a reader and up to two behind it, ninety seconds each; the content routes run this long too */
@@ -15,6 +16,8 @@ export async function GET(req: Request) {
   const refused = await refuseUnlessCron(req);
   if (refused) return refused;
   await pruneTranscripts();
+  // the customers agents were getting ready for, past their seven days (src/lib/line/prep-store.ts)
+  await prunePreps().catch((e) => console.error("[line] old preps not deleted:", e));
   try {
     const result = await runChatReview();
     return NextResponse.json(result, { status: result.ok ? 200 : 500 });
