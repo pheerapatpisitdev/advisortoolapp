@@ -28,6 +28,20 @@ export async function assistedAgent(lineUserId: string): Promise<Assisted | null
   return r?.assistant_on === true ? { agentId: r.agent_id, quote: freshQuote(r.quote_draft), clip: freshDraft(r.clip_draft) } : null;
 }
 
+/**
+ * The agent behind this LINE, or null when nobody has linked it. Where two accounts share one LINE it is the one the
+ * assistant is on for; an agent linked before the assistant came on by itself is answered too (owner, 2026-12-25:
+ * every linked agent's menu answers in the chat). Throws when the row cannot be read: an agent must not be told to
+ * prove who they are because the database was slow.
+ */
+export async function agentOfLine(lineUserId: string): Promise<Assisted | null> {
+  const { data, error } = await rows().select("agent_id, assistant_on, quote_draft, clip_draft").eq("line_user_id", lineUserId).limit(10);
+  if (error) throw new Error(`agent line not read: ${error.message}`);
+  const all = (data ?? []) as { agent_id: string; assistant_on: unknown; quote_draft: unknown; clip_draft: unknown }[];
+  const r = all.find((x) => x.assistant_on === true) ?? all[0];
+  return r ? { agentId: r.agent_id, quote: freshQuote(r.quote_draft), clip: freshDraft(r.clip_draft) } : null;
+}
+
 export async function keepQuote(agentId: string, draft: QuoteDraft | null): Promise<void> {
   const { error } = await rows().update({ quote_draft: draft }).eq("agent_id", agentId);
   if (error) throw new Error(`quote not kept: ${error.message}`);

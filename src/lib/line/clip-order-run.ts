@@ -24,7 +24,7 @@ import { walletPrices } from "@/lib/wallet/store";
  * สั่งคลิปในแชท LINE (ทาง ค, owner chose ก ก ก 2026-11-27): the work behind clip-order.ts's words —
  * the order kept on the agent's LINE row, the card priced from their wallet, the clip started by
  * the form's own steps (src/lib/quote-video/start.ts), and "ขอคลิป". Only for a LINE linked by เชื่อม
- * LINE ของฉัน: a customer typing the same words is left to the sales bot.
+ * LINE ของฉัน: nobody else reaches it (conversation.ts).
  */
 
 /** a message longer than this is a question for the bot, not a piece of an order */
@@ -61,7 +61,7 @@ async function keepDraft(agentId: string, draft: ClipDraft | null): Promise<void
 
 /**
  * The bot's answer to a linked agent's message when it is about a clip — an order, a piece of one,
- * the card's buttons, or "ขอคลิป" — or null for anything else, which goes on to the sales bot.
+ * the card's buttons, or "ขอคลิป" — or null for anything else, which goes on to the assistant.
  * `slots`: the quote this chat holds, which an order naming nothing of its own starts from.
  */
 export async function answerClipChat(asked: string, lineUserId: string, slots: WithPdf<AnySlots> | null | undefined, assisted?: string): Promise<LineMessage[] | null> {
@@ -85,7 +85,7 @@ export async function answerClipChat(asked: string, lineUserId: string, slots: W
     }
     const next = withMessage(draft, asked, need(draft));
     if (changed(draft, next)) return answerDraft(agentId, next);
-    // the card's button pressed after the order moved on, or words that add nothing: a new order, or the sales bot's
+    // the card's button pressed after the order moved on, or words that add nothing: a new order, or the assistant's
     if (startsClip(asked)) return answerDraft(agentId, next);
   }
 

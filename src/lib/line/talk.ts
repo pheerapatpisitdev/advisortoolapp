@@ -162,7 +162,7 @@ export function plainEnough(text: string, quote: QuoteDraft | null): boolean {
 const HELLO = `ครับ มีอะไรให้ช่วยดูครับ\nคิดเบี้ย เทียบแผน ถามเรื่องแบบประกัน หรือสั่งคลิป พิมพ์บอกแบบคุยกันได้เลย`;
 
 /**
- * The assistant's answer, or null: today's bot takes it. `history`: the chat before this message, oldest first.
+ * The assistant's answer, or null: nothing here can answer it (menu-answers.ts notInChat says so). `history`: the chat before this message, oldest first.
  * `till`: what the agent owes for it, for the caller to close once the answer has gone out (closeTill).
  */
 export async function answerTalk(asked: string, lineUserId: string, who: Assisted, history: ChatMessage[], till: Till = {}): Promise<LineMessage[] | null> {

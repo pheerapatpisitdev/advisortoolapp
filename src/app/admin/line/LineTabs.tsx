@@ -24,7 +24,7 @@ export interface LineView {
   broadcasts: Broadcast[] | null;
   replyChoices: Reply[];
   maxParts: number;
-  menus: { name: string; alias: string; tab: string; bar: string; columns: number; who: "customer" | "agent"; buttons: { title: string; sub: string; href: string }[] }[];
+  menus: { name: string; alias: string; tab: string; bar: string; buttons: { title: string; say: string }[] }[];
 }
 
 /** The same look as /admin/welcome. Every control is at least 44px tall: the owner uses this on a phone. */
@@ -272,10 +272,10 @@ function BotSwitch({ on }: { on: boolean }) {
   const [result, setResult] = useState<Result | null>(null);
   const flip = () => start(async () => setResult(await setBotAction(!on)));
   return (
-    <Card title="บอทตอบอัตโนมัติใน LINE" hint="ปิดเมื่ออยากตอบลูกค้าเองใน LINE OA Manager · บอทไม่รู้ว่าแอดมินพิมพ์อะไรใน OA Manager ถ้าเปิดไว้บอทจะตอบซ้อน">
+    <Card title="บอทตอบอัตโนมัติใน LINE" hint="ตอบเฉพาะตัวแทนที่เชื่อม LINE แล้ว คนอื่นได้การ์ดให้ยืนยันรหัส · ปิดแล้วปุ่มในเมนูจะไม่ตอบ">
       <label className="inline-flex min-h-11 cursor-pointer items-center gap-3 text-sm">
         <input type="checkbox" checked={on} disabled={pending} onChange={flip} className="h-5 w-5 accent-[var(--bot-ok)]" />
-        {on ? "เปิดอยู่ บอทตอบทุกแชท" : "ปิดอยู่ ข้อความลูกค้าเก็บไว้ แต่บอทไม่ตอบ"}
+        {on ? "เปิดอยู่ บอทตอบทุกแชท" : "ปิดอยู่ ข้อความเก็บไว้ แต่บอทไม่ตอบ"}
       </label>
       <Said result={result} />
     </Card>
@@ -579,18 +579,17 @@ function Menus({ view }: { view: LineView }) {
     setConfirming(false);
   });
   return (
-    <Card title="เมนูใต้แชท" hint="ทุกคนที่แอดเห็นเมนูลูกค้า · ตัวแทนที่ยืนยันรหัส 6 หลักแล้วเห็นเมนูตัวแทนสองแท็บ · แก้ปุ่มได้ในโค้ดเท่านั้น">
+    <Card title="เมนูใต้แชท" hint="ภาพจากโค้ดล่าสุด ใน LINE จะเปลี่ยนตามเมื่อกดสร้างเมนูใหม่ · ทุกคนที่แอดเห็นเมนูเดียวกัน · แก้ปุ่มได้ในโค้ดเท่านั้น">
       <div className="grid gap-3 sm:grid-cols-2">
         {view.menus.map((m) => (
           <div key={m.name} className="rounded-lg border border-[var(--bot-line)] p-3">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <b className="text-sm">{m.who === "customer" ? "เมนูลูกค้า" : `ตัวแทน · แท็บ ${m.tab}`}</b>
-              {m.who === "customer" ? <Pill tone="ok">ทุกคนเห็น</Pill> : <Pill tone="warn">หลังยืนยันรหัส</Pill>}
+              <b className="text-sm">แท็บ {m.tab}</b>
             </div>
             {/* eslint-disable-next-line @next/next/no-img-element -- drawn on request, not a static asset */}
             <img src={`/api/line/menu-image?menu=${m.name}`} alt={`เมนู ${m.tab}`} className="w-full rounded" loading="lazy" />
             <ul className="mt-2 grid gap-0.5 text-xs text-[var(--bot-ink-mute)]">
-              {m.buttons.map((b) => <li key={b.title}>{b.title} → {b.href}</li>)}
+              {m.buttons.map((b) => <li key={b.title}>{b.title} → ส่งคำว่า &quot;{b.say}&quot;</li>)}
             </ul>
             <p className="mt-1.5 text-xs text-[var(--bot-ink-mute)]">ป้ายแถบ: {m.bar} · {m.alias}</p>
           </div>
@@ -601,7 +600,7 @@ function Menus({ view }: { view: LineView }) {
           <button type="button" className={quiet} onClick={() => { setResult(null); setConfirming(true); }}>สร้างเมนูใหม่จากโค้ดล่าสุด</button>
         ) : (
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span>สร้างใหม่ทั้ง 3 เมนู และลบชุดเก่า?</span>
+            <span>เปลี่ยนเมนูจริงใน LINE เป็นชุดนี้ และลบชุดเก่า?</span>
             <button type="button" className={quiet} disabled={pending} onClick={rebuild}>{pending ? "กำลังสร้าง…" : "ยืนยัน"}</button>
             <button type="button" className={quiet} disabled={pending} onClick={() => setConfirming(false)}>ยกเลิก</button>
           </div>

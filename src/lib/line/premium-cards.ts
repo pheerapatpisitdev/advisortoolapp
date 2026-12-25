@@ -86,23 +86,23 @@ export function quoteQuestion(need: QuoteNeed, d: QuoteDraft): LineMessage {
 
 /* ── the answer: one card (ก) ─────────────────────────────────────────────────────────── */
 
-const line = (text: string, more: Record<string, unknown> = {}) => ({ type: "text", text, size: "sm", wrap: true, ...more });
-const pair = (label: string, value: string) => ({
+export const line = (text: string, more: Record<string, unknown> = {}) => ({ type: "text", text, size: "sm", wrap: true, ...more });
+export const pair = (label: string, value: string) => ({
   type: "box", layout: "horizontal", spacing: "md",
   contents: [
     { type: "text", text: label, size: "xs", flex: 5, wrap: true, color: GREY },
     { type: "text", text: value, size: "sm", flex: 5, wrap: true, align: "end", color: NAVY, weight: "bold" },
   ],
 });
-const header = (text: string) => ({
+export const header = (text: string) => ({
   type: "box", layout: "vertical", backgroundColor: NAVY, paddingAll: "12px",
   contents: [{ type: "text", text, color: C.ink, weight: "bold", size: "sm" }],
 });
-const press = (label: string, text: string, main = false) => ({
+export const press = (label: string, text: string, main = false) => ({
   type: "button", height: "sm", ...(main ? { style: "primary", color: GREEN } : { style: "link" }),
   action: { type: "message", label, text },
 });
-const open = (label: string, uri: string) => ({ type: "button", height: "sm", style: "link", action: { type: "uri", label, uri } });
+export const open = (label: string, uri: string) => ({ type: "button", height: "sm", style: "link", action: { type: "uri", label, uri } });
 
 /** the premium the card is about: the instalment the budget was named in, else the month's; the year's where a month's is not sold or hidden */
 export function mainPrice(facts: QuoteVideoFacts, budget?: QuoteDraft["budget"]): { per: string; amount: string } {
@@ -257,7 +257,7 @@ export function compareMessages(d: QuoteDraft & { age: number; sex: "M" | "F" })
 
 /* ── the pictures, the PDF and the page ───────────────────────────────────────────────── */
 
-const external = (url: string) => {
+export const external = (url: string) => {
   const u = new URL(url);
   u.searchParams.set(EXTERNAL_BROWSER, "1");
   return u.toString();
