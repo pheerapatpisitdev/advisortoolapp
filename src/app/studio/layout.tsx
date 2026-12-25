@@ -1,4 +1,5 @@
 import "./theme.css";
+import { PromoPopup } from "@/components/promo/PromoPopup";
 import { AppShell } from "@/components/shell/AppShell";
 import { DemoBanner, PassReminder, reminderOf } from "@/components/shell/PassReminder";
 import { gatePage } from "@/lib/auth/viewer";
@@ -23,6 +24,7 @@ export default async function ContentLayout({ children }: { children: React.Reac
   const [who, prices, reminder] = await Promise.all([shellWho(viewer).then((w) => w!), walletPrices(), reminderOf(viewer, memberAccess)]);
   return (
     <div className="content-page">
+      <PromoPopup viewer={viewer} />
       <AppShell menu={studioMenu(who)} brand={{ href: who?.admin || who?.publish ? "/studio" : "/studio/write", label: "Studio" }} footer={<ThemeSwitch />} who={who}>
         {/* pt-16 below lg: the phone's menu button is fixed at the top left */}
         <div className="mx-auto max-w-[1400px] px-4 pb-10 pt-16 lg:pt-6">

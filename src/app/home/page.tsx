@@ -1,4 +1,5 @@
 import "../home-theme.css";
+import { PromoPopup } from "@/components/promo/PromoPopup";
 import { AppShell } from "@/components/shell/AppShell";
 import { DemoBanner, PassReminder, reminderOf } from "@/components/shell/PassReminder";
 import { paysNothing } from "@/lib/auth/access";
@@ -100,6 +101,7 @@ export default async function Home() {
 
   return (
     <div className="home-chat">
+      <PromoPopup viewer={viewer} />
       <AppShell who={await shellWho(viewer)}>
         <div className="mx-auto flex max-w-4xl flex-col gap-3 px-4 pb-10 pt-3 lg:pt-6">
           <HomeToday
