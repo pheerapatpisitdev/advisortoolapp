@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 /* An in-memory stand-in for the two tables the link touches: enough of supabase-js's chain for
  * select/update/upsert with eq filters, maybeSingle and a plain await. */
 const db: Record<string, Record<string, unknown>[]> = {};
+/** the assistant_on column missing, as before 20261229_line_assistant.sql */
+let switchBroken = false;
 function from(name: string) {
   const rows = (db[name] ??= []);
   let patch: Record<string, unknown> | null = null;
@@ -28,6 +30,7 @@ function from(name: string) {
       return Promise.resolve({ data: found[0] ? { ...found[0] } : null, error: null });
     },
     then: (ok: (v: unknown) => void) => {
+      if (switchBroken && (patch ? "assistant_on" in patch : filters.some(([k]) => k === "assistant_on"))) return ok({ data: null, error: { message: "no such column" } });
       if (patch) for (const r of hit()) Object.assign(r, patch);
       ok({ data: hit().map((r) => ({ ...r })), error: null });
     },
@@ -54,6 +57,7 @@ const said = () => (reply.mock.calls.at(-1) as unknown as [string, { text: strin
 
 beforeEach(() => {
   for (const k of Object.keys(db)) delete db[k];
+  switchBroken = false;
   reply.mockClear();
   push.mockClear();
   isFriend.mockReset().mockResolvedValue(true);
@@ -100,6 +104,69 @@ describe("the menu under a linked agent's chat", () => {
     linkRichMenu.mockClear();
     await line.linkAgentLine(AGENT, "Uagent");
     expect(linkRichMenu).not.toHaveBeenCalled();
+    err.mockRestore();
+  });
+});
+
+/** The assistant comes on with the link (owner, 2026-12-25: เปิดให้เองทุกคน). */
+describe("the assistant when a LINE is linked", () => {
+  const OTHER = "22222222-2222-2222-2222-222222222222";
+  const row = (id: string) => db.ins_agent_line.find((r) => r.agent_id === id)!;
+
+  it("comes on when the LINE page links them", async () => {
+    await line.linkAgentLine(AGENT, "Uagent");
+    expect(row(AGENT).assistant_on).toBe(true);
+  });
+
+  it("comes on when a typed code links them, and not while the code only waits", async () => {
+    const { code } = await line.startAgentLink(AGENT);
+    expect(row(AGENT).assistant_on).not.toBe(true);
+    expect(await line.tryAgentLink(code, "Uagent", "r")).toBe(true);
+    expect(row(AGENT).assistant_on).toBe(true);
+  });
+
+  it("stays with the account that has it when a second account links the same LINE", async () => {
+    await line.linkAgentLine(AGENT, "Ushared");
+    await line.linkAgentLine(OTHER, "Ushared");
+    expect(row(AGENT).assistant_on).toBe(true);
+    expect(row(OTHER).assistant_on).toBe(false);
+    const { code } = await line.startAgentLink(OTHER);
+    expect(await line.tryAgentLink(code, "Ushared", "r")).toBe(true);
+    expect(row(OTHER).assistant_on).toBe(false);
+  });
+
+  it("goes off for an account moving onto a LINE another account is answered on, and comes on again on its own LINE", async () => {
+    await line.linkAgentLine(AGENT, "Uone");
+    await line.linkAgentLine(OTHER, "Utwo");
+    await line.linkAgentLine(OTHER, "Uone");
+    expect([row(AGENT).assistant_on, row(OTHER).assistant_on]).toEqual([true, false]);
+    await line.linkAgentLine(OTHER, "Utwo");
+    expect(row(OTHER).assistant_on).toBe(true);
+  });
+
+  it("is free for the second account once the first has unlinked", async () => {
+    await line.linkAgentLine(AGENT, "Ushared");
+    await line.unlinkAgent(AGENT);
+    await line.linkAgentLine(OTHER, "Ushared");
+    expect(row(OTHER).assistant_on).toBe(true);
+  });
+
+  it("linking the same LINE again keeps it on, and touches nobody else's row", async () => {
+    await line.linkAgentLine(OTHER, "Uother");
+    row(OTHER).assistant_on = false;
+    await line.linkAgentLine(AGENT, "Uagent");
+    await line.linkAgentLine(AGENT, "Uagent");
+    expect([row(AGENT).assistant_on, row(OTHER).assistant_on]).toEqual([true, false]);
+  });
+
+  it("still links when the switch cannot be written", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    switchBroken = true;
+    const { code } = await line.startAgentLink(AGENT);
+    expect(await line.tryAgentLink(code, "Uagent", "r")).toBe(true);
+    await expect(line.linkAgentLine(AGENT, "Uagent")).resolves.toBeUndefined();
+    expect((await line.agentLine(AGENT)).linked).toBe(true);
+    expect(said()).toContain("แล้วครับ");
     err.mockRestore();
   });
 });

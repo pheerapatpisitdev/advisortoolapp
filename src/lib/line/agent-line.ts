@@ -182,6 +182,23 @@ export async function tryAgentLink(code: string, userId: string, replyToken: str
   }
 }
 
+/**
+ * ผู้ช่วยในแชท LINE comes on by itself for whoever links their LINE (owner, 2026-12-25: เปิดให้เองทุกคน).
+ * One LINE is answered as one account: where another account on it already has the assistant, that
+ * one keeps it and this one stays off. Never throws: an assistant still off is no reason to undo a link.
+ */
+async function assistantOn(agentId: string, lineUserId: string): Promise<void> {
+  try {
+    const { data, error } = await table().select("agent_id").eq("line_user_id", lineUserId).eq("assistant_on", true);
+    if (error) throw new Error(error.message);
+    const taken = ((data ?? []) as { agent_id: string }[]).some((r) => r.agent_id !== agentId);
+    const { error: e2 } = await table().update({ assistant_on: !taken }).eq("agent_id", agentId);
+    if (e2) throw new Error(e2.message);
+  } catch (e) {
+    console.error("[line] assistant not switched on:", e);
+  }
+}
+
 async function linkAgent(code: string, userId: string, replyToken: string): Promise<boolean> {
   const { data, error } = await table().select(COLUMNS).eq("link_code", code).maybeSingle();
   if (error) {
@@ -199,6 +216,7 @@ async function linkAgent(code: string, userId: string, replyToken: string): Prom
     if (e2) console.error("[line] agent link not saved:", e2.message);
     return false;
   }
+  await assistantOn(r.agent_id, userId);
   if (before && before !== userId) await showCustomerMenu(before);
   await showAgentMenu(userId);
   const friend = await isFriend(userId);
@@ -218,6 +236,7 @@ export async function linkAgentLine(agentId: string, lineUserId: string): Promis
     line_user_id: lineUserId, linked_at: new Date().toISOString(),
     link_code: null, link_expires: null, money_low_sent: false,
   });
+  await assistantOn(agentId, lineUserId);
   if (before && before !== lineUserId) await showCustomerMenu(before);
   await showAgentMenu(lineUserId);
 }

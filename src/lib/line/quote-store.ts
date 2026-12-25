@@ -4,8 +4,9 @@ import { freshQuote, type QuoteDraft } from "@/lib/line/premium-read";
 
 /**
  * The agents ผู้ช่วยในแชท LINE is on for, and the quote each is putting together, on their LINE row
- * (ins_agent_line.assistant_on, quote_draft; 20261229_line_assistant.sql). Off for everybody until the owner turns
- * an agent on, and off for everybody where the columns are not there yet: the chat then answers as it always has.
+ * (ins_agent_line.assistant_on, quote_draft; 20261229_line_assistant.sql). On from the moment an
+ * agent links their LINE (agent-line.ts), and off for everybody where the columns are not there yet: the chat then
+ * answers as it always has.
  */
 
 const rows = () => supabaseAdmin().from("ins_agent_line");
