@@ -1,0 +1,63 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { applyPatch, isAudience, newDeck, type Audience, type Deck } from "@/lib/recruit/deck";
+import { requireRecruit } from "@/lib/recruit/gate";
+import { growthView, type GrowthValues, type GrowthView } from "@/lib/recruit/growth";
+import { casesForGoal, cleanInput, incomeView, LIMITS, type IncomeInput, type IncomeView } from "@/lib/recruit/income";
+import { thaiYear } from "@/lib/recruit/figures";
+import { addDeck, currentFigures, DECKS_MAX, dropDeck, keepDeck, listDecks, readDeck } from "@/lib/recruit/store";
+
+/** Every sum is worked out here, on the server: the browser gets amounts and never a rate. */
+
+/** null when this year has no figures: the page says so instead of showing an income */
+export async function calcIncome(raw: Partial<IncomeInput>): Promise<IncomeView | null> {
+  await requireRecruit();
+  const f = await currentFigures();
+  return f ? incomeView(cleanInput(raw), f) : null;
+}
+
+/** how many cases a month reach the goal; `cases` null when no number the calculator takes does */
+export async function calcGoal(goal: number, raw: Partial<IncomeInput>): Promise<{ cases: number | null; view: IncomeView } | null> {
+  await requireRecruit();
+  const f = await currentFigures();
+  if (!f) return null;
+  const input = cleanInput(raw);
+  const target = Math.min(LIMITS.goal.max, Math.max(LIMITS.goal.min, Number(goal) || LIMITS.goal.min));
+  const cases = casesForGoal(target, input, f);
+  return { cases, view: incomeView({ ...input, cases: cases ?? LIMITS.cases.max }, f) };
+}
+
+export async function checkGrowth(values: GrowthValues): Promise<GrowthView | null> {
+  await requireRecruit();
+  const f = await currentFigures();
+  return f ? growthView(values && typeof values === "object" ? values : {}, f) : null;
+}
+
+type Made = { ok: true; id: string } | { ok: false; error: string };
+
+export async function makeDeck(audience: Audience, income?: Partial<IncomeInput>): Promise<Made> {
+  const viewer = await requireRecruit();
+  if ((await listDecks(viewer.agentId)).length >= DECKS_MAX) return { ok: false, error: `เก็บได้ ${DECKS_MAX} ชุด ลบชุดที่ไม่ใช้ก่อน` };
+  const f = await currentFigures();
+  const id = await addDeck(viewer.agentId, newDeck(isAudience(audience) ? audience : "zero", f?.year ?? thaiYear(), income ? cleanInput(income) : undefined));
+  revalidatePath("/recruit", "layout");
+  return { ok: true, id };
+}
+
+/** what the agent changed; null when the presentation is gone. The year moves only when its income is worked out again. */
+export async function saveDeck(id: string, patch: Partial<Pick<Deck, "name" | "slides" | "income">> & { again?: true }): Promise<Deck | null> {
+  const viewer = await requireRecruit();
+  const deck = await readDeck(viewer.agentId, String(id));
+  if (!deck) return null;
+  const f = patch.income || patch.again ? await currentFigures() : null;
+  const next = applyPatch(deck, { name: patch.name, slides: patch.slides, income: patch.income, ...(f ? { year: f.year } : {}) });
+  await keepDeck(viewer.agentId, deck.id, next);
+  revalidatePath("/recruit", "layout");
+  return { ...next, id: deck.id, updatedAt: new Date().toISOString() };
+}
+
+export async function removeDeck(id: string): Promise<void> {
+  const viewer = await requireRecruit();
+  await dropDeck(viewer.agentId, String(id));
+  revalidatePath("/recruit", "layout");
+}

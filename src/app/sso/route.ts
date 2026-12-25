@@ -9,6 +9,8 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
+const LANDINGS: Record<string, string> = { recruit: "/recruit" };
+
 /**
  * Where UnitOS's menu lands (2026-09-28): the agent pressed advisortool inside UnitOS, and
  * UnitOS's edge function unitos-sso wrote a one-time ticket into the shared database after
@@ -23,6 +25,9 @@ export const dynamic = "force-dynamic";
  *
  * Lands on the home page (2026-09-28, owner's call), not /studio: from UnitOS the agent
  * starts where everyone else does, and Studio is one click away in the menu.
+ *
+ * `to=recruit` lands on Advisor Recruit instead (2026-12-25): UnitClub's menu has a link of its own to it. The
+ * places are the ones named in LANDINGS and no other, so a ticket's address can never be made to lead away.
  */
 export async function GET(req: Request) {
   const origin = requestOrigin(req);
@@ -68,5 +73,6 @@ export async function GET(req: Request) {
   if (agent?.system === "kingclub") await rememberKingclubAgent(agent);
   await startSession(agentId);
   await noteLogin(agentId, "sso", req.headers);
-  return NextResponse.redirect(`${origin}/`);
+  const to = new URL(req.url).searchParams.get("to") ?? "";
+  return NextResponse.redirect(`${origin}${Object.hasOwn(LANDINGS, to) ? LANDINGS[to] : "/"}`);
 }

@@ -10,7 +10,7 @@ import path from "node:path";
  */
 
 const ROOT = path.resolve(__dirname, "../../src/app");
-const GATED = ["admin", "studio"];
+const GATED = ["admin", "studio", "recruit"];
 /** the only "use server" exports under those folders that are not doors from a browser */
 const ALLOWED: string[] = [];
 
@@ -65,7 +65,7 @@ describe("server actions ask who is calling", () => {
       for (const m of src.matchAll(/export async function (\w+)\(/g)) {
         if (ALLOWED.includes(`${rel}#${m[1]}`)) continue;
         const first = src.slice(bodyStart(src, m.index! + m[0].length)).split("\n")[1]?.trim() ?? "";
-        if (!/^(const \w+ = )?await require(Member|Staff)\(/.test(first)) unguarded.push(`${m[1]}: ${first}`);
+        if (!/^(const \w+ = )?await require(Member|Staff|Recruit)\(/.test(first)) unguarded.push(`${m[1]}: ${first}`);
       }
       expect(unguarded).toEqual([]);
     });

@@ -64,6 +64,27 @@ describe("/sso and UnitClub's tiers", () => {
   });
 });
 
+/** UnitClub's menu has a link of its own to Advisor Recruit (2026-12-25). */
+describe("/sso to Advisor Recruit", () => {
+  const landAt = async (to: string) => (await GET(new Request(`https://advisortool.test/sso?t=${TICKET}&to=${encodeURIComponent(to)}`))).headers.get("location");
+
+  it("lands on Advisor Recruit when asked to", async () => {
+    who.agentById.mockResolvedValue(AGENT);
+    expect(await landAt("recruit")).toBe("https://advisortool.test/recruit");
+  });
+
+  it("lands on the front page for any other place, never outside", async () => {
+    who.agentById.mockResolvedValue(AGENT);
+    for (const to of ["https://evil.test", "//evil.test", "/admin", "constructor", ""]) expect(await landAt(to), to).toBe("https://advisortool.test/");
+  });
+
+  it("turns away whoever /sso turns away", async () => {
+    who.agentById.mockResolvedValue({ ...AGENT, member_tier: "basic" });
+    expect(await landAt("recruit")).toBe("https://advisortool.test/?premium=1");
+    expect(auth.startSession).not.toHaveBeenCalled();
+  });
+});
+
 /** KingClub moved into a project of its own (2026-11-11) and writes its tickets there. */
 describe("/sso and KingClub's own project", () => {
   const KC = { ...AGENT, id: "k1", system: "kingclub" as const, tenant: { ...AGENT.tenant, id: "9f35", slug: "ga83i", name: "KingClub", config: { premiumOnly: [] } } };
