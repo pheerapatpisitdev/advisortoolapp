@@ -2,7 +2,7 @@ import { CARD_GREY as GREY } from "@/lib/line/chat-looks";
 import type { LineMessage } from "@/lib/line/client";
 import { external, header, line, open, pair, personWords, press, quoteFiles, say, withButtons } from "@/lib/line/premium-cards";
 import { bahtWords, has, nextYears, optionName, perWords, pieceName, pieceRows, rises, shortName, type Budget, type Focus, type Option, type Piece } from "@/lib/line/prep-plan";
-import { PREP_SAY } from "@/lib/line/prep-read";
+import { CLIP_BUTTON, PREP_SAY } from "@/lib/line/prep-read";
 import type { PrepJob, PrepNeed } from "@/lib/line/prep-store";
 import { C } from "@/lib/line/rich-menu-image";
 
@@ -189,7 +189,7 @@ export function askList(j: PrepJob, unwell: boolean): string[] {
 
 export const afterFirst = (j: PrepJob, unwell: boolean, when?: string): LineMessage => withButtons(
   { type: "text", text: `3 เรื่องที่ควรถาม${when === "พรุ่งนี้" ? "พรุ่งนี้" : "วันนัด"}ครับ\n${askList(j, unwell).map((q, i) => `${i + 1}. ${q}`).join("\n")}\n\nได้คำตอบแล้วพิมพ์บอกผม เดี๋ยวจัดใหม่ให้` },
-  [PREP_SAY.less, PREP_SAY.health, PREP_SAY.family, PREP_SAY.clip],
+  [PREP_SAY.less, PREP_SAY.health, PREP_SAY.family, CLIP_BUTTON],
 );
 
 /** the one question that settles which of the two it is */
@@ -204,10 +204,10 @@ export function decider(j: PrepJob, options: Option[]): string {
   if (has(a, "ISHIELD") || has(b, "ISHIELD")) return `${ask}ห่วงตอนตัวเองเจ็บป่วยมากกว่า หรือห่วงคนข้างหลังมากกว่าครับ`;
   return `${ask}ระหว่างค่ารักษากับเงินให้ครอบครัว ห่วงเรื่องไหนมากกว่าครับ`;
 }
-export const afterAgain = (j: PrepJob, options: Option[]): LineMessage => say(decider(j, options), [PREP_SAY.clip, PREP_SAY.pdf, PREP_SAY.redraft]);
+export const afterAgain = (j: PrepJob, options: Option[]): LineMessage => say(decider(j, options), [CLIP_BUTTON, PREP_SAY.pdf, PREP_SAY.redraft]);
 
 export function pdfCard(files: { name: string; url: string }[], none: string[]): LineMessage {
-  if (!files.length) return say(`${none.join(" และ ")} ยังไม่มีไฟล์ PDF ครับ กดค้างที่รูปใบเสนอแล้วส่งต่อแทนได้เลย`, [PREP_SAY.clip, PREP_SAY.redraft]);
+  if (!files.length) return say(`${none.join(" และ ")} ยังไม่มีไฟล์ PDF ครับ กดค้างที่รูปใบเสนอแล้วส่งต่อแทนได้เลย`, [CLIP_BUTTON, PREP_SAY.redraft]);
   return withButtons({
     type: "flex", altText: "ไฟล์ PDF ใบเสนอ",
     contents: {
@@ -218,7 +218,7 @@ export function pdfCard(files: { name: string; url: string }[], none: string[]):
       ] },
       footer: { type: "box", layout: "vertical", spacing: "sm", paddingAll: "12px", paddingTop: "0px", contents: files.map((f) => open(`เปิด ${f.name}`, external(f.url))) },
     },
-  }, [PREP_SAY.clip, PREP_SAY.redraft]);
+  }, [CLIP_BUTTON, PREP_SAY.redraft]);
 }
 
 /* ── an illness ─────────────────────────────────────────────────────────────────────── */

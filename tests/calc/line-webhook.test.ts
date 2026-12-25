@@ -1,22 +1,15 @@
 import crypto from "crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Answer } from "@/lib/assistant/lifeprotect/answer";
 import type { LineMessage } from "@/lib/line/client";
 
 /**
- * The LINE official account, answered by the same brains as the Page's inbox.
- *
- * The things that are LINE's own are what is tested here: one reply carrying every bubble (a
- * reply is free and a push is not), the card after its words, the buttons on the last
- * message, and a push only when the reply token has lapsed.
+ * The LINE official account's webhook: agents only (owner, 2026-12-25). What is tested here is who is
+ * answered at all, that the customers' bot never is the one answering, and LINE's own rules: a reply is
+ * free and a push is not, so a push goes only when the reply token has lapsed.
  */
 const replies: LineMessage[][] = [];
 const pushes: LineMessage[][] = [];
-const linked: [string, string][] = [];
-let aliasId: string | null = "rm-quoted";
-let menuApiFails = false;
 let replyFails = false;
-let pushFails = false;
 let turnsSaved = 0;
 const session = {
   messages: [] as { role: "user" | "assistant"; content: string }[],
@@ -27,13 +20,10 @@ const session = {
 };
 let claimed = true;
 let botOn = true;
-const quoted = async (): Promise<Answer> => ({
-  messages: [{ text: "เบี้ยประมาณ…", card: "/api/card?x=1" }],
-  replies: ["สนใจสมัคร", "🛡 มรดกเพื่อครอบครัว"],
-  slots: { intent: "quote" },
-  priced: true,
-});
-const answer = vi.fn(quoted);
+const answerAny = vi.fn();
+const openLead = vi.fn();
+/** who this LINE is linked to; "down" = the row cannot be read */
+let agent: { agentId: string; quote: null; clip: null } | null | "down" = null;
 
 vi.mock("@/lib/line/client", async () => {
   const actual = await vi.importActual<typeof import("@/lib/line/client")>("@/lib/line/client");
@@ -44,12 +34,9 @@ vi.mock("@/lib/line/client", async () => {
       replies.push(m);
     },
     push: async (_to: string, m: LineMessage[]) => {
-      if (pushFails) throw new Error("LINE 429: You have reached your monthly limit.");
       pushes.push(m);
     },
     showLoading: async () => {},
-    richMenuIdOfAlias: async () => { if (menuApiFails) throw new Error("LINE 500"); return aliasId; },
-    linkRichMenu: async (user: string, id: string) => { linked.push([user, id]); },
   };
 });
 vi.mock("@/lib/chat/session", async () => {
@@ -71,12 +58,22 @@ vi.mock("@/lib/chat/transcript", async () => ({
 vi.mock("@/lib/chat/record", () => ({
   openConversation: async () => "conv-1",
   record: async () => {},
-  openLead: async () => {},
+  openLead,
 }));
-vi.mock("@/lib/assistant/dispatch", () => ({ answerAny: answer }));
+vi.mock("@/lib/assistant/dispatch", () => ({ answerAny }));
+vi.mock("@/lib/line/owner-alert", () => ({
+  tryLink: async (text: string, _user: string, token: string) => {
+    if (!/^ผูก\s*\d{6}$/.test(text)) return false;
+    replies.push([{ type: "text", text: `linked ${token}` }]);
+    return true;
+  },
+}));
+vi.mock("@/lib/line/quote-store", async (orig) => ({
+  ...(await orig<object>()),
+  agentOfLine: async () => { if (agent === "down") throw new Error("db down"); return agent; },
+}));
 vi.mock("@/lib/line/settings", () => ({ lineBotEnabled: async () => botOn }));
 const { handle } = await import("@/lib/line/conversation");
-const { siteUrl } = await import("@/lib/site-url");
 const { toMessages } = await import("@/lib/line/client");
 const { verifySignature } = await import("@/lib/line/verify");
 
@@ -87,167 +84,74 @@ const said = (text: string, extra: object = {}) => ({
 
 beforeEach(() => {
   process.env.LINE_CHANNEL_SECRET = "secret";
-  replies.length = 0; pushes.length = 0; linked.length = 0; replyFails = false; pushFails = false; turnsSaved = 0; claimed = true; botOn = true;
-  aliasId = "rm-quoted"; menuApiFails = false;
+  process.env.LINE_LIFF_ID = "2011423304-L4wJIP90";
+  replies.length = 0; pushes.length = 0; replyFails = false; turnsSaved = 0; claimed = true; botOn = true;
+  agent = null;
   session.messages = []; session.slots = null; session.handedOverAt = null;
-  answer.mockReset();
-  answer.mockImplementation(quoted);
+  answerAny.mockReset(); openLead.mockReset();
 });
+/** a chat of its own each time, so the per-chat limit does not answer instead */
+let n = 0;
+const from = (text: string) => said(text, { source: { type: "user", userId: `U-${++n}` } });
 
-describe("a LINE customer's message", () => {
-  it("is answered in one reply: the words, then the card, with the buttons on the card", async () => {
-    await handle(said("ชาย 35 ล้านนึง"));
+describe("a LINE nobody has linked", () => {
+  it.each(["ชาย 35 ล้านนึง", "สนใจสมัคร", "คิดเบี้ย Life Protect", "เติมเงิน", "I want insurance"])("%s: the card that links it, and no sales bot, no lead", async (text) => {
+    await handle(from(text));
     expect(replies).toHaveLength(1);
-    const [words, card] = replies[0];
-    expect(words).toMatchObject({ type: "text", text: "เบี้ยประมาณ…" });
-    expect(card.type).toBe("image");
-    expect((card as { originalContentUrl: string }).originalContentUrl).toMatch(/^https:\/\/.+\/api\/card\?x=1$/);
-    expect(words.quickReply).toBeUndefined();
-    expect(card.quickReply?.items.map((i) => i.action.text)).toEqual(["สนใจสมัคร", "🛡 มรดกเพื่อครอบครัว"]);
-    expect((answer.mock.calls[0] as unknown[])[2]).toBe("line");
+    expect(replies[0]).toHaveLength(1);
+    expect(replies[0][0]).toMatchObject({ type: "flex", altText: "ยืนยันว่าเป็นตัวแทนก่อนนะครับ" });
+    expect(JSON.stringify(replies[0])).toContain("https://liff.line.me/2011423304-L4wJIP90");
+    expect(pushes).toHaveLength(0);
+    expect(answerAny).not.toHaveBeenCalled();
+    expect(openLead).not.toHaveBeenCalled();
+    expect(turnsSaved).toBe(1);
   });
 
-  it("is pushed instead when the reply token has lapsed", async () => {
+  it("the card is pushed instead when the reply token has lapsed", async () => {
     replyFails = true;
-    await handle(said("ชาย 35 ล้านนึง"));
+    await handle(from("สวัสดี"));
     expect(pushes).toHaveLength(1);
   });
+});
 
-  it("is not answered twice when LINE delivers it again", async () => {
+describe("what is not answered", () => {
+  it("the same message delivered again", async () => {
     claimed = false;
-    await handle(said("ชาย 35 ล้านนึง"));
-    expect(answer).not.toHaveBeenCalled();
-  });
-
-  it("is left alone in a group, and when it is a sticker", async () => {
-    await handle(said("ชาย 35", { source: { type: "group", userId: "U1" } }));
-    await handle({ ...said(""), message: { type: "sticker" } });
-    expect(answer).not.toHaveBeenCalled();
-  });
-
-  it("gets no bot in a thread a person has taken", async () => {
-    session.handedOverAt = new Date().toISOString();
-    await handle(said("กรอกแล้วครับ"));
-    expect(answer).not.toHaveBeenCalled();
+    await handle(from("สวัสดี"));
     expect(replies).toHaveLength(0);
   });
 
-  // the owner's code from /admin/line is answered by the link, never by a brain (owner, 2026-10-15)
-  it("is not answered by the bot when it is the owner's link code", async () => {
-    await handle(said("ผูก 048213"));
-    expect(answer).not.toHaveBeenCalled();
-    expect(replies).toHaveLength(1);
-    expect(replies[0][0]).toMatchObject({ type: "text" });
+  it("a group, and a sticker", async () => {
+    await handle(said("ชาย 35", { source: { type: "group", userId: "U1" } }));
+    await handle({ ...said(""), message: { type: "sticker" } });
+    expect(replies).toHaveLength(0);
+  });
+
+  it("a thread a person has taken", async () => {
+    session.handedOverAt = new Date().toISOString();
+    await handle(from("กรอกแล้วครับ"));
+    expect(replies).toHaveLength(0);
   });
 
   // the switch on /admin/line (owner, 2026-10-15): a person answers in LINE OA Manager
-  it("gets no bot while the LINE bot is switched off", async () => {
+  it("anybody, while the LINE bot is switched off", async () => {
     botOn = false;
-    await handle(said("ชาย 35 ล้านนึง"));
-    expect(answer).not.toHaveBeenCalled();
+    await handle(from("ชาย 35 ล้านนึง"));
     expect(replies).toHaveLength(0);
   });
-
-  // the owner, 2026-09-26: the form alone no longer silences the bot
-  it("keeps answering after the form has gone out", async () => {
-    session.slots = { product: "lifeprotect", formSent: true };
-    await handle(said("ต้องใช้เอกสารอะไรบ้าง"));
-    expect(answer).toHaveBeenCalled();
-    expect(replies.length).toBeGreaterThan(0);
-  });
-
-  it("is told a person is coming when no answer can be had", async () => {
-    answer.mockRejectedValue(new Error("ล่ม"));
-    await expect(handle(said("ขอราคาหน่อย"))).rejects.toThrow();
-    expect(answer).toHaveBeenCalledTimes(2);
-    expect(replies[0][0]).toMatchObject({ text: "ขออภัย ระบบขัดข้องชั่วคราว เดี๋ยวแอดมินกลับมาตอบให้นะ 🙏" });
-  });
 });
 
-/**
- * A couple is two cards, two value tables and the PDF question: more than the five a reply
- * holds. The tables used to be cut off the end, which left a LINE customer with the cards alone
- * (owner, 2026-10-06).
- */
-describe("a couple's quotations", () => {
-  const couple = async (): Promise<Answer> => ({
-    messages: [
-      { text: "หญิง 32", card: "/api/card?age=32" },
-      { text: "ชาย 33", card: "/api/card?age=33" },
-      { text: "กราฟและตารางมูลค่าทุกปีของหญิง อายุ 32", card: "/api/card/table?age=32" },
-      { text: "กราฟและตารางมูลค่าทุกปีของชาย อายุ 33", card: "/api/card/table?age=33" },
-      { text: "อยากได้เป็นไฟล์ PDF ไหมครับ?" },
-    ],
-    replies: ["ขอไฟล์ PDF", "สนใจสมัคร"],
-    slots: { intent: "quote" },
-    priced: true,
-  });
-
-  it("gets all four pictures: five in the reply, the rest pushed, none dropped", async () => {
-    answer.mockImplementation(couple);
-    await handle(said("ผญ 32 ผช 33 ทุน 1 ล้าน", { source: { type: "user", userId: "Ucouple1" }, webhookEventId: "ec1" }));
-    expect(replies).toHaveLength(1);
-    expect(replies[0]).toHaveLength(5);
-    const sent = [...replies, ...pushes].flat();
-    const images = sent.filter((m) => m.type === "image") as { originalContentUrl: string }[];
-    expect(images.map((m) => m.originalContentUrl.split("?")[0].replace(/^https?:\/\/[^/]+/, ""))).toEqual(
-      ["/api/card", "/api/card", "/api/card/table", "/api/card/table"]);
-    expect(images[2].originalContentUrl).toContain("age=32");
-    expect(images[3].originalContentUrl).toContain("age=33");
-  });
-
-  it("spares the words over the tables first, and puts the buttons on the very last message", async () => {
-    answer.mockImplementation(couple);
-    await handle(said("ผญ 32 ผช 33 ทุน 1 ล้าน", { source: { type: "user", userId: "Ucouple2" }, webhookEventId: "ec2" }));
-    const sent = [...replies, ...pushes].flat();
-    expect(sent.some((m) => m.type === "text" && m.text.includes("ตารางมูลค่า"))).toBe(false);
-    expect(sent.at(-1)).toMatchObject({ type: "text", text: expect.stringContaining("PDF") });
-    expect(sent.at(-1)!.quickReply?.items.map((i) => i.action.text)).toEqual(["ขอไฟล์ PDF", "สนใจสมัคร"]);
-    expect(sent.filter((m) => m.quickReply)).toHaveLength(1);
-    expect(pushes).toHaveLength(1);
-    expect(pushes[0]).toHaveLength(2);
-  });
-
-  it("keeps the turn and sends no apology when the push after the reply fails (review, 2026-10-11)", async () => {
-    answer.mockImplementation(couple);
-    pushFails = true;
-    await handle(said("ผญ 32 ผช 33 ทุน 1 ล้าน", { source: { type: "user", userId: "Ucouple4" }, webhookEventId: "ec4" }));
-    expect(replies).toHaveLength(1);
-    expect(replies[0]).toHaveLength(5);
-    expect(turnsSaved).toBe(1);
-    expect([...replies, ...pushes].flat().some((m) => m.type === "text" && m.text.includes("ขัดข้อง"))).toBe(false);
-  });
-
-  it("keeps a single customer's table words and sends no push", async () => {
-    answer.mockImplementation(async () => ({
-      messages: [
-        { text: "เบี้ยประมาณ…", card: "/api/card?x=1" },
-        { text: "กราฟและตารางมูลค่าทุกปีให้ดูครับ", card: "/api/card/table?x=1" },
-        { text: "อยากได้เป็นไฟล์ PDF ไหมครับ?" },
-      ],
-      replies: ["ขอไฟล์ PDF"], slots: { intent: "quote" }, priced: true,
-    }));
-    await handle(said("ชาย 35 ล้านนึง", { source: { type: "user", userId: "Ucouple3" }, webhookEventId: "ec3" }));
-    expect(pushes).toHaveLength(0);
-    expect(replies[0]).toHaveLength(5);
-    expect(replies[0].some((m) => m.type === "text" && m.text.includes("ตารางมูลค่า"))).toBe(true);
-  });
+it("a link code is answered by the link alone, or nobody could ever be linked", async () => {
+  await handle(from("ผูก 048213"));
+  expect(replies).toEqual([[{ type: "text", text: "linked rt" }]]);
 });
 
-/**
- * The account's friends are agents, and the menu under the chat is one pair of tabs for all of
- * them (owner, 2026-11-19): a price no longer swaps anybody's menu.
- */
-describe("the rich menu after a price", () => {
-  it("stays as it is, even for a Life Protect price", async () => {
-    answer.mockImplementation(async (): Promise<Answer> => ({
-      messages: [{ text: "เบี้ยประมาณ…", card: "/api/card?x=1" }],
-      slots: { intent: "quote", product: "lifeprotect" } as never,
-      priced: true,
-    }));
-    await handle(said("ชาย 35 ล้านนึง", { source: { type: "user", userId: "Umenu1" }, webhookEventId: "em1" }));
-    expect(linked).toEqual([]);
+describe("when something breaks", () => {
+  it("an agent whose row cannot be read is told to try again, not to prove who they are", async () => {
+    agent = "down";
+    await expect(handle(from("ขอราคาหน่อย"))).rejects.toThrow("db down");
     expect(replies).toHaveLength(1);
+    expect(replies[0][0]).toMatchObject({ type: "text", text: expect.stringContaining("ระบบขัดข้องชั่วคราว") });
   });
 });
 
@@ -277,70 +181,5 @@ describe("the webhook's signature", () => {
     expect(verifySignature(body, good)).toBe(true);
     expect(verifySignature(body, "forged")).toBe(false);
     expect(verifySignature(body, null)).toBe(false);
-  });
-});
-
-/** the same clock as Messenger's: the apology goes before the function's limit */
-describe("an answer that runs out of time", () => {
-  it("is apologised for in the reply, and not tried again", async () => {
-    const { WEBHOOK_LIMIT_MS, SEND_MARGIN_MS } = await import("@/lib/chat/batch");
-    answer.mockImplementation(() => new Promise<Answer>(() => {}));
-    const startedAt = Date.now() - (WEBHOOK_LIMIT_MS - SEND_MARGIN_MS) + 30;
-    await expect(handle(said("ชาย 35") as never, "", { startedAt })).rejects.toThrow(/longer than/);
-    expect(answer).toHaveBeenCalledOnce();
-    expect(JSON.stringify(replies)).toContain("ระบบขัดข้องชั่วคราว");
-  });
-});
-
-describe("a PDF the customer asked for", () => {
-  it("is a link in a bubble of its own, after the words", async () => {
-    const pdf = "/api/quote-pdf?page=plb&age=35&v=1";
-    answer.mockImplementation(async () => ({
-      messages: [{ text: "ไฟล์ PDF ของเบี้ยล่าสุดครับ", file: pdf }],
-      slots: { intent: "quote" },
-    }));
-    await handle(said("ขอไฟล์ PDF") as never);
-    const texts = (replies[0] ?? pushes[0]).map((m) => (m.type === "text" ? m.text : ""));
-    expect(texts[0]).toBe("ไฟล์ PDF ของเบี้ยล่าสุด");
-    // LINE's own browser on Android does not open a PDF: the flag sends it to the phone's
-    expect(texts).toContain(`${siteUrl(pdf)}&openExternalBrowser=1`);
-  });
-
-  it("is a link each for a couple", async () => {
-    const pdf = "/api/quote-pdf?page=plb&age=35&v=1";
-    const pdf2 = "/api/quote-pdf?page=plb&age=33&v=1";
-    answer.mockImplementation(async () => ({
-      messages: [{ text: "ไฟล์ PDF ของเบี้ยล่าสุดครับ", file: pdf }, { text: "", file: pdf2 }],
-      slots: { intent: "quote" },
-    }));
-    await handle(said("ขอไฟล์ PDF") as never);
-    const texts = (replies[0] ?? pushes[0]).map((m) => (m.type === "text" ? m.text : ""));
-    expect(texts).toEqual([
-      "ไฟล์ PDF ของเบี้ยล่าสุด",
-      `${siteUrl(pdf)}&openExternalBrowser=1`,
-      `${siteUrl(pdf2)}&openExternalBrowser=1`,
-    ]);
-  });
-});
-
-describe("no form in LINE (owner, 2026-12-08)", () => {
-  const texts = () => replies[0].map((m) => (m as { text: string }).text);
-  /** a chat of its own each time, so the per-chat limit the earlier tests used up does not answer instead */
-  let n = 0;
-  const asks = (text: string) => said(text, { source: { type: "user", userId: `U-apply-${++n}` } });
-
-  it("hands a customer who decides to the admin, without the steps or the agency's form", async () => {
-    const { handOverForm } = await import("@/lib/assistant/common");
-    answer.mockImplementation(async () => ({ ...handOverForm(false), slots: { intent: "quote", formSent: true } as unknown as Answer["slots"] }));
-    await handle(asks("สนใจสมัคร"));
-    // one bubble; the polite particle is the speaker's, set on the way out
-    expect(texts()).toHaveLength(1);
-    expect(texts()[0]).toMatch(/^ขอบคุณที่สนใจ.*แอดมินติดต่อกลับในแชทนี้.*ถ้าอยากทราบเบี้ยก่อน/);
-    expect(texts().join("\n")).not.toContain("ktaxaform");
-  });
-
-  it("answers an agent asking for a form through the brains, as it would a customer", async () => {
-    await handle(asks("ขอฟอร์ม"));
-    expect(answer).toHaveBeenCalledTimes(1);
   });
 });

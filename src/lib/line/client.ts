@@ -99,22 +99,6 @@ export function toMessages(said: Said[], replies?: string[]): LineMessage[] {
   return messages;
 }
 
-/**
- * Everything the bot said, in replies of five: the first goes out as the reply, which is free,
- * and only what does not fit goes as a push. Nothing is dropped — a couple's two value tables
- * used to be cut off the end of the reply, which is what the customer came for as much as the
- * cards. The buttons ride on the last message of the last batch.
- */
-export function toBatches(said: Said[], replies?: string[]): LineMessage[][] {
-  const parts = partsOf(said);
-  mergeTexts(parts, MAX_MESSAGES);
-  const messages = render(parts);
-  if (replies?.length && messages.length) messages[messages.length - 1].quickReply = quickReply(replies);
-  const batches: LineMessage[][] = [];
-  for (let i = 0; i < messages.length; i += MAX_MESSAGES) batches.push(messages.slice(i, i + MAX_MESSAGES));
-  return batches;
-}
-
 const SEND_TIMEOUT_MS = 20_000;
 
 async function post(path: string, body: unknown): Promise<void> {
@@ -178,7 +162,7 @@ export async function uploadRichMenuImage(richMenuId: string, png: ArrayBuffer):
   await menuOk(await menuCall("POST", `${DATA_API}/richmenu/${richMenuId}/content`, png, "image/png"), "upload menu picture");
 }
 
-/** The menu every customer sees until they are given another. */
+/** The menu every friend sees until they are given another. */
 export async function setDefaultRichMenu(richMenuId: string): Promise<void> {
   await menuOk(await menuCall("POST", `${API}/user/all/richmenu/${richMenuId}`, {}), "set default menu");
 }
@@ -192,6 +176,12 @@ export async function pointAliasAt(alias: string, richMenuId: string): Promise<v
   if (made.ok) return;
   // already taken, which on a rebuild is the usual case: move it instead
   await menuOk(await menuCall("POST", `${API}/richmenu/alias/${alias}`, { richMenuId }), "move menu alias");
+}
+
+/** Takes an alias away; one that is not there is not an error. */
+export async function deleteRichMenuAlias(alias: string): Promise<void> {
+  const res = await menuCall("DELETE", `${API}/richmenu/alias/${alias}`);
+  if (res.status !== 404) await menuOk(res, "delete menu alias");
 }
 
 /** The menu an alias points at, or null when there is no such alias. */

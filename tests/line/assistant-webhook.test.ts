@@ -1,9 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LineMessage } from "@/lib/line/client";
 
 /**
- * ผู้ช่วยในแชท at the webhook itself (src/lib/line/conversation.ts): who gets the new card, and that a customer, an
- * agent it is off for, and an agent ordering a clip are answered exactly as before.
+ * The assistant at the webhook itself (src/lib/line/conversation.ts): every linked agent is answered by it, and the
+ * customers' bot by nobody (owner, 2026-12-25).
  */
 const replies: LineMessage[][] = [];
 const kept: { slots: unknown; added: { content: string }[] }[] = [];
@@ -67,21 +67,73 @@ beforeEach(() => {
 });
 
 describe("who is answered by what", () => {
-  it.each(["Ucustomer", "Uoff"])("%s asking for a premium: the bot that answers today", async (user) => {
-    expect((await send(user, "หญิง 35 สุขภาพ งบเดือนละสามพัน"))![0].text).toBe("คำตอบของบอทเดิม");
-    expect(answerAny).toHaveBeenCalledTimes(1);
-  });
-  it("an agent it is on for: the card, and the chat's own quote left as it was", async () => {
-    expect((await send("Uon", "หญิง 35 สุขภาพ งบเดือนละสามพัน"))![0].altText).toContain("2,151");
-    expect(answerAny).not.toHaveBeenCalled();
+  it.each(["Uon", "Uoff"])("%s, linked: the premium's card, and the chat's own quote left as it was", async (user) => {
+    expect((await send(user, "หญิง 35 สุขภาพ งบเดือนละสามพัน"))![0].altText).toContain("2,151");
     expect(kept[0].slots).toEqual(session.slots);
   });
-  it("and anything else they ask still goes to the bot", async () => {
-    expect((await send("Uon", "โรคร้ายแรงมีกี่โรค"))![0].text).toBe("คำตอบของบอทเดิม");
+  it("a LINE nobody has linked: the card that links it", async () => {
+    expect((await send("Ucustomer", "หญิง 35 สุขภาพ งบเดือนละสามพัน"))![0].altText).toBe("ยืนยันว่าเป็นตัวแทนก่อนนะครับ");
   });
-  it("before the columns are there, everybody is answered as today", async () => {
+  it("what the assistant cannot answer is said plainly, with the buttons that can", async () => {
+    const [m] = (await send("Uon", "โรคร้ายแรงมีกี่โรค"))!;
+    expect(m.text).toContain("ยังตอบในแชตไม่ได้");
+    expect(m.quickReply!.items.map((i) => i.action.text)).toEqual(["ทุกแบบประกัน", "ถาม AI", "วิธีใช้งาน"]);
+  });
+  it("a plan the chat does not price: the plans it does, and the way to the web", async () => {
+    const got = (await send("Uon", "คิดเบี้ย บำนาญ ชาย 40"))!;
+    expect(got[0].text).toContain("ยังคิดเบี้ยในแชตไม่ได้");
+    expect(got[1].altText).toContain("เลือกแบบประกัน");
+  });
+  it("a row that cannot be read: an apology, never the card that asks them to prove who they are", async () => {
     columns = false;
-    expect((await send("Uon", "หญิง 35 สุขภาพ งบเดือนละสามพัน"))![0].text).toBe("คำตอบของบอทเดิม");
+    await expect(handle({ type: "message", replyToken: "rt", source: { type: "user", userId: "Uon" }, message: { type: "text", text: "เติมเงิน" } })).rejects.toThrow("no such column");
+    expect(JSON.stringify(replies)).toContain("ขัดข้องชั่วคราว");
+  });
+  afterEach(() => expect(answerAny).not.toHaveBeenCalled());
+});
+
+describe("a button pressed in the middle of something else", () => {
+  it("starts the plan it names afresh, with a finished quote of the same plan in the chat", async () => {
+    await send("Uon", "เบี้ย LP ชาย 42 ทุน 6 แสน");
+    expect((await send("Uon", "คิดเบี้ย Life Protect"))![0].text).toContain("ลูกค้าเพศอะไร อายุเท่าไหร่");
+    expect((await send("Uon", "หญิง 42"))![0].text).toContain("ทุนประกัน Life Protect เท่าไหร่");
+    expect((await send("Uon", "1 ล้าน"))![0].altText).toContain("2,646");
+  });
+  it("is answered while a clip order waits, and the order is still there after it", async () => {
+    await send("Uon", "ทำคลิป");
+    expect((await send("Uon", "ทุกแบบประกัน"))![0].altText).toContain("เลือกแบบประกัน");
+    expect((await send("Uon", "Life Protect"))![0].text).toContain("ลูกค้าเพศอะไร");
+  });
+  it("a premium pressed while a clip order waits takes the next answer", async () => {
+    await send("Uon", "ทำคลิป");
+    // the later of the two is told by the clock: a person's two presses are never in one millisecond
+    await new Promise((r) => setTimeout(r, 5));
+    await send("Uon", "คิดเบี้ย iShield");
+    await send("Uon", "หญิง 42");
+    expect((await send("Uon", "1 ล้าน"))![0].altText).toContain("6,224");
+  });
+  it("ทำคลิป asks which plan", async () => {
+    expect((await send("Uon", "ทำคลิป"))![0].text).toContain("ทำคลิปแบบประกันไหน");
+  });
+});
+
+describe("a customer got ready for", () => {
+  const job = { id: "j", sex: "M", age: 40, customer: "สมชาย", budget: { baht: 30000, per: "year" }, sent: true, numbered: [[{ product: "LEGACY", tier: 5_000_000 }]], shown: [[{ product: "LEGACY", tier: 5_000_000 }]] };
+  const put = () => { rows[0].prep_draft = { ...job, at: new Date().toISOString() }; };
+  it("its buttons are answered here, by its own rules", async () => {
+    put();
+    expect((await send("Uon", "เน้นครอบครัว"))![0].altText).toContain("จัดใหม่ให้แล้ว · เน้นครอบครัว");
+    expect(JSON.stringify(await send("Uon", "ทำคลิปให้ลูกค้าคนนี้"))).toContain("ยืนยันทำคลิป 5 บาท");
+    expect((await send("Uon", "ยืนยันทำคลิป 5 บาท"))![0].text).toContain("กำลังสร้างคลิป");
+  });
+  it("the menu's buttons still are the menu's", async () => {
+    put();
+    expect((await send("Uon", "ทุกแบบประกัน"))![0].altText).toContain("เลือกแบบประกัน");
+    expect((await send("Uon", "ทำคลิป"))![0].text).toContain("ทำคลิปแบบประกันไหน");
+    // a person's two presses are never in one millisecond
+    await new Promise((r) => setTimeout(r, 5));
+    expect((await send("Uon", "คิดเบี้ย Life Protect"))![0].text).toContain("ลูกค้าเพศอะไร");
+    expect((await send("Uon", "หญิง 42"))![0].text).toContain("ทุนประกัน Life Protect เท่าไหร่");
   });
 });
 

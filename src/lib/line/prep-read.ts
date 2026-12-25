@@ -1,4 +1,5 @@
 import { saysUnwell } from "@/lib/assistant/common";
+import { PRESSED } from "@/lib/line/rich-menu";
 import { asksForClip, customerIn, productIn, startsClip, swapsStyle } from "@/lib/line/clip-order";
 import { budgetSaid, planKindIn, readQuote, startsQuote, type QuoteDraft } from "@/lib/line/premium-read";
 import type { Budget, Focus } from "@/lib/line/prep-plan";
@@ -10,9 +11,11 @@ import { thaiNumbers } from "@/lib/line/thai-numbers";
 /* ── the buttons' own words ─────────────────────────────────────────────────────────── */
 
 export const PREP_SAY = {
-  less: "ลดงบลง", health: "เน้นสุขภาพ", family: "เน้นครอบครัว", clip: "ทำคลิป", pdf: "ขอ PDF", redraft: "ร่างข้อความใหม่",
+  less: "ลดงบลง", health: "เน้นสุขภาพ", family: "เน้นครอบครัว", clip: "ทำคลิปให้ลูกค้าคนนี้", pdf: "ขอ PDF", redraft: "ร่างข้อความใหม่",
   end: "จบงานนี้", notNow: "ยังไม่ทำ", year: "ต่อปี", month: "ต่อเดือน",
 } as const;
+/** reads ทำคลิป, and sends more: the menu's own ทำคลิป starts an order for anybody (rich-menu.ts PRESSED) */
+export const CLIP_BUTTON = { label: "ทำคลิป", text: PREP_SAY.clip };
 
 export type PrepPress =
   | { kind: "less" | "clip" | "pdf" | "redraft" | "end" | "notNow" }
@@ -137,7 +140,7 @@ export function onlyBudget(raw: string, job: PrepJob): Budget | undefined {
 }
 
 export const clipAsked = (raw: string): boolean =>
-  /คลิป|วิดีโอ|วีดีโอ/.test(raw) && /ทำ|สร้าง|ขอ|เอา|อยากได้/.test(raw) && !asksForClip(raw) && !startsClip(raw) && !swapsStyle(raw);
+  raw.trim() !== PRESSED.clip && /คลิป|วิดีโอ|วีดีโอ/.test(raw) && /ทำ|สร้าง|ขอ|เอา|อยากได้/.test(raw) && !asksForClip(raw) && !startsClip(raw) && !swapsStyle(raw);
 export const sendAsked = (raw: string): boolean => /ส่ง(?:ให้|หา|ไป)\s*(?:ลูกค้า|เขา|คุณ)/.test(raw);
 
 const WELL = /ไม่(?:มี|ได้เป็น|เป็น|เคยเป็น|เคยมี)\s*(?:โรค|เบาหวาน|ความดัน|ไขมัน|อะไร)|สุขภาพ(?:ดี|แข็งแรง)|แข็งแรงดี/;

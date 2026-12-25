@@ -113,12 +113,14 @@ export async function startAgentLink(agentId: string): Promise<{ code: string; u
   throw new Error("link code not saved: five clashes in a row");
 }
 
-/* ── whose menu (owner chose ข ก, 2026-11-24, src/lib/line/rich-menu.ts) ─────────────────────
- * Every friend sees the customers' menu; a LINE linked to an agent sees the agents'. Changing
- * one person's menu is a call to LINE, not a message: none of the month's pushes is spent.
- * Neither throws: a menu that did not change is no reason to undo a link. */
+/* ── the menu ────────────────────────────────────────────────────────────────────────────────
+ * Every friend sees the agents' menu by default (owner, 2026-12-25, src/lib/line/rich-menu.ts), so
+ * these two change nothing once the menus have been rebuilt from this code. Until then the default
+ * in LINE is still the old customers' menu, and a linked agent is moved off it here. A call to LINE,
+ * not a message: none of the month's pushes is spent. Neither throws: a menu that did not change is
+ * no reason to undo a link. */
 
-/** The agents' menu for this LINE, in place of the customers'. */
+/** The agents' menu for this LINE, whatever the account's default is. */
 export async function showAgentMenu(lineUserId: string): Promise<void> {
   try {
     const id = await richMenuIdOfAlias(MENUS[AGENT_MENU].alias);
@@ -129,19 +131,12 @@ export async function showAgentMenu(lineUserId: string): Promise<void> {
 }
 
 /** Back to the menu every friend sees. */
-export async function showCustomerMenu(lineUserId: string): Promise<void> {
+export async function showDefaultMenu(lineUserId: string): Promise<void> {
   try {
     await unlinkRichMenu(lineUserId);
   } catch (e) {
-    console.error("[line] customers' menu not restored:", e);
+    console.error("[line] default menu not restored:", e);
   }
-}
-
-/** Every LINE linked to an agent: a rebuild shows each the new agents' menu (src/lib/line/rebuild.ts). */
-export async function linkedLineIds(): Promise<string[]> {
-  const { data, error } = await table().select("line_user_id").not("line_user_id", "is", null);
-  if (error) throw new Error(`agent lines not read: ${error.message}`);
-  return [...new Set(((data ?? []) as { line_user_id: string }[]).map((r) => r.line_user_id))];
 }
 
 /** the LINE this agent was linked to, when a new link or an unlink is about to replace it */
@@ -152,7 +147,7 @@ async function lineBefore(agentId: string): Promise<string | null> {
 export async function unlinkAgent(agentId: string): Promise<void> {
   const before = await lineBefore(agentId);
   await save(agentId, { line_user_id: null, linked_at: null, link_code: null, link_expires: null, money_low_sent: false });
-  if (before) await showCustomerMenu(before);
+  if (before) await showDefaultMenu(before);
 }
 
 export async function setAgentNotify(agentId: string, which: AgentNotify, on: boolean): Promise<void> {
@@ -163,7 +158,7 @@ export async function setAgentNotify(agentId: string, which: AgentNotify, on: bo
 export function linkedText(friend: boolean | null): string {
   return [
     "เชื่อม LINE นี้กับบัญชี advisortool ของคุณแล้วครับ ✅",
-    "เมนูด้านล่างเปลี่ยนเป็นเมนูตัวแทนแล้ว",
+    "กดเมนูด้านล่างได้ทุกปุ่มเลย",
     "จะแจ้งที่นี่เมื่อคลิปทำเสร็จหรือไม่สำเร็จ เปิดปิดแต่ละเรื่องได้ที่หน้า ตั้งค่าส่วนตัว",
     ...(friend === false ? ["", `กดเพิ่มเพื่อนด้วยนะครับ ไม่อย่างนั้นแจ้งเตือนจะส่งมาไม่ถึง ${addFriendUrl()}`] : []),
   ].join("\n");
@@ -217,7 +212,7 @@ async function linkAgent(code: string, userId: string, replyToken: string): Prom
     return false;
   }
   await assistantOn(r.agent_id, userId);
-  if (before && before !== userId) await showCustomerMenu(before);
+  if (before && before !== userId) await showDefaultMenu(before);
   await showAgentMenu(userId);
   const friend = await isFriend(userId);
   await reply(replyToken, [{ type: "text", text: linkedText(friend) }]).catch((e) => console.error("[line] link reply not sent:", e));
@@ -237,7 +232,7 @@ export async function linkAgentLine(agentId: string, lineUserId: string): Promis
     link_code: null, link_expires: null, money_low_sent: false,
   });
   await assistantOn(agentId, lineUserId);
-  if (before && before !== lineUserId) await showCustomerMenu(before);
+  if (before && before !== lineUserId) await showDefaultMenu(before);
   await showAgentMenu(lineUserId);
 }
 

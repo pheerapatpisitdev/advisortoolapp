@@ -137,7 +137,7 @@ describe("the first set", () => {
     expect(all([m[3]])).toContain('"type":"clipboard"');
     expect(all([m[3]])).toContain("สวัสดีครับคุณสมชาย พรุ่งนี้เจอกันตามนัดนะครับ");
     expect(m[4].text).toContain("3. มีโรคประจำตัว");
-    expect(buttons(m[4])).toEqual(["ลดงบลง", "เน้นสุขภาพ", "เน้นครอบครัว", "ทำคลิป"]);
+    expect(buttons(m[4])).toEqual(["ลดงบลง", "เน้นสุขภาพ", "เน้นครอบครัว", "ทำคลิปให้ลูกค้าคนนี้"]);
   });
   it("the AI's choice is taken from the list, its words only when they pass", async () => {
     says = [brief({ ...FIRST, per: "year" })];
@@ -192,7 +192,7 @@ describe("the brief changes", () => {
     for (const w of ["จัดใหม่ให้แล้ว · เน้นครอบครัว", "วงเงินสูงกว่า", "29,832", "5,150,000", "5,000,000", "150,000", "เบี้ยคงที่", "29,160", "1,800,000", "900,000", "เท่าเดิม", "ใช้มรดก 5 ล้าน", "ใช้ Life Protect"]) expect(card).toContain(w);
     expect(card).not.toContain("iHealthy");
     expect(m[3].text).toBe("ลองถามคุณสมชายว่า อยากได้วงเงินสูงช่วงลูกยังเล็ก หรืออยากได้เบี้ยคงที่และจ่ายจบครับ");
-    expect(buttons(m[3])).toEqual(["ทำคลิป", "ขอ PDF", "ร่างข้อความใหม่"]);
+    expect(buttons(m[3])).toEqual(["ทำคลิปให้ลูกค้าคนนี้", "ขอ PDF", "ร่างข้อความใหม่"]);
   });
   it("buttons and a new budget need no AI", async () => {
     await ready();
@@ -261,9 +261,13 @@ describe("the clip", () => {
     await answerClipChat("ยืนยันทำคลิป 5 บาท", "U", null, "A1");
     expect(startQuoteClip).toHaveBeenCalledTimes(1);
   });
+  it("the menu's own ทำคลิป is not about this customer", async () => {
+    await ready();
+    expect(await say("ทำคลิป")).toBeNull();
+  });
   it("of two policies asks which; ยังไม่ทำ takes nothing", async () => {
     await ready();
-    expect(buttons((await say("ทำคลิป"))![0])).toEqual(["ทำคลิป iHealthy Smart", "ทำคลิป มรดก 1 ล้าน"]);
+    expect(buttons((await say("ทำคลิปให้ลูกค้าคนนี้"))![0])).toEqual(["ทำคลิป iHealthy Smart", "ทำคลิป มรดก 1 ล้าน"]);
     expect(all(await say("ทำคลิป มรดก 1 ล้าน"))).toContain("ยืนยันทำคลิป 5 บาท");
     expect((await say("ยังไม่ทำ"))![0].text).toContain("ไม่มีการหักเงิน");
     expect(row().clip_draft).toBeNull();

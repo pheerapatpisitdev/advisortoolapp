@@ -15,7 +15,7 @@ import {
 } from "@/lib/line/prep-cards";
 import { cheapest, chosen, idOf, optionsIn, pieceName, priceOption, shortName, type Option, type Person, type Pick1, type Piece, type Pricer } from "@/lib/line/prep-plan";
 import {
-  aboutJob, alsoChanged, budgetOf, clipAsked, firstBrief, onlyBudget, ownQuote, pressed, prepNeed, PREP_SAY, saidIll, saidWell, sendAsked, speaksKa, startsPrep, whenSaid,
+  aboutJob, alsoChanged, budgetOf, CLIP_BUTTON, clipAsked, firstBrief, onlyBudget, ownQuote, pressed, prepNeed, PREP_SAY, saidIll, saidWell, sendAsked, speaksKa, startsPrep, whenSaid,
   type PrepPress,
 } from "@/lib/line/prep-read";
 import { FREE_PREPS, keepJob, newJob, PREP_ROUNDS, prepsLeft, readJob, type PrepJob } from "@/lib/line/prep-store";
@@ -259,8 +259,8 @@ async function show(t: Turn, job: PrepJob, picks: Pick1[] | undefined, no: numbe
   const name = o.pieces.map(shortName).join(" + ");
   return [
     ...picturesOf(o.pieces, job.customer),
-    use ? say(`ใช้ ${name} นะครับ กดค้างที่รูปเพื่อส่งต่อให้${callName(job)}ได้เลย`, [PREP_SAY.clip, PREP_SAY.pdf, PREP_SAY.redraft])
-      : say(`ใบเสนอ ${name} ครับ`, [...(no ? [`ใช้แบบ ${no}`] : []), PREP_SAY.clip, PREP_SAY.pdf]),
+    use ? say(`ใช้ ${name} นะครับ กดค้างที่รูปเพื่อส่งต่อให้${callName(job)}ได้เลย`, [CLIP_BUTTON, PREP_SAY.pdf, PREP_SAY.redraft])
+      : say(`ใบเสนอ ${name} ครับ`, [...(no ? [`ใช้แบบ ${no}`] : []), CLIP_BUTTON, PREP_SAY.pdf]),
   ];
 }
 
@@ -381,7 +381,7 @@ export async function answerPrep(asked: string, who: Assisted, history: ChatMess
     const budget = onlyBudget(text, job);
     if (budget) return again(t, { ...job, budget });
     if (!aboutJob(text, job)) return null;
-    if (saidWell(text) && !alsoChanged(text)) return [say("ดีเลยครับ ใช้ใบเสนอเดิมได้ แต่ตอนสมัครให้แถลงสุขภาพตามจริงทุกข้อนะครับ", [PREP_SAY.clip, PREP_SAY.pdf])];
+    if (saidWell(text) && !alsoChanged(text)) return [say("ดีเลยครับ ใช้ใบเสนอเดิมได้ แต่ตอนสมัครให้แถลงสุขภาพตามจริงทุกข้อนะครับ", [CLIP_BUTTON, PREP_SAY.pdf])];
     if (saidIll(text) && !alsoChanged(text) && !productIn(text)) return [illnessReply(text, job)];
     return change(t, job);
   });

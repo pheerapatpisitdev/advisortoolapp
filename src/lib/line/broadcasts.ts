@@ -1,7 +1,6 @@
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { broadcast, broadcastSeen, friends, quota, type LineMessage } from "@/lib/line/client";
-import { CHOOSE_ISHIELD, CHOOSE_LEGACY, CHOOSE_LIFE } from "@/lib/assistant/choose";
-import { WANTS_IN } from "@/lib/assistant/common";
+import { PRESSED } from "@/lib/line/rich-menu";
 
 /**
  * Broadcasts from /admin/line (owner chose ข, 2026-10-15: sent now or at a set time).
@@ -24,14 +23,12 @@ const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png" };
 
 /**
  * The quick replies a broadcast may carry: words the bot already reads, so a tap is answered
- * like typing them. They were the old customer menu's buttons; the menu now opens pages for
- * agents (2026-11-19), and the choices stay what they were.
+ * like typing them: three of the menu's own (rich-menu.ts), for the agents who are the account's friends.
  */
 export const REPLY_CHOICES: Reply[] = [
-  { label: "Life Protect", text: CHOOSE_LIFE },
-  { label: "มรดกเพื่อครอบครัว", text: CHOOSE_LEGACY },
-  { label: "iShield", text: CHOOSE_ISHIELD },
-  { label: "สนใจสมัคร", text: WANTS_IN },
+  { label: "Life Protect", text: PRESSED.life },
+  { label: "มรดกเพื่อครอบครัว", text: PRESSED.legacy },
+  { label: "iShield", text: PRESSED.ishield },
 ];
 
 export function bucketPrefix(): string {

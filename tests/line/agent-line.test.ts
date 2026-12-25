@@ -66,7 +66,7 @@ beforeEach(() => {
   unlinkRichMenu.mockReset().mockResolvedValue(undefined);
 });
 
-/** Whose menu (owner chose ข ก, 2026-11-24): a linked LINE sees the agents' menu, everybody else the customers'. */
+/** A linked LINE is given the agents' menu by name: the account's default may still be the old one until the menus are rebuilt. */
 describe("the menu under a linked agent's chat", () => {
   it("becomes the agents' menu when the LINE page links them, found by its alias", async () => {
     await line.linkAgentLine(AGENT, "Uagent");
@@ -79,16 +79,16 @@ describe("the menu under a linked agent's chat", () => {
     const { code } = await line.startAgentLink(AGENT);
     expect(await line.tryAgentLink(code, "Uagent", "r")).toBe(true);
     expect(linkRichMenu).toHaveBeenCalledWith("Uagent", "richmenu-calc");
-    expect(said()).toContain("เมนูด้านล่างเปลี่ยนเป็นเมนูตัวแทนแล้ว");
+    expect(said()).toContain("กดเมนูด้านล่างได้ทุกปุ่มเลย");
   });
 
-  it("goes back to the customers' menu when they unlink", async () => {
+  it("goes back to the account's default menu when they unlink", async () => {
     await line.linkAgentLine(AGENT, "Uagent");
     await line.unlinkAgent(AGENT);
     expect(unlinkRichMenu).toHaveBeenCalledWith("Uagent");
   });
 
-  it("leaves the LINE they linked before with the customers' menu", async () => {
+  it("leaves the LINE they linked before with the default menu", async () => {
     await line.linkAgentLine(AGENT, "Uold");
     await line.linkAgentLine(AGENT, "Unew");
     expect(unlinkRichMenu).toHaveBeenCalledWith("Uold");
