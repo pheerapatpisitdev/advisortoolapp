@@ -14,6 +14,7 @@ import { lifeProtectPriced } from "@/lib/lifeprotect-card";
 import { lifeProtectFacts } from "@/lib/lifeprotect-facts";
 import { cashAt, deathBenefitOf, lifeProtectModes, termAt } from "@/lib/lifeprotect-quote";
 import { lifeProtectTable, type LifeProtectTable } from "@/lib/lifeprotect-table";
+import { fromSource } from "@/lib/bots/sources";
 import { faqAnswer } from "./faq";
 import {
   cleanRiders, dailyButton, mergeRiders, payerIn, resolveRiders, ridersIn, type RidersWanted,
@@ -121,7 +122,7 @@ export async function answerQuestion(
   // one of the answers the agency writes out by hand every day. A message can both ask for a
   // price and ask one of these — "ญ 37 ลดหย่อนภาษีได้ไหม" — so it is added to the quote
   // rather than replacing it.
-  const faq = faqAnswer(asked);
+  const faq = fromSource("standard", asked, faqAnswer(asked));
   // what the customer says about riders is read off the message, and only when the message is
   // not one of those answers — "ผู้ชำระเบี้ยต้องแถลงสุขภาพไหม" is about health, not a rider
   const riderAsked = faq ? undefined : ridersIn(asked);

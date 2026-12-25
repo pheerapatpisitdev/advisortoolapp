@@ -21,6 +21,7 @@ import {
   healthKnowledgeDetail, healthKnowledgeSummary, healthTopicsFor,
 } from "@/lib/health-knowledge";
 import { lifeProtectNamedIn, lifeProtectQaSection } from "@/lib/lifeprotect-knowledge";
+import { closedNames, sourceOn } from "@/lib/bots/sources";
 import { quickQuoteSection, quickQuoteTopicsFor } from "@/lib/quickquote-knowledge";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import type { PlanRules } from "@/calc/types";
@@ -468,12 +469,16 @@ export async function assembleKnowledge(
   const plans = knowledgePlans()
     .map((p) => planSection(p.code, p.name, getPlan(p.code)!.rules))
     .join("\n\n");
-  const notes = open.notes === false ? "" : await ownNotesSection();
+  const notes = open.notes === false || !sourceOn("notes") ? "" : await ownNotesSection();
   const all = diseaseLists();
-  const opened = listsFor(question);
-  const faq = faqSection(question);
-  const healthDetail = healthKnowledgeDetail(question);
-  const handbook = open.agent ? quickQuoteSection(question) : "";
+  // the sets a chat has closed (/admin/bots) are left out, and the model is told which
+  const closed = closedNames();
+  const diseases = sourceOn("diseases");
+  const health = sourceOn("health");
+  const opened = diseases ? listsFor(question) : [];
+  const faq = sourceOn("standard") ? faqSection(question) : "";
+  const healthDetail = health ? healthKnowledgeDetail(question) : "";
+  const handbook = open.agent && sourceOn("handbook") ? quickQuoteSection(question) : "";
 
   const text = [
     "# คลังความรู้ของระบบนี้",
@@ -486,6 +491,7 @@ export async function assembleKnowledge(
      */
     `**สำคัญ:** แชทนี้คิดเบี้ยให้ได้เฉพาะแบบเหล่านี้: ${priceableNames().join(", ")}, ${PENSION_LABEL}, ${CI123_LABEL} (แบบชุดคู่ Life Protect x 2), ${CANCER_LABEL} (แพ็กเกจมะเร็ง หน้า /cancer), ${PA_LABEL} ทั้ง 3 แบบ และ iHealthy Ultra`,
     "แบบที่ไม่อยู่ในรายการนี้ ตอบได้แต่เรื่องเงื่อนไข ห้ามเสนอว่าจะคิดเบี้ยให้",
+    ...(closed.length ? [`ตอนนี้ระบบไม่มีข้อมูลเรื่องเหล่านี้: ${closed.join(", ")} ถ้าคำถามต้องใช้ข้อมูลพวกนี้ ห้ามเดา ให้บอกว่าขอเช็กให้ก่อน`] : []),
     "",
     plans,
     // fetched by its name, like the illness lists: the spine above already says it exists and
@@ -497,7 +503,7 @@ export async function assembleKnowledge(
     ...(question === "" || paNamedIn(question) ? ["", paSection()] : []),
     // fetched by name like the three above; it is the company's Q&A sheet and runs to 7,000
     // characters an iHealthy question would carry for nothing
-    ...(question === "" || open.lifeProtect || lifeProtectNamedIn(question) ? ["", lifeProtectQaSection()] : []),
+    ...(sourceOn("lifeprotect-qa") && (question === "" || open.lifeProtect || lifeProtectNamedIn(question)) ? ["", lifeProtectQaSection()] : []),
     // fetched by topic, and only for agents; placed here because its blocks are `### ` and
     // `## รายชื่อโรค` has to stay the last `##` of the document (see the health blocks below)
     ...(handbook ? ["", handbook] : []),
@@ -536,12 +542,12 @@ export async function assembleKnowledge(
      * see which illness lists a question opened, and a block arriving later was counted as
      * four more of them.
      */
-    healthKnowledgeSummary(),
+    ...(health ? [healthKnowledgeSummary()] : []),
     ...(healthDetail ? ["", healthDetail] : []),
     "",
     criticalIllnessSection(all),
     "",
-    diseaseSummary(all),
+    ...(diseases ? [diseaseSummary(all)] : []),
     ...(opened.length ? ["", diseaseDetail(opened)] : []),
     ...(faq ? ["", faq] : []),
     ...(notes ? ["", notes] : []),

@@ -1,3 +1,6 @@
+import { withSources } from "@/lib/bots/sources";
+import { readBotSwitches } from "@/lib/bots/store";
+import { closedSources } from "@/lib/bots/switches";
 import { hashUserId } from "@/lib/line/verify";
 import { claimEvent, loadSession, saveTurn } from "@/lib/chat/session";
 import { push, reply, showLoading, type LineMessage } from "@/lib/line/client";
@@ -192,7 +195,8 @@ export async function handle(event: LineEvent, destination = "", opts: { followe
   const till: Till = {};
   try {
     const who = await agentOfLine(userId);
-    const messages = who ? await answerAgent(asked, userId, who, session, userHash, till) : [verifyCard()];
+    const closed = who ? closedSources(await readBotSwitches(), "line") : [];
+    const messages = who ? await withSources(closed, () => answerAgent(asked, userId, who, session, userHash, till)) : [verifyCard()];
     await sayToAgent(messages, asked, userId, replyToken, session, thread, till);
   } catch (e) {
     await say(replyToken, userId, [words(BROKEN)]).catch((err) => console.error("apology not sent:", err));

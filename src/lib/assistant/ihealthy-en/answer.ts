@@ -2,6 +2,7 @@ import { chat } from "@/lib/ai/client";
 import type { ChatMessage } from "@/lib/ai/types";
 import type { Sex } from "@/calc/types";
 import { dailyCashSaid } from "@/lib/daily-cash-said";
+import { fromSource, sourceOn } from "@/lib/bots/sources";
 import { hospitalReply } from "../hospitals";
 import { APPLICATION_FORM, keepGivenFigures, one, recentTurns, spoken, type Reply, type Said } from "../common";
 import type { HealthAnswer } from "../ihealthy/answer";
@@ -199,8 +200,10 @@ async function answerOnce(
       const figures = sex ? premiumByAgeEn({ age, sex, plan: known.plan, asked }) : undefined;
       return figures
         ? { ...one(figures), slots: known }
-        : { ...one(`${faq.answer()}\nTell me your age and gender and I'll show you the premium at each age.`), slots: known };
+        : { ...one(`${sourceOn("standard") ? `${faq.answer()}\n` : ""}Tell me your age and gender and I'll show you the premium at each age.`), slots: known };
     }
+    // the premium at older ages is priced, not a written answer; the rest wait while those are closed
+    if (!sourceOn("standard")) return withMenu({ ...one(fromSource("standard", asked, faq.answer(), "en")!), slots: told }, history, said);
     if (faq.key === "documents") {
       // the list of exclusions is the agent's to send: written down so somebody does
       noteAfterAnswer({ question: asked, route: "brain", product: "ihealthy" });
@@ -217,6 +220,9 @@ async function answerOnce(
   }
   // where cover can be used: Krungthai-AXA's own list, never a model's idea of it
   const hospitals = hospitalReply(asked, "en", awaitingProvince);
+  if (hospitals && !sourceOn("hospitals")) {
+    return withMenu({ ...one(fromSource("hospitals", asked, hospitals.text, "en")!), slots: told }, history, said);
+  }
   if (hospitals) {
     const slots = hospitals.asksProvince ? { ...told, hospitalAsked: true as const } : told;
     return withMenu({ ...one(hospitals.text), slots }, history, said);
@@ -285,7 +291,7 @@ function pricedEach(
   const messages: Said[] = [];
   const faq = faqFor(asked);
   if (faq && faq.key !== "rises" && faq.key !== "documents") {
-    messages.push({ text: faq.answer() });
+    messages.push({ text: fromSource("standard", asked, faq.answer(), "en")! });
     if (faq.key === "health") slots.healthAsked = true;
   }
   for (const p of people.filter((who) => !pricedBefore(history, who.age, who.sex))) {

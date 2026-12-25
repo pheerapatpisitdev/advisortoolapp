@@ -55,7 +55,8 @@ export type MenuIcon =
   | "coins"
   | "play"
   | "bell"
-  | "hospital";
+  | "hospital"
+  | "toggle";
 
 export interface MenuLink {
   keywords?: string;
@@ -263,6 +264,13 @@ const FHC_CUSTOMERS: MenuLink = { href: "/fhc/customers", label: "ลูกค�
 
 /** Admin navigation and search share the same destinations, including legacy terms. */
 export const ADMIN_SECTIONS: MenuGroup[] = [
+  {
+    // which bot answers and what it may answer from, Facebook and LINE on one page (owner, 2026-12-25)
+    title: "แชทบอท", icon: "bot",
+    links: [
+      { href: "/admin/bots", label: "คลังข้อมูลและบอท", icon: "toggle", hue: "#2b6573", keywords: "สวิตช์ เปิดปิดบอท แชทบอท chatbot knowledge ข้อมูล" },
+    ],
+  },
   {
     // everything the owner's own Facebook Pages use, in one group (owner, 2026-12-22, แบบ ก): it was
     // ลูกค้าและบอท + เพจและช่องทาง under ช่องทาง, and the owner could not tell what was connected

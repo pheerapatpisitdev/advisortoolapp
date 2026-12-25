@@ -19,6 +19,7 @@ export async function setBotAction(on: boolean): Promise<Result> {
   }
   await audit("line-bot", null, { on });
   revalidatePath("/admin/line");
+  revalidatePath("/admin/bots");
   return { ok: true };
 }
 

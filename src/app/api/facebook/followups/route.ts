@@ -4,6 +4,8 @@ import { claimDueFollowups, followupMessage, sweepFollowups } from "@/lib/chat/f
 import { sendMessage } from "@/lib/facebook/client";
 import { cronCallerIsOurs } from "@/lib/chat/cron-token";
 import { markStalled } from "@/lib/chat/record";
+import { readBotSwitches } from "@/lib/bots/store";
+import { pageOffSince } from "@/lib/bots/switches";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,11 +27,14 @@ export async function POST(req: NextRequest) {
   }
 
   const due = await claimDueFollowups("facebook");
+  // a Page whose bot is switched off (/admin/bots) sends none: claimed, so it is not sent late either
+  const switches = due.length ? await readBotSwitches() : null;
+  const silent = (pageId?: string | null) => Boolean(switches && pageOffSince(switches, pageId ?? undefined));
   finishAfter(async () => {
     for (const { userHash, psid, pageId, stage } of due) {
       // a stage whose message is switched off is still claimed and still counted; it simply
       // says nothing
-      const message = followupMessage(stage);
+      const message = silent(pageId) ? undefined : followupMessage(stage);
       if (message) {
         // proactive, not a reply to anything: Meta has a name for that and this is it — and it
         // goes out of the Page the conversation happened on, which is the only Page that knows
@@ -44,5 +49,5 @@ export async function POST(req: NextRequest) {
     }
     await sweepFollowups();
   });
-  return Response.json({ sent: due.filter((d) => followupMessage(d.stage)).length });
+  return Response.json({ sent: due.filter((d) => !silent(d.pageId) && followupMessage(d.stage)).length });
 }

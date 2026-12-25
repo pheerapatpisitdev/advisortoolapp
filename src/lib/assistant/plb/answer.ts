@@ -9,6 +9,7 @@ import {
   saysFormDone, saysUnwell, sexIn, stallReply, stalls, thanksOnly, THANKS_REPLY, wantsToBuy, type Reply,
 } from "../common";
 import { pricedAnswer } from "../priced";
+import { fromSource } from "@/lib/bots/sources";
 import { asksWaiting, plbFaqAnswer, PLB_WAITING } from "./faq";
 
 /** The plan code in the registry, and the name a customer reads on the card. */
@@ -98,7 +99,7 @@ export function answerPlb(asked: string, previous: PlbSlots | null, channel: Cha
     };
   }
 
-  const faq = plbFaqAnswer(asked, slots.variant);
+  const faq = fromSource("standard", asked, plbFaqAnswer(asked, slots.variant));
 
   // what is said now wins; what is not said is kept
   const ask = readPlanAsk(asked, PLB);

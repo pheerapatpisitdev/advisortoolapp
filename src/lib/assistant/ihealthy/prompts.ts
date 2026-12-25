@@ -1,3 +1,4 @@
+import { sourceOn } from "@/lib/bots/sources";
 import { formatBaht } from "@/calc/money";
 import { PAY_MODE_LABEL } from "@/calc/types";
 import {
@@ -44,6 +45,9 @@ ${HEALTH_RULES}
 ห้ามขอข้อมูลที่ทราบแล้ว (ดูด้านล่าง ถ้ามี)
 ความยาวไม่เกิน 2 บรรทัด`;
 
+/** in the benefits' place while that set is closed on /admin/bots */
+const NO_BENEFITS = "ตอนนี้ไม่มีข้อมูลผลประโยชน์ ถ้าถูกถามเรื่องความคุ้มครองหรือวงเงิน ห้ามเดา ให้บอกว่าขอเช็กให้ก่อน";
+
 /**
  * The contract as the company wrote it, for the model to answer out of.
  *
@@ -67,7 +71,7 @@ export function healthFactsFor(slots: HealthSlots, today: Date = new Date()): st
     "เบี้ยส่วนค่ารักษาปรับตามอายุที่เพิ่มขึ้นทุกปี ส่วนเบี้ยสัญญาหลักคงที่",
   ].join("\n");
 
-  return `\n\nข้อมูลสัญญา\n${contract}\n\nผลประโยชน์\n${benefits(slots, today)}${known(slots, today)}`;
+  return `\n\nข้อมูลสัญญา\n${contract}\n\nผลประโยชน์\n${sourceOn("health") ? benefits(slots, today) : NO_BENEFITS}${known(slots, today)}`;
 }
 
 /** Only the rows, never the headings — a heading has no figure under any plan. */

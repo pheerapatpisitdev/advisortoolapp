@@ -1,4 +1,5 @@
 import { benefitSheet } from "@/lib/chat/plan-documents";
+import { sourceOn } from "@/lib/bots/sources";
 import { pageAnswer } from "@/lib/assistant/ishield/faq";
 import { plbFaqAnswer } from "@/lib/assistant/plb/faq";
 import { CPR_STAGES } from "@/lib/cancer-benefits";
@@ -51,7 +52,7 @@ const plansWaiting = () => `ระบบไม่มีข้อมูลระ�
 /** a plan's own bot's fixed answers to this question, and its page's facts */
 function planExtras(plan: TalkPlan, question: string): string[] {
   const product = PAGE[plan] ? contentProduct(PAGE[plan]) : undefined;
-  const own = plan === "ISHIELD" ? pageAnswer(question) : plan === "PLB" && !/รอคอย|ระยะรอ|ภาษี|ลดหย่อน/.test(question) ? plbFaqAnswer(question) : undefined;
+  const own = !sourceOn("standard") ? undefined : plan === "ISHIELD" ? pageAnswer(question) : plan === "PLB" && !/รอคอย|ระยะรอ|ภาษี|ลดหย่อน/.test(question) ? plbFaqAnswer(question) : undefined;
   if (!product && !own) return [];
   return [
     `## ${TALK_PLANS[plan].name} · ข้อมูลจากหน้าแบบประกัน`,
@@ -137,7 +138,7 @@ export async function talkKnowledge(question: string, plans: TalkPlan[], extra: 
     ...extra,
     ...(waiting || plans.length ? [...waitingLines(), `- ${plansWaiting()}`] : []),
     ...plans.flatMap((p) => planExtras(p, question)),
-    ...(plans.includes("IHEALTHY") ? [benefitSheet()] : []),
+    ...(plans.includes("IHEALTHY") && sourceOn("health") ? [benefitSheet()] : []),
     whole ? library : nearNotes(onlyPlans(library, plans), question),
   ].join("\n"));
 }

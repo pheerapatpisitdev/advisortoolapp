@@ -1,4 +1,7 @@
 "use server";
+import { withSources } from "@/lib/bots/sources";
+import { readBotSwitches } from "@/lib/bots/store";
+import { closedSources } from "@/lib/bots/switches";
 import { revalidatePath } from "next/cache";
 import { audit, requireStaff } from "@/lib/auth/viewer";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -77,13 +80,15 @@ async function turnFor(pageId: unknown, cameFor: unknown) {
   const page = await pageOf(pageId).catch(() => undefined);
   const product = PRODUCTS.includes(cameFor as Product) ? (cameFor as Product) : undefined;
   const expat = isExpatPage(page);
+  // the sets closed for Facebook on /admin/bots are closed here too: this is the inbox's own turn
+  const closed = closedSources(await readBotSwitches(), "facebook");
   const [welcome, lessons, intro] = await Promise.all([
     expat ? undefined : loadWelcome(page),
-    expat ? undefined : loadLessons({ fresh: true }),
+    expat || closed.includes("notes") ? undefined : loadLessons({ fresh: true }),
     expat ? undefined : loadIntroPictures(page, { fresh: true }),
   ]);
   return (history: ChatMessage[], slots: AnySlots | null) =>
-    rehearse(() => answerAny(history, slots, "facebook", product, page, welcome, lessons, intro));
+    rehearse(() => withSources(closed, () => answerAny(history, slots, "facebook", product, page, welcome, lessons, intro)));
 }
 
 export async function tryBot(
