@@ -6,8 +6,8 @@ import { cache } from "react";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { cleanInput } from "./income";
 import { cleanSlides, isAudience, type Deck, type DeckDraft } from "./deck";
-import { parseFigures, thaiYear, type Figures } from "./figures";
-import { SAMPLE_FIGURES } from "./sample";
+import { thaiYear, type Figures } from "./figures";
+import { figuresOf } from "./rates-store";
 import { recruitTest } from "./test-mode";
 
 /**
@@ -19,18 +19,7 @@ import { recruitTest } from "./test-mode";
  * This year's figures, or null: before the owner has put the year in, and again on the 1st of January until
  * the new year's are there. The income pages close themselves then, rather than show last year's as today's.
  */
-export const currentFigures = cache(async (): Promise<Figures | null> => {
-  if (recruitTest()) return SAMPLE_FIGURES;
-  const { data, error } = await supabaseAdmin().from("ins_recruit_figures").select("year, confirmed, data").eq("year", thaiYear()).maybeSingle();
-  if (error) {
-    console.error("recruit figures unreadable:", error.message);
-    return null;
-  }
-  if (!data) return null;
-  const figures = parseFigures(data.year, data.confirmed === true, data.data);
-  if (!figures) console.error(`recruit figures ${data.year} are not as they should be: the income pages stay closed`);
-  return figures;
-});
+export const currentFigures = cache((): Promise<Figures | null> => figuresOf(thaiYear()));
 
 /** the most presentations one agent keeps */
 export const DECKS_MAX = 50;

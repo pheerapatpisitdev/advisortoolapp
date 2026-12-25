@@ -3,7 +3,7 @@ import { AppShell } from "@/components/shell/AppShell";
 import { gatePage } from "@/lib/auth/viewer";
 import { shellWho } from "@/lib/shell/who";
 import { recruitTest } from "@/lib/recruit/test-mode";
-import { TRIAL_WHO } from "@/lib/web-library/gate";
+import { TRIAL_WHO } from "@/lib/recruit/office-gate";
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./admin.css";

@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { audit } from "@/lib/auth/viewer";
 import { recruitTest } from "@/lib/recruit/test-mode";
 import { cleanUrl, readPage, Unreadable } from "@/lib/web-library/fetch-page";
-import { requireLibrary } from "@/lib/web-library/gate";
+import { requireOffice } from "@/lib/recruit/office-gate";
 import { checkDraft, checkPoints, INCOME_REFUSAL, saysIncome, takeChanges, type ItemDraft } from "@/lib/web-library/item";
 import { summarise, type Found } from "@/lib/web-library/read-with-ai";
 import { lookAgain } from "@/lib/web-library/recheck";
@@ -34,7 +34,7 @@ export type Pulled = { ok: true; url: string; hash: string; found: Found } | { o
 
 /** a page read and summed up; nothing is kept until the owner has looked */
 export async function pullPage(raw: string): Promise<Pulled> {
-  await requireLibrary();
+  await requireOffice();
   if (!cleanUrl(raw)) return { ok: false, unreadable: false, error: "ลิงก์นี้ใช้ไม่ได้ ใส่ลิงก์หน้าเว็บทั่วไป เช่น https://www.example.com" };
   try {
     const page = await readPage(raw);
@@ -50,7 +50,7 @@ export async function pullPage(raw: string): Promise<Pulled> {
 }
 
 export async function keepItem(raw: ItemDraft, from: { url: string; hash: string } | null): Promise<Done> {
-  await requireLibrary();
+  await requireOffice();
   const draft = checkDraft(raw);
   if (!draft.ok) return draft;
   const url = from ? cleanUrl(from.url) : null;
@@ -63,7 +63,7 @@ export async function keepItem(raw: ItemDraft, from: { url: string; hash: string
 }
 
 export async function savePoints(id: string, raw: string[]): Promise<Done> {
-  await requireLibrary();
+  await requireOffice();
   const points = checkPoints(raw);
   if (!points.ok) return points;
   return write(async () => {
@@ -74,7 +74,7 @@ export async function savePoints(id: string, raw: string[]): Promise<Done> {
 }
 
 export async function saveUse(id: string, use: { recruit: boolean; ai: boolean }): Promise<Done> {
-  await requireLibrary();
+  await requireOffice();
   const patch = { use_recruit: use?.recruit === true, use_ai: use?.ai === true };
   return write(async () => {
     if (!(await readItem(String(id)))) return GONE;
@@ -84,7 +84,7 @@ export async function saveUse(id: string, use: { recruit: boolean; ai: boolean }
 }
 
 export async function removeItem(id: string): Promise<Done> {
-  await requireLibrary();
+  await requireOffice();
   const item = await readItem(String(id)).catch(() => null);
   return write(async () => {
     await dropItem(String(id));
@@ -94,7 +94,7 @@ export async function removeItem(id: string): Promise<Done> {
 
 /** ดึงใหม่จากเว็บ */
 export async function checkAgain(id: string): Promise<Done<{ changed: boolean }>> {
-  await requireLibrary();
+  await requireOffice();
   const item = await readItem(String(id)).catch(() => null);
   if (!item?.url) return GONE;
   try {
@@ -109,7 +109,7 @@ export async function checkAgain(id: string): Promise<Done<{ changed: boolean }>
 
 /** ใช้ข้อมูลใหม่, or เก็บของเดิม: then the weekly look does not raise the same points again */
 export async function decideChanges(id: string, take: boolean): Promise<Done> {
-  await requireLibrary();
+  await requireOffice();
   return write(async () => {
     const item = await readItem(String(id));
     if (!item) return GONE;

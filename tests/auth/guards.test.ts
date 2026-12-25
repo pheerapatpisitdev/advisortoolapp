@@ -13,8 +13,8 @@ const ROOT = path.resolve(__dirname, "../../src/app");
 const GATED = ["admin", "studio", "recruit"];
 /** the only "use server" exports under those folders that are not doors from a browser */
 const ALLOWED: string[] = [];
-/** the askers an action may open with; requireLibrary is requireStaff("backoffice") outside the trial (tests/web-library/gate.test.ts) */
-const ASKS = /^(const \w+ = )?await require(Member|Staff|Recruit|Library)\(/;
+/** the askers an action may open with; requireOffice is requireStaff("backoffice") outside the trial (tests/recruit/office-gate.test.ts) */
+const ASKS = /^(const \w+ = )?await require(Member|Staff|Recruit|Office)\(/;
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

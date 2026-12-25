@@ -7,7 +7,10 @@
 -- one row a year (พ.ศ.): the rates and the promotion list as src/lib/recruit/figures.ts reads them
 create table if not exists public.ins_recruit_figures (
   year integer primary key check (year between 2560 and 2660),
-  data jsonb not null,
+  -- what agents' figures are worked out from; null until the year has been checked and opened (/admin/recruit-rates)
+  data jsonb,
+  -- what the Super Admin is still typing, read by that page alone
+  draft jsonb,
   -- where the numbers came from, in words, and whether the owner has checked them against the company's paper
   source text not null default '',
   confirmed boolean not null default false,

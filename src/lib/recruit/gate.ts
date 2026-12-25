@@ -4,13 +4,16 @@ import { gatePage, getViewer } from "@/lib/auth/viewer";
 import { getContact } from "@/lib/quote-video/contact";
 import { recruitTest } from "./test-mode";
 
+/** the one account let in for now: the owner's own agent account (owner, 2026-12-25), a code in its own room */
+export const LET_IN = { code: "086678", room: "83g" };
+
 /**
  * Who may open Advisor Recruit. Advisor Tool's own sign-in and session (owner, 2026-12-25: one back end, only
- * the face is separate), and for now the owner's account alone: the income pages wait for the company's word
- * on showing them to candidates. Widening it is this one function.
+ * the face is separate), and nobody yet but the account above, not even the owner's 015495. It opens nothing
+ * else: that account has no rights in the back office. Widening it is this one function.
  */
-export function mayRecruit(viewer: Pick<Viewer, "kind" | "staff">): boolean {
-  return viewer.kind === "unitos" && viewer.staff?.owner === true;
+export function mayRecruit(viewer: Pick<Viewer, "kind" | "code" | "tenantSlug">): boolean {
+  return viewer.kind === "unitos" && viewer.code === LET_IN.code && viewer.tenantSlug === LET_IN.room;
 }
 
 const TRIAL: Viewer = {

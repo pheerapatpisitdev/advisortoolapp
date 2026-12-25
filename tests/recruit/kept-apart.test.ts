@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import { can } from "@/lib/auth/access";
 import { mayRecruit } from "@/lib/recruit/gate";
 import { recruitTest } from "@/lib/recruit/test-mode";
 import { OWNER, SUPER } from "../helpers/signed-in";
@@ -9,7 +10,7 @@ const files = (dir: string): string[] => readdirSync(dir).flatMap((n) => {
   const f = path.join(dir, n);
   return statSync(f).isDirectory() ? files(f) : [f];
 });
-const src = [...files("src/app/recruit"), ...files("src/lib/recruit")];
+const src = [...files("src/app/recruit"), ...files("src/lib/recruit"), ...files("src/app/admin/recruit-rates")];
 
 describe("the company's rates stay out of this public repository", () => {
   it("has figures written down in the made-up sample and nowhere else", () => {
@@ -23,7 +24,7 @@ describe("the company's rates stay out of this public repository", () => {
   it("lets no browser file read the figures or the store", () => {
     for (const f of src) {
       const text = readFileSync(f, "utf8");
-      if (/^"use client"/.test(text)) expect(text, f).not.toMatch(/from "[^"]*recruit\/(store|sample)"/);
+      if (/^"use client"/.test(text)) expect(text, f).not.toMatch(/from "[^"]*recruit\/(store|rates-store|sample)"/);
     }
   });
 });
@@ -44,11 +45,16 @@ describe("the shared database is only added to", () => {
 });
 
 describe("who comes in", () => {
-  it("is the owner's account alone for now", () => {
-    expect(mayRecruit(OWNER)).toBe(true);
-    expect(mayRecruit({ ...OWNER, staff: null })).toBe(false);
-    expect(mayRecruit({ ...OWNER, staff: { ...OWNER.staff!, owner: false } })).toBe(false);
+  const ME = { ...OWNER, code: "086678", staff: null };
+  it("is the owner's agent account 086678 of 83G and nobody else (owner, 2026-12-25)", () => {
+    expect(mayRecruit(ME)).toBe(true);
+    expect(mayRecruit(OWNER)).toBe(false);
     expect(mayRecruit(SUPER)).toBe(false);
+    expect(mayRecruit({ ...ME, tenantSlug: "other" })).toBe(false);
+    expect(mayRecruit({ ...ME, kind: "member" })).toBe(false);
+  });
+  it("does not open the back office to that account", () => {
+    expect(can(ME, "backoffice")).toBe(false);
   });
 });
 

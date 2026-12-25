@@ -4,7 +4,7 @@
  * Advisor Recruit (owner, 2026-12-25: a tool of its own, on Advisor Tool's back end). The rates are the
  * company's own and this repository is public, so NO REAL RATE IS WRITTEN IN IT: not here, not in a test,
  * not in a migration. They live in ins_recruit_figures, one row a year, read on the server only
- * (./figures-store.ts); the browser is sent worked-out amounts. What the repository has is ./sample.ts,
+ * (./rates-store.ts); the browser is sent worked-out amounts. What the repository has is ./sample.ts,
  * made-up numbers for trying the screens. A new year is a new row, not a code change.
  */
 
