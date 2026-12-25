@@ -7,6 +7,7 @@ import { freeVideosLeft } from "@/lib/quote-video/rows";
 import { walletEntries, walletPrices, walletSettings, walletStatus } from "@/lib/wallet/store";
 import { PriceList } from "./PriceList";
 import { memberAccess, passOpen } from "@/lib/members/access";
+import { runningPromo } from "@/lib/wallet/promo";
 import { WalletClient } from "./WalletClient";
 
 export const dynamic = "force-dynamic";
@@ -70,9 +71,14 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
   // a member whose pass ran out renews before topping up (owner chose 5ก, 2026-10-18); unreadable shows the buttons, the action checks again
   const access = await memberAccess(viewer).catch(() => null);
   const passEnded = access ? !passOpen(access) : false;
+  // a promotion's bonus is a line of its own, apart from the pass or starter credit (owner, 2026-12-25)
+  const bonusLots = (lots ?? []).filter((l) => l.kind === "bonus");
+  const otherLots = (lots ?? []).filter((l) => l.kind !== "bonus");
+  const bonusSatang = creditOf(bonusLots, new Date()).satang;
+  const promo = settings.enabled && !passEnded && !wallet.frozen ? await runningPromo(viewer.agentId) : null;
   // with no free rounds left to give (a member's pass, a UnitClub agent), the credit is shown instead
   const credit = lots && allowance.limit === 0
-    ? { name: viewer.kind === "member" ? "เครดิตสมาชิก" : lots.some((l) => l.kind === "special" && currentLot(l, new Date())) ? "งบพิเศษรายเดือน" : "เครดิตเริ่มต้น UnitClub", own: wallet.own, satang: wallet.credit, expiresAt: creditOf(lots, new Date()).expiresAt, lots }
+    ? { name: viewer.kind === "member" ? "เครดิตสมาชิก" : lots.some((l) => l.kind === "special" && currentLot(l, new Date())) ? "งบพิเศษรายเดือน" : "เครดิตเริ่มต้น UnitClub", own: wallet.own, satang: wallet.credit - bonusSatang, expiresAt: creditOf(otherLots, new Date()).expiresAt, lots: otherLots }
     : null;
   return (
     <WalletClient
@@ -87,6 +93,8 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
       videos={videosLeft}
       prices={prices}
       credit={credit}
+      bonus={{ satang: bonusSatang, lots: bonusLots }}
+      promo={promo}
       paid={typeof paid === "string" ? paid : null}
     />
   );

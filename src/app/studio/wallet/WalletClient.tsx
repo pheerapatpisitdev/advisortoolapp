@@ -6,6 +6,7 @@ import type { Prices } from "@/lib/wallet/prices";
 import { entryLabel } from "@/lib/wallet/labels";
 import type { WalletEntry } from "@/lib/wallet/store";
 import { neverEnds, type CreditLotView } from "@/lib/members/credit";
+import type { TopUpPromo } from "@/lib/wallet/promo";
 import { HelpLink } from "@/components/help/HelpLink";
 import { PriceList } from "./PriceList";
 import { startTopUp, topUpStatus } from "./actions";
@@ -23,6 +24,12 @@ interface Line { id: string; label: string; satang: number; at: string; strong: 
 const TZ = "Asia/Bangkok";
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString("th-TH", { timeZone: TZ, day: "numeric", month: "short" });
 
+/** the last minute a promotion runs, as people say it: ends_at is midnight, so 23:59 of the day before */
+const promoEnd = (iso: string) => {
+  const last = new Date(new Date(iso).getTime() - 60_000);
+  return `${shortDate(last.toISOString())} ${last.toLocaleTimeString("th-TH", { timeZone: TZ, hour: "2-digit", minute: "2-digit" })} น.`;
+};
+
 /**
  * The history as the member reads it: a charge the credit paid shows its whole price, marked
  * เครดิตสมาชิก; each lot is a line when it is given and, once over, what was left of it goes as
@@ -35,17 +42,17 @@ export function historyLines(entries: WalletEntry[], lots: CreditLotView[], now:
     return { id: e.id, label: `${entryLabel(e)}${by}`, satang: e.kind === "charge" ? paid : e.amountSatang, at: e.createdAt, strong: e.amountSatang >= 0 && e.kind !== "charge" };
   });
   for (const l of lots) {
-    const name = l.kind === "special" ? "งบพิเศษรายเดือน" : l.kind === "starter" ? "เครดิตเริ่มต้น UnitClub" : l.kind === "trial" ? "เครดิตทดลอง" : "เครดิตสมาชิก 30 วัน";
+    const name = l.kind === "bonus" ? "โบนัสเติมเงิน x2" : l.kind === "special" ? "งบพิเศษรายเดือน" : l.kind === "starter" ? "เครดิตเริ่มต้น UnitClub" : l.kind === "trial" ? "เครดิตทดลอง" : "เครดิตสมาชิก 30 วัน";
     lines.push({ id: `lot-${l.id}`, label: name, satang: l.amountSatang, at: l.startsAt, strong: true });
     const ended = l.voidedAt ?? (new Date(l.expiresAt).getTime() <= now.getTime() ? l.expiresAt : null);
     if (ended && l.leftSatang > 0) {
-      lines.push({ id: `lot-${l.id}-end`, label: l.voidedAt ? `${name} ถูกยกเลิก (คืนเงินค่าสมาชิก)` : `${name} หมดอายุ`, satang: -l.leftSatang, at: ended, strong: false });
+      lines.push({ id: `lot-${l.id}-end`, label: l.voidedAt ? `${name} ถูกยกเลิก (${l.kind === "bonus" ? "คืนเงินยอดเติม" : "คืนเงินค่าสมาชิก"})` : `${name} หมดอายุ`, satang: -l.leftSatang, at: ended, strong: false });
     }
   }
   return lines.sort((a, b) => b.at.localeCompare(a.at));
 }
 
-export function WalletClient({ enabled, multiplier, balanceSatang, frozen = false, passEnded = false, creditUnread = false, entries, rounds, videos, prices, paid, credit = null }: {
+export function WalletClient({ enabled, multiplier, balanceSatang, frozen = false, passEnded = false, creditUnread = false, entries, rounds, videos, prices, paid, credit = null, bonus = { satang: 0, lots: [] }, promo = null }: {
   enabled: boolean;
   /**
    * a member's pass credit (owner, 2026-10-17) or a UnitClub agent's starter credit (2026-10-18):
@@ -53,6 +60,10 @@ export function WalletClient({ enabled, multiplier, balanceSatang, frozen = fals
    */
   /** name: "เครดิตเริ่มต้น UnitClub" for a UnitClub agent, "เครดิตสมาชิก" for a member, whatever its lots */
   credit?: { name: string; own: number; satang: number; expiresAt: string | null; lots: CreditLotView[] } | null;
+  /** what is left of the top-up promotions' bonuses, and their lots for the history (owner, 2026-12-25) */
+  bonus?: { satang: number; lots: CreditLotView[] };
+  /** the promotion running now */
+  promo?: TopUpPromo | null;
   /** the credit lots could not be read */
   creditUnread?: boolean;
   /** the owner's price list, shown under the top-ups (owner, 2026-10-12) */
@@ -103,13 +114,16 @@ export function WalletClient({ enabled, multiplier, balanceSatang, frozen = fals
 
   const topUp = (thb: TopUpThb) => start(async () => {
     setError(null);
+    // a page left open past the promotion's end still says x2: read it again before any money moves
+    if (promo && Date.now() >= new Date(promo.endsAt).getTime()) return window.location.reload();
     const r = await startTopUp(thb);
     if (r.ok) window.location.assign(r.url);
     else setError(r.error);
   });
 
   const freeLeft = Math.max(0, rounds.limit - rounds.used);
-  const lines = historyLines(entries, credit?.lots ?? [], new Date());
+  const lines = historyLines(entries, [...(credit?.lots ?? []), ...bonus.lots], new Date());
+  const bonusFor = (thb: number) => (promo ? Math.min(thb, promo.leftSatang / 100) : 0);
 
   return (
     <div className="mx-auto max-w-xl space-y-6">
@@ -117,6 +131,11 @@ export function WalletClient({ enabled, multiplier, balanceSatang, frozen = fals
       <section className="rounded-xl border border-[var(--ct-hair)] bg-[var(--ct-panel)] p-5">
         <p className="text-sm text-[var(--ct-mute)]">ยอดในกระเป๋า</p>
         <p className="mt-1 text-3xl font-semibold tabular-nums">{formatBaht(balance)}</p>
+        {bonus.satang > 0 && (
+          <p className="mt-2 flex justify-between gap-3 text-sm tabular-nums">
+            <span>โบนัสเติมเงิน (ใช้ก่อนเงินที่เติม · ไม่มีวันหมดอายุ)</span><b>{formatBaht(bonus.satang)}</b>
+          </p>
+        )}
         {credit ? (
           <div className="mt-2 space-y-1 text-sm tabular-nums">
             <p className="flex justify-between gap-3">
@@ -163,20 +182,31 @@ export function WalletClient({ enabled, multiplier, balanceSatang, frozen = fals
           </p>
         ) : enabled ? (
           <>
+            {promo && (
+              <div className="rounded-xl bg-[#a8142a] px-4 py-3 text-white">
+                <p className="text-lg font-semibold">{promo.label}</p>
+                <p className="text-sm">
+                  {promo.leftSatang > 0
+                    ? `ถึง ${promoEnd(promo.endsAt)} · โบนัสสูงสุด ฿${promo.capSatang / 100} ต่อคน${promo.leftSatang < promo.capSatang ? ` · คุณรับเพิ่มได้อีก ฿${promo.leftSatang / 100}` : ""}`
+                    : `คุณรับโบนัสครบ ฿${promo.capSatang / 100} แล้ว เติมต่อได้ตามปกติ`}
+                </p>
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {TOPUP_THB.map((thb) => (
                 <button key={thb} type="button" disabled={pending} onClick={() => topUp(thb)}
                   className="min-h-14 rounded-lg border border-[var(--ct-line)] px-3 py-2 text-left disabled:opacity-50">
                   <span className="block text-base font-semibold">฿{thb}</span>
                   {/* in posts, not rounds: "10 rounds for ฿50" read as ฿5 a go (owner, 2026-10-01) */}
-                  <span className="block text-sm">ได้โพสต์ประมาณ {postsFor(thb, multiplier)} ชิ้น</span>
+                  {bonusFor(thb) > 0 && <span className="block text-sm font-semibold text-[var(--ct-accent)]">ใช้ได้ ฿{(thb + bonusFor(thb)).toLocaleString("en-US")}</span>}
+                  <span className="block text-sm">ได้โพสต์ประมาณ {postsFor(thb + bonusFor(thb), multiplier)} ชิ้น</span>
                   <span className="mt-0.5 block text-xs text-[var(--ct-mute)]">{cardAllowed(thb) ? "PromptPay / บัตร" : "PromptPay"}</span>
                 </button>
               ))}
             </div>
             {error && <p className="text-sm text-[var(--ct-warn-ink)]" role="alert">{error}</p>}
             <p className="text-sm">เฉลี่ยโพสต์ละไม่ถึง ฿{perPostUnder(multiplier).toFixed(2)} · รูปและวิดีโอดูราคาด้านล่าง</p>
-            <p className="text-xs text-[var(--ct-mute)]">ชำระผ่าน Stripe · เงินในกระเป๋าไม่มีวันหมดอายุ และใช้ได้กับ AI ใน Studio เท่านั้น</p>
+            <p className="text-xs text-[var(--ct-mute)]">ชำระผ่าน Stripe · เงินในกระเป๋าไม่มีวันหมดอายุ และใช้ได้กับ AI ใน Studio เท่านั้น{promo ? " · โบนัสแลกหรือคืนเป็นเงินสดไม่ได้ ถ้าคืนเงินยอดเติม โบนัสที่เหลือของยอดนั้นถูกยกเลิก" : ""}</p>
           </>
         ) : (
           <p className="text-sm text-[var(--ct-mute)]">ตอนนี้ยังเติมเงินไม่ได้ครับ</p>
