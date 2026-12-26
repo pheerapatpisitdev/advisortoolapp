@@ -1,3 +1,4 @@
+import { sourceOn } from "@/lib/bots/sources";
 import { formatBaht } from "@/calc/money";
 import { benefitValue, iHealthyFacts, isHeading, planLabel, type BenefitRow } from "@/lib/ihealthy-facts";
 import { PHONE_ROW_LABEL, phoneColumns } from "@/lib/ihealthy-phone";
@@ -122,6 +123,9 @@ function known(slots: HealthSlots, today: Date): string {
       : "If they want a premium, ask only for what is still missing; never state a premium yourself.");
 }
 
+/** in the benefits' place while that set is closed on /admin/bots */
+const NO_BENEFITS = "Not available right now. If asked what is covered or up to how much, never guess: say you will check first.";
+
 /** The contract, in English, for the model to answer out of. */
 export function healthFactsForEn(slots: HealthSlots, today: Date = new Date()): string {
   const { terms } = translateFacts(iHealthyFacts(), "en");
@@ -138,5 +142,5 @@ export function healthFactsForEn(slots: HealthSlots, today: Date = new Date()): 
     `The insurer's renewal condition: ${terms.renewalCopay}`,
     "The medical premium rises with age every year; the base life policy premium is level",
   ].join("\n");
-  return `\n\nPolicy facts\n${contract}\n\nBenefits\n${benefits(slots, today)}${known(slots, today)}`;
+  return `\n\nPolicy facts\n${contract}\n\nBenefits\n${sourceOn("health") ? benefits(slots, today) : NO_BENEFITS}${known(slots, today)}`;
 }

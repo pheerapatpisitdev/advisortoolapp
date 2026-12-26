@@ -1,6 +1,5 @@
 -- Advisor Recruit (owner, 2026-12-25): its own two tables on the shared database. Additive only: nothing that is
 -- already here is altered, and no table of UnitOS's or Advisor Tool's is touched.
--- NOT RUN YET: it waits for the owner's word, as going live does.
 --
 -- The company's rates go in by hand, never in a migration: this repository is public.
 

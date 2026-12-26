@@ -4,6 +4,7 @@ import { iHealthyFacts, planLabel } from "@/lib/ihealthy-facts";
 import { phoneColumns } from "@/lib/ihealthy-phone";
 import { iHealthyPricing, plansFor } from "@/lib/ihealthy-quote";
 import { iHealthyTable } from "@/lib/ihealthy-table";
+import { fromSource, sourceOn } from "@/lib/bots/sources";
 import { hospitalBriefEn } from "../hospitals";
 import { arrangementFor } from "../ihealthy/quote";
 import { DOCUMENTS, exclusionsLineEn, FAQ_EN, faqMatches, RISES } from "./faq";
@@ -143,13 +144,17 @@ export function topicAnswer(topic: Topic, awaitingProvince: boolean): { label: s
       return { label: "Insurer", text: COMPANY_EN.split(". ")[0].replace(/\.?$/, ".") };
     case "hospitals": {
       const h = hospitalBriefEn(topic.segment, awaitingProvince);
-      return h ? { label: "Hospitals", text: h.text, ...(h.asksProvince ? { asksProvince: true as const } : {}) } : undefined;
+      return h ? { label: "Hospitals", text: fromSource("hospitals", topic.segment, h.text, "en")!, ...(h.asksProvince && sourceOn("hospitals") ? { asksProvince: true as const } : {}) } : undefined;
     }
     case "direct":
-      return { label: "Paying at the hospital", text: FAQ_EN.find((e) => e.key === "direct")!.answer(), asksProvince: true };
+      return {
+        label: "Paying at the hospital",
+        text: fromSource("standard", topic.segment, FAQ_EN.find((e) => e.key === "direct")!.answer(), "en")!,
+        ...(sourceOn("standard") ? { asksProvince: true as const } : {}),
+      };
     default: {
       const entry = FAQ_EN.find((e) => e.key === topic.key);
-      return entry ? { label: LABELS[topic.key] ?? topic.key, text: entry.answer() } : undefined;
+      return entry ? { label: LABELS[topic.key] ?? topic.key, text: fromSource("standard", topic.segment, entry.answer(), "en")! } : undefined;
     }
   }
 }

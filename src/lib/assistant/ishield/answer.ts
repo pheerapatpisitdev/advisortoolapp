@@ -14,6 +14,7 @@ import {
 } from "../common";
 import { writtenFor, type Channel } from "../channel";
 import { noteAfterAnswer } from "../unanswered";
+import { fromSource } from "@/lib/bots/sources";
 import { ADMIN_CHECKS, coverFor, forTheAdmin, pageAnswer } from "./faq";
 import { CHOOSE_HEALTH, CHOOSE_LEGACY } from "../choose";
 
@@ -436,9 +437,9 @@ export function answerIShield(
    * quotation, is the admin's, and is written down for /admin/crm.
    */
   if (changesNothing(previous, slots)) {
-    const cover = coverFor(asked, slots.sumAssured);
+    const cover = fromSource("diseases", asked, coverFor(asked, slots.sumAssured));
     if (cover) return { messages: [{ text: said(cover) }], slots };
-    const page = pageAnswer(asked);
+    const page = fromSource("standard", asked, pageAnswer(asked));
     if (page) return { messages: [{ text: said(page) }], slots };
     if (priced && forTheAdmin(asked)) {
       noteAfterAnswer({ question: asked, route: "brain", product: "ishield" });

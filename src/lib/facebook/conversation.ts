@@ -22,7 +22,11 @@ import { loadIntroPictures } from "@/lib/chat/intro-store";
 import type { Lesson } from "@/lib/assistant/lessons";
 import type { PageWelcome } from "@/lib/assistant/page-welcome";
 import { BROKEN_EN, BUSY_EN, CARD_UNSENT_EN, OUT_OF_BUDGET_EN, WANTS_IN_EN } from "@/lib/assistant/ihealthy-en/words";
+import { withSources } from "@/lib/bots/sources";
+import { readBotSwitches } from "@/lib/bots/store";
+import { closedSources, pageOffSince } from "@/lib/bots/switches";
 import { rememberAdArrival, takeAdArrival } from "./ad-arrival";
+import { acknowledgeOff } from "./bot-off";
 
 /**
  * The answer, with one more attempt before giving up — both inside the turn's clock.
@@ -302,6 +306,20 @@ export async function handle(event: Messaging, pageId?: string, opts: { startedA
   }
 
   /**
+   * The Page's bot is switched off (/admin/bots): the message is kept and counted as above, the
+   * customer is told once that a person will answer, and nothing else is said.
+   */
+  const switches = await readBotSwitches();
+  const offSince = pageOffSince(switches, pageId);
+  if (offSince) {
+    await acknowledgeOff(psid, { ...thread, product: productOf(session.slots) }, offSince, text)
+      .catch((e) => console.error("bot-off notice not sent:", e));
+    await record(conversationId, ledger, productOf(session.slots));
+    return;
+  }
+  const closed = closedSources(switches, "facebook");
+
+  /**
    * A moment for the next message, the dots showing (owner, 2026-10-11): the latest message of
    * a burst answers for all of it, and the others say nothing (src/lib/chat/transcript.ts).
    */
@@ -364,12 +382,12 @@ export async function handle(event: Messaging, pageId?: string, opts: { startedA
     // how this Page greets (/admin/welcome); the Expat Pages answer in their own bot and have none
     const welcome = isExpatPage(pageId) ? undefined : await loadWelcome(pageId);
     // the answers the owner taught word for word (/admin/teach); the Expat Pages have their own bot
-    const lessons = isExpatPage(pageId) ? undefined : await loadLessons();
+    const lessons = isExpatPage(pageId) || closed.includes("notes") ? undefined : await loadLessons();
     // the pictures ahead of a first quotation, this Page's own or the set for every Page (/admin/teach)
     const intro = isExpatPage(pageId) ? undefined : await loadIntroPictures(pageId);
-    const answer = await answered(
+    const answer = await withSources(closed, () => answered(
       history, startsOver ? null : session.slots, cameFor?.product, turnBudgetMs(opts.startedAt), pageId, welcome, lessons, intro,
-    );
+    ));
     if (answer.taught) countLessonHit(answer.taught);
     // the model takes seconds, and an agent watching the thread answers inside them. Their
     // words are already in the customer's phone by now, so the bot says nothing and records

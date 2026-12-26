@@ -14,6 +14,7 @@ import {
 import { CHOOSE_HEALTH } from "../choose";
 import { dailyCashSaid } from "@/lib/daily-cash-said";
 import { FAQ, healthFaqAnswer } from "./faq";
+import { fromSource, sourceOn } from "@/lib/bots/sources";
 import { hospitalReply } from "../hospitals";
 import { healthMenu, otherPlansReply } from "./menu";
 import { HEALTH_PLAN_INFO_SYSTEM, HEALTH_SMALL_TALK_SYSTEM, healthFactsFor } from "./prompts";
@@ -124,10 +125,11 @@ export async function answerHealth(
   if (asksAboutCompany(asked)) return { ...one(aboutCompany(asked)), slots: known };
   // one of the answers the agency writes out by hand: the declaration, the tax relief, the
   // rising premium, the waiting periods
-  const faq = healthFaqAnswer(asked);
+  const faq = fromSource("standard", asked, healthFaqAnswer(asked));
   if (faq) return { ...one(faq), slots: known };
   // which hospitals: Krungthai-AXA's own list (../hospitals), answered in its fixed words
   const hospitals = hospitalReply(asked, "th", awaitingProvince);
+  if (hospitals && !sourceOn("hospitals")) return { ...one(fromSource("hospitals", asked, hospitals.text)!), slots: known };
   if (hospitals) {
     return { ...one(hospitals.text), slots: hospitals.asksProvince ? { ...known, hospitalAsked: true } : known };
   }

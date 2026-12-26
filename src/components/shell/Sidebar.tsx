@@ -144,6 +144,9 @@ function Icon({ name }: { name: MenuIcon }) {
     // Maryjane, Studio's writer: a woman with a fringe and her hair down to her shoulders
     case "woman":
       return <svg {...common}><path d="M12 3.8c3 0 5 2.2 5 5.2 0 3 .4 5 1.8 6.6-1.9.6-3.8.4-5.3-.6M12 3.8c-3 0-5 2.2-5 5.2 0 3-.4 5-1.8 6.6 1.9.6 3.8.4 5.3-.6M9.2 8.6c1.8-.1 3.9-.9 5-2.4M12 6.4a3.3 3.3 0 0 1 0 8.6M12 6.4a3.3 3.3 0 0 0 0 8.6M4.8 21c.8-2.4 3.7-3.8 7.2-3.8s6.4 1.4 7.2 3.8" /></svg>;
+    // คลังข้อมูลและบอท: two switches, one on and one off
+    case "toggle":
+      return <svg {...common}><rect x="3" y="4" width="18" height="7" rx="3.5" /><circle cx="17.5" cy="7.5" r="1.2" /><rect x="3" y="13" width="18" height="7" rx="3.5" /><circle cx="6.5" cy="16.5" r="1.2" /></svg>;
     // เปิด-ปิดฟังก์ชัน: a power button
     case "power":
       return <svg {...common}><path d="M12 4v7M7.4 6.9a7 7 0 1 0 9.2 0" /></svg>;

@@ -1,6 +1,5 @@
 -- คลังข้อมูล (owner, 2026-12-25; mockup https://claude.ai/artifact/C9gwby1dKaJv1kfX3mHH5s): what the Super Admin
 -- keeps off websites, as short points and the address they came from. Additive only.
--- NOT RUN YET: it waits for the owner's word. It goes in before the code that reads it.
 create table if not exists public.ins_web_library (
   id uuid primary key default gen_random_uuid(),
   title text not null check (char_length(title) between 1 and 200),
