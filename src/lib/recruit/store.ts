@@ -7,11 +7,13 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 import { cleanInput } from "./income";
 import { cleanSlides, isAudience, type Deck, type DeckDraft } from "./deck";
 import { thaiYear, type Figures } from "./figures";
+import { cleanBrief, cleanStory, EMPTY_STORY, type Story } from "./ticks";
 import { figuresOf } from "./rates-store";
 import { recruitTest } from "./test-mode";
 
 /**
- * Advisor Recruit's own two tables in Advisor Tool's database (supabase/migrations/20270102_recruit.sql).
+ * Advisor Recruit's own tables in Advisor Tool's database (supabase/migrations/20270102_recruit.sql, and
+ * 20270104_recruit_story.sql for เรื่องของฉัน).
  * Nothing here touches a table of Advisor Tool's or UnitOS's.
  */
 
@@ -26,15 +28,20 @@ export const DECKS_MAX = 50;
 
 interface Row { id: string; name: string; audience: string; slides: unknown; income: unknown; figures_year: number; updated_at: string }
 
+/** in `audience` for a presentation made from ticks: its `slides` then holds what was ticked, not nine pages */
+const TICKED = "ticked";
+
 function toDeck(r: Row): Deck {
+  const brief = r.audience === TICKED ? cleanBrief(r.slides) : null;
   const audience = isAudience(r.audience) ? r.audience : "zero";
   return {
     id: r.id, name: r.name, audience, slides: cleanSlides(r.slides, audience),
     income: cleanInput(r.income as Deck["income"]), year: r.figures_year, updatedAt: r.updated_at,
+    ...(brief ? { brief } : {}),
   };
 }
 
-const toRow = (d: DeckDraft) => ({ name: d.name, audience: d.audience, slides: d.slides, income: d.income, figures_year: d.year, updated_at: new Date().toISOString() });
+const toRow = (d: DeckDraft) => ({ name: d.name, audience: d.brief ? TICKED : d.audience, slides: d.brief ?? d.slides, income: d.income, figures_year: d.year, updated_at: new Date().toISOString() });
 const COLUMNS = "id, name, audience, slides, income, figures_year, updated_at";
 const table = () => supabaseAdmin().from("ins_recruit_decks");
 
@@ -95,4 +102,27 @@ export async function dropDeck(agentId: string, id: string): Promise<void> {
   }
   const { error } = await table().delete().eq("agent_id", agentId).eq("id", id);
   if (error) throw new Error(`ลบชุดพรีเซนต์ไม่ได้: ${error.message}`);
+}
+
+// ---- เรื่องของฉัน: one a manager, in every presentation of theirs ----
+const storyFile = () => path.join(tmpdir(), "advisor-recruit-trial", "story.json");
+
+/** the manager's own; an empty one when there is none, or when it cannot be read: the page is then left out of the talk */
+export async function readStory(agentId: string): Promise<Story> {
+  if (recruitTest()) {
+    try { return cleanStory(JSON.parse(await readFile(storyFile(), "utf8"))); } catch { return EMPTY_STORY; }
+  }
+  const { data, error } = await supabaseAdmin().from("ins_recruit_stories").select("was, why, proud").eq("agent_id", agentId).maybeSingle();
+  if (error) { console.error("recruit story unreadable:", error.message); return EMPTY_STORY; }
+  return cleanStory(data);
+}
+
+export async function keepStory(agentId: string, story: Story): Promise<void> {
+  if (recruitTest()) {
+    await mkdir(path.dirname(storyFile()), { recursive: true });
+    await writeFile(storyFile(), JSON.stringify(story));
+    return;
+  }
+  const { error } = await supabaseAdmin().from("ins_recruit_stories").upsert({ agent_id: agentId, ...story, updated_at: new Date().toISOString() });
+  if (error) throw new Error(`บันทึกเรื่องของฉันไม่ได้: ${error.message}`);
 }

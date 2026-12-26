@@ -27,7 +27,7 @@ const PEN = staticFile("whiteboard/pen.mp3");
 const linkOf = (u: string) => (/^https?:\/\//.test(u) ? u : staticFile(u));
 /** decoded, and readable by the canvas that takes its ink (the bucket allows any origin) */
 const loadImage = (src: string) => new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => ok(i); i.onerror = () => no(new Error(`picture not loaded: ${src.split("?")[0]}`)); i.src = src; });
-async function loadPen() {
+export async function loadPen() {
   await Promise.all([[500, "Mali-500"], [600, "Mali-600"]].map(async ([weight, file]) => {
     document.fonts.add(await new FontFace("MaliPen", `url(${staticFile(`fonts/${file}.ttf`)})`, { weight: String(weight) }).load());
   }));

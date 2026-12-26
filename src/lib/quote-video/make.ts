@@ -38,6 +38,7 @@ import { okUploads, uploadFile } from "@/lib/scene-library/uploads";
 import type { ReferenceImage } from "@/lib/ai/images";
 import { PAINTERS } from "@/lib/content/models";
 import { isStoryInput, storyScript, type StoryVideoInput } from "./story";
+import { isRecruitInput, phraseTimes, recruitPlans, recruitScript, type RecruitVideoInput } from "./recruit";
 import { adParts, adPhotoIdeas, adPhotosPrice, adPhotoSatang, adPrice, adScript } from "@/lib/ad-video/make";
 import { AD_PAINTER, drawAdPhoto } from "@/lib/ad-video/photo";
 import type { AdPlan } from "@/lib/ad-video/keys";
@@ -50,7 +51,7 @@ import { MY_COLORS, type MyColor } from "@/lib/card-theme";
 import { fxPropsOf, type FxChoice } from "./fx";
 import { fxFor } from "./fx-switch";
 import { CUSTOMER_PHOTO, CUSTOMER_PHOTO_AI, polishCustomerPhoto } from "./customer-photo";
-import { clipProps, REMOTION_DRAWING, REMOTION_JOB, storyClipProps, type ClassicClipProps, type ClipProps, type FhcClipProps, type RemotionMotion, type StoryClipProps } from "./remotion";
+import { clipProps, REMOTION_DRAWING, REMOTION_JOB, storyClipProps, type ClassicClipProps, type ClipProps, type FhcClipProps, type RecruitClipProps, type RemotionMotion, type StoryClipProps } from "./remotion";
 import { secondsBetween, type CostParts } from "./run-record";
 import { WIDE_CHART_W } from "./classic-wide";
 import { CLASSIC_BOXES } from "./table-geo";
@@ -106,7 +107,8 @@ const clipPrice = (v: ClipInput, prices: Prices): number =>
   // วิดีโอโฆษณา: the Motion clip, its voice and its photos (ad-video/make.ts adPrice)
   isQuoteInput(v) && v.ad ? adPrice(v as VideoInput & { ad: AdPlan }, prices) :
   isPromptStory(v) ? promptStoryPrice(v, prices) :
-  (isFhcInput(v) ? prices.videoFhc : isStoryInput(v) ? (topicOf(v.topic)?.short ? prices.videoStoryShort : prices.videoStory)
+  // คลิปชวนคน: a short clip of the same making as the shorter คลิปเล่าเรื่อง
+  (isFhcInput(v) ? prices.videoFhc : isRecruitInput(v) ? prices.videoStoryShort : isStoryInput(v) ? (topicOf(v.topic)?.short ? prices.videoStoryShort : prices.videoStory)
     : prices[videoPriceKey(v.style === "motion" ? "motion" : "classic", readLength(v.length))]) + (v.voice ? prices.elevenExtra : 0);
 /** the round name on the wallet's hold and charge lines */
 export const VIDEO_ROUND = "quote-video";
@@ -116,12 +118,12 @@ export const VIDEO_ROUND = "quote-video";
  * quote clip with a plan, and goes by its own name (วิดีโอโฆษณา).
  */
 export const clipRound = (v: ClipInput): string =>
-  isPromptStory(v) ? `${VIDEO_ROUND}-prompt` : isStoryInput(v) ? `${VIDEO_ROUND}-story`
+  isPromptStory(v) ? `${VIDEO_ROUND}-prompt` : isStoryInput(v) ? `${VIDEO_ROUND}-story` : isRecruitInput(v) ? `${VIDEO_ROUND}-recruit`
     : isQuoteInput(v) && v.ad ? `${VIDEO_ROUND}-ad` : VIDEO_ROUND;
 
 export type { VideoInput } from "./script";
-/** a quote clip: neither an FHC summary nor a story */
-export const isQuoteInput = (v: ClipInput): v is VideoInput => !isFhcInput(v) && !isStoryInput(v) && !isPromptStory(v);
+/** a quote clip: neither an FHC summary nor a story nor Advisor Recruit's */
+export const isQuoteInput = (v: ClipInput): v is VideoInput => !isFhcInput(v) && !isStoryInput(v) && !isPromptStory(v) && !isRecruitInput(v);
 
 
 
@@ -381,7 +383,7 @@ export async function voiceFullUntil(now = new Date()): Promise<Date | null> {
  */
 export function clipSize(input: ClipInput): VideoSize {
   // every clip in every shape since 2026-10-13 (owner: "ทุกวิดีโอ สามารถเลือกขนาดได้")
-  return sizeOf(input);
+  return isRecruitInput(input) ? "portrait" : sizeOf(input);
 }
 
 /** how a quote clip is told: its brief and the lines written to it (told.ts) */
@@ -424,6 +426,7 @@ function spokenLines(row: VideoRow): { key: string; voice: string }[] {
   if (isFhcInput(row.input)) return fhcScript(row.input.fhc, row.customer_name, narratorOf(row.input));
   if (isStoryInput(row.input)) return storyScript(row.input, row.customer_name, narratorOf(row.input));
   if (isPromptStory(row.input)) return freeScript(row.input, row.customer_name, narratorOf(row.input));
+  if (isRecruitInput(row.input)) return recruitScript(row.input, narratorOf(row.input));
   const facts = quoteVideoFacts(row.input);
   if (!facts) throw new Error("quote not priced");
   // วิดีโอโฆษณา speaks its plan, whatever else the input says (adParts plans the same lines)
@@ -509,6 +512,7 @@ async function clipParts(row: VideoRow, agentName: string, secs: number[], pcms?
   if (isFhcInput(row.input)) return fhcPartsFor(row as VideoRow & { input: FhcVideoInput }, secs);
   if (isStoryInput(row.input)) return storyParts(row as VideoRow & { input: StoryVideoInput }, secs);
   if (isPromptStory(row.input)) return freeParts(row as VideoRow & { input: PromptStoryInput }, secs);
+  if (isRecruitInput(row.input)) return { size: "portrait", motion: false, ...recruitPlans(row.input, narratorOf(row.input), secs, pcms && recruitScript(row.input, narratorOf(row.input)).map((s, i) => spokenWordTimes(s.voice, pcms[i], TTS_RATE))) };
   return quoteParts(row as VideoRow & { input: VideoInput }, agentName, secs, pcms);
 }
 
@@ -919,6 +923,7 @@ async function cutClip(row: VideoRow, agentName: string, pcms: Buffer[], gcpKey:
   if (isStoryInput(row.input) || isPromptStory(row.input)) {
     return cutStoryWithRemotion(row as VideoRow & { input: StoryVideoInput | PromptStoryInput }, agentName, { plans, script, secs, total, pcms, since }, gcpKey, bar, lap);
   }
+  if (isRecruitInput(row.input)) return cutRecruitWithRemotion(row as VideoRow & { input: RecruitVideoInput }, agentName, { plans, secs, total, pcms, since }, gcpKey, bar, lap);
   if (classic$) return cutClassicWithRemotion(row as VideoRow & { input: VideoInput }, classic$, { plans, script, secs, total, pcms, since, scriptFace }, gcpKey, bar, lap);
   if (motion$) return cutWithRemotion(row as VideoRow & { input: VideoInput }, motion$, { plans, script, secs, total, pcms, scriptFace, since }, gcpKey, bar, lap);
   throw new Error("no way to draw this clip");
@@ -929,7 +934,7 @@ async function cutClip(row: VideoRow, agentName: string, pcms: Buffer[], gcpKey:
  * job reads (JOB_URL) with the Remotion render's props (remotion.ts), the row marked rendering, the
  * drawing's own job (REMOTION_JOB) started.
  */
-async function handOver(row: VideoRow, gcpKey: string, bar: Bar, total: number, lap: Lap, run: { remotion: { props: ClipProps | StoryClipProps | FhcClipProps | ClassicClipProps } }, since: number): Promise<void> {
+async function handOver(row: VideoRow, gcpKey: string, bar: Bar, total: number, lap: Lap, run: { remotion: { props: ClipProps | StoryClipProps | FhcClipProps | ClassicClipProps | RecruitClipProps } }, since: number): Promise<void> {
   const id = row.id;
   // a clip cut again (redrawPicture) writes over its finished video
   const out = row.video_path
@@ -1156,6 +1161,28 @@ async function cutStoryWithRemotion(
   lap(`voice${free ? ` and ${next - 1} pictures` : ""} up for Remotion`);
   bar.note({ step: "submit", done: 0, of: 0 });
   const props: StoryClipProps = { ...storyClipProps(row.input, clipSize(row.input), row.customer_name, narratorOf(row.input), contact, c.plans, c.script, c.secs, c.total, urls[0] as string, pictureLinks), ...fxPropsOf(row.input) };
+  await handOver(row, gcpKey, bar, c.total, lap, { remotion: { props } }, c.since);
+}
+
+/** คลิปชวนคน drawn by Remotion (remotion.ts RecruitClipProps): the narration as one WAV, each page with when it is said, its pictures as links */
+async function cutRecruitWithRemotion(
+  row: VideoRow & { input: RecruitVideoInput }, agentName: string,
+  c: { plans: ScenePlan[]; secs: number[]; total: number; pcms: Buffer[]; since: number },
+  gcpKey: string, bar: Bar, lap: Lap,
+): Promise<void> {
+  const id = row.id, pages = row.input.pages, script = recruitScript(row.input, narratorOf(row.input));
+  bar.note({ step: "files", done: 0, of: 0 });
+  const drawn = new Set(pages.map((p) => p.scene.art));
+  const [library, { name, phone, line, credit }] = await Promise.all([clipLibrary(), contactOf(row.agent_id, agentName), upload(id, "voice.wav", mixNarration(c.pcms.map((pcm, i) => ({ pcm, at: c.plans[i].voiceAt })), c.total, TTS_RATE), "audio/wav")]);
+  const { data, error: e } = await bucket().createSignedUrl(`${id}/voice.wav`, LINK_SECONDS);
+  if (e || !data?.signedUrl) throw new Error(`links: ${e?.message ?? "a link is missing"}`);
+  lap("voice up for Remotion");
+  bar.note({ step: "submit", done: 0, of: 0 });
+  const props: RecruitClipProps = {
+    composition: "RecruitClip", drawing: REMOTION_DRAWING, look: row.input.look, total: c.total, audio: data.signedUrl,
+    contact: { name, phone, ...(line ? { line } : {}), ...(credit ? { credit } : {}) }, board: library.filter((a) => drawn.has(a.id)),
+    scenes: pages.map((p, i) => ({ scene: p.scene, start: c.plans[i].start, at: phraseTimes(p, c.plans[i], script[i].voice, c.secs[i], spokenWordTimes(script[i].voice, c.pcms[i], TTS_RATE)) })),
+  };
   await handOver(row, gcpKey, bar, c.total, lap, { remotion: { props } }, c.since);
 }
 

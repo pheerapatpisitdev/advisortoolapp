@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { isComputer, saveToComputer } from "../saveToComputer";
 
 type State = "idle" | "working" | "again" | "saved" | "downloads" | "failed";
@@ -13,7 +13,7 @@ type State = "idle" | "working" | "again" | "saved" | "downloads" | "failed";
  * window, or an old phone, gets the plain download the button always was. Some phones lose the tap while the file is fetched and refuse to open the
  * sheet: the file is kept, and a second tap — a fresh gesture — opens it.
  */
-export function SaveVideoButton({ href, watch, filename, className }: { href: string; watch: string; filename: string; className: string }) {
+export function SaveVideoButton({ href, watch, filename, className, label = "บันทึกวิดีโอ" }: { href: string; watch: string; filename: string; className: string; label?: ReactNode }) {
   const [state, setState] = useState<State>("idle");
   const [file, setFile] = useState<File | null>(null);
 
@@ -80,7 +80,7 @@ export function SaveVideoButton({ href, watch, filename, className }: { href: st
       : state === "saved" ? (isComputer() ? "บันทึกแล้ว ✓" : "ส่งไปที่เครื่องแล้ว ✓")
         : state === "downloads" ? "บันทึกแล้ว · อยู่ในโฟลเดอร์ Downloads"
         : state === "failed" ? "บันทึกไม่สำเร็จ ลองอีกครั้ง"
-          : "บันทึกวิดีโอ";
+          : label;
   return (
     <button type="button" onClick={save} disabled={state === "working"} className={className} aria-live="polite">{text}</button>
   );

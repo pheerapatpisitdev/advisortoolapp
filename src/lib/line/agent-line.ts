@@ -299,7 +299,8 @@ async function tellAs(agentId: string, which: AgentNotify, said: string | LineMe
 
 /** where the agent finds the clip: the board it was made on */
 export function clipBoard(input: unknown): string {
-  const v = (input && typeof input === "object" ? input : {}) as { product?: string; ad?: unknown };
+  const v = (input && typeof input === "object" ? input : {}) as { product?: string; ad?: unknown; deckId?: string };
+  if (boardOf(v) === "recruit") return `/recruit/decks/${v.deckId ?? ""}`;
   if (boardOf(v) === "ad") return "/studio/ad-video";
   if (isPromptStory(v)) return "/studio/prompt-story";
   if (isStoryInput(v)) return "/studio/story-clip";

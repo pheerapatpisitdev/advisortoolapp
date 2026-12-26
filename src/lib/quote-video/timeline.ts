@@ -3,7 +3,7 @@ import type { SceneKey } from "./script";
 import type { StorySceneKey } from "./story";
 
 /** a quote clip's scenes, an FHC summary's (fhc.ts), or a story's (story.ts) */
-export type AnySceneKey = SceneKey | FhcSceneKey | StorySceneKey;
+export type AnySceneKey = SceneKey | FhcSceneKey | StorySceneKey | "recruit";
 
 /**
  * When everything in the clip happens (owner, 2026-10-11: the free effects — transitions, count-up,

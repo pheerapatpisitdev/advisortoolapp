@@ -1,4 +1,5 @@
 import { cleanInput, DEFAULT_INPUT, type IncomeInput } from "./income";
+import { nameOf, type Brief } from "./ticks";
 
 /**
  * A presentation: nine pages, the same nine for everybody, and what one agent changed in them.
@@ -7,7 +8,8 @@ import { cleanInput, DEFAULT_INPUT, type IncomeInput } from "./income";
  * promise of income, nothing about who may apply beyond what the law asks. Only the pages with an income on
  * them read the figures, and what they say beside it cannot be edited.
  *
- * No candidate is ever written down here: their list is UnitOS's (owner, 2026-12-25).
+ * No candidate's full name is ever written down here: their list is UnitOS's (owner, 2026-12-25). A ticked
+ * presentation (./ticks.ts) keeps a nickname and what was ticked, and is made of those instead of the nine pages.
  */
 
 export type Audience = "zero" | "salary" | "business";
@@ -57,6 +59,8 @@ export interface Deck {
   /** the figures' year it was last worked out with: another year's deck is worked out again before it is shown */
   year: number;
   updatedAt: string;
+  /** what was ticked: with it the pages are ./ticks.ts's, and `slides` and `audience` are not looked at */
+  brief?: Brief;
 }
 
 export const NAME_MAX = 40;
@@ -109,6 +113,11 @@ export function newDeck(audience: Audience, year: number, income: IncomeInput = 
   return { name: AUDIENCES.find((a) => a.id === audience)!.label, audience, slides: SLIDES.map((s) => ({ id: s.id })), income, year };
 }
 
+/** made from what was ticked; its income is the one the page with a goal on it is worked out from */
+export function tickedDeck(brief: Brief, year: number, income: IncomeInput = DEFAULT_INPUT): DeckDraft {
+  return { ...newDeck("zero", year, income), name: nameOf(brief), brief };
+}
+
 /** a change from the browser laid over the deck as it is kept */
 export function applyPatch(deck: Deck, patch: Partial<Pick<Deck, "name" | "slides" | "income" | "year">>): DeckDraft {
   return {
@@ -117,5 +126,6 @@ export function applyPatch(deck: Deck, patch: Partial<Pick<Deck, "name" | "slide
     slides: patch.slides === undefined ? deck.slides : cleanSlides(patch.slides, deck.audience),
     income: patch.income === undefined ? deck.income : cleanInput(patch.income),
     year: patch.year ?? deck.year,
+    ...(deck.brief ? { brief: deck.brief } : {}),
   };
 }

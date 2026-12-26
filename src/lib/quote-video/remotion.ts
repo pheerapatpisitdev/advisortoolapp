@@ -15,7 +15,8 @@ import type { FhcSceneKey, FhcVideoFacts } from "./fhc";
 import type { FxProps } from "./fx";
 import type { RecipeKey } from "./recipes";
 import type { StickStory } from "./stick-story";
-import type { WbArt } from "./whiteboard";
+import type { WbArt, WbContact } from "./whiteboard";
+import type { ClipLook, ClipScene } from "@/lib/recruit/clip";
 
 /**
  * วิดีโอนำเสนอ's Motion Graphic clip drawn by Remotion (owner, 2026-10-17: "ต่อ Remotion เข้าแอปจริงเลย";
@@ -33,7 +34,7 @@ import type { WbArt } from "./whiteboard";
  * The version of the drawing code a clip's props are made for: the image refuses props of another
  * (remotion/src/Root.tsx). tests/quote-video/remotion-drawing.test.ts says when it must change.
  */
-export const REMOTION_DRAWING = "b3aba2e5c11e";
+export const REMOTION_DRAWING = "f6ef5b42916c";
 
 /**
  * the Cloud Run job that renders them (remotion/cloudrun), started with the same key as clip-ffmpeg: one
@@ -189,6 +190,21 @@ export type ClassicClipProps = FxProps & {
   }[];
   audio: string;
   scriptFont?: { url: string; weight: number }[];
+};
+
+/**
+ * คลิปชวนคน of Advisor Recruit (owner, 2026-12-26; the composition RecruitClip): what each page has drawn on it, when
+ * each phrase of it is said, and the library's pictures those pages use, as links.
+ */
+export type RecruitClipProps = {
+  composition: "RecruitClip";
+  drawing: string;
+  look: ClipLook;
+  contact: WbContact;
+  board: WbArt[];
+  total: number;
+  scenes: { scene: ClipScene; start: number; at: number[] }[];
+  audio: string;
 };
 
 /**

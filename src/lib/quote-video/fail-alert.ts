@@ -11,7 +11,7 @@ import { isFhcInput } from "./fhc";
 import { readRecipe, RECIPE_NAMES } from "./recipe-keys";
 import type { Product } from "./script";
 import { isStoryInput } from "./story";
-import { clipLook } from "./topic";
+import { clipLook, clipTopic } from "./topic";
 
 /**
  * The owner's LINE told the moment a clip fails (owner chose ก ก, 2026-10-19; mockup
@@ -27,6 +27,8 @@ export function clipWhat(input: unknown, opts: { look?: boolean } = {}): string 
   if (isFhcInput(v)) return "วิดีโอนำเสนอ · สรุป FHC";
   if (isStoryInput(v)) return `คลิปเล่าเรื่อง · ${topicOf(String(v.topic ?? ""))?.name ?? "ไม่ทราบตอน"}`;
   if (isPromptStory(v)) return `คลิปตามโจทย์ · ${String(v.title ?? "").trim() || "ไม่มีชื่อ"}`;
+  // Advisor Recruit's: the angle alone, never whom it was made for
+  if (boardOf(v) === "recruit") return clipTopic(v);
   // an ad clip is a quote clip carrying its plan: the owner reads it as วิดีโอโฆษณา (2026-11-22)
   if (boardOf(v) === "ad") return `วิดีโอโฆษณา · ${NAMES[(v.product ?? "LIFEPROTECT") as Product] ?? v.product}`;
   const plan = v.product === "GSAVING" && v.plan === "25/5" ? "Global Savings 25/5" : NAMES[(v.product ?? "LIFEPROTECT") as Product] ?? v.product;

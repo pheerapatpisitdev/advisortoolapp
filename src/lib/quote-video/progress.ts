@@ -54,6 +54,8 @@ export const MAX_RENDER_SEC = 15 * 60;
 
 export function clipKind(input: { fhc?: unknown; style?: unknown; length?: unknown; product?: unknown; engine?: unknown; recipe?: unknown }): ClipKind {
   if (input.fhc) return "fhc";
+  // คลิปชวนคน is only ever drawn by Remotion
+  if (input.product === "RECRUIT") return "story-remotion";
   if (input.product === "STORY" || input.product === "FREESTORY") return input.engine === "remotion" ? "story-remotion" : "story";
   // สูตรคลิป Motion is stored as the 15-second clip but runs about 25 seconds, drawn by Remotion (final review, 2026-11-12)
   if (input.style === "motion" && readRecipe(input.recipe)) return "remotion-full";
@@ -110,6 +112,18 @@ function stepText(n: ProgressNote | null): string {
     case "draw": return `วาดภาพแล้ว ${n.done}/${n.of} ฉาก`;
     case "submit": return "ส่งไปรวมเป็นวิดีโอ";
   }
+}
+
+/** how far a clip being made is: the board runs the bar on from here between its reads */
+export function progressAt(v: { status: string; job?: unknown; progress?: unknown; created_at: string; input: unknown }, est: Record<ClipKind, Estimate>, now: number): ProgressState | null {
+  if (v.status !== "drawing" && v.status !== "rendering") return null;
+  const started = v.status === "rendering" ? Date.parse((v.job as { startedAt?: string } | null)?.startedAt ?? "") : NaN;
+  return {
+    status: v.status, note: readNote(v.progress),
+    sinceStart: Math.max(0, (now - Date.parse(v.created_at)) / 1000),
+    sinceRender: Number.isFinite(started) ? Math.max(0, (now - started) / 1000) : null,
+    est: est[clipKind(v.input as Parameters<typeof clipKind>[0])],
+  };
 }
 
 /** The bar for a clip being made, `later` seconds after the list was read. */

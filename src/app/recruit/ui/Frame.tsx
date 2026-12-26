@@ -35,7 +35,7 @@ function Brand() {
 }
 
 /** Every page but the presentation: Advisor Recruit's own menu, down the side on a wide screen and behind a button on a phone. */
-export function Frame({ title, back, children }: { title: string; back?: string; children: React.ReactNode }) {
+export function Frame({ title, back, onBack, children }: { title: string; back?: string; /** a step back inside the page, in place of `back` */ onBack?: () => void; children: React.ReactNode }) {
   const drawer = useRef<HTMLDialogElement>(null);
   const shut = () => drawer.current?.close();
   return (
@@ -43,7 +43,7 @@ export function Frame({ title, back, children }: { title: string; back?: string;
       <aside className="rc-side"><Brand /><Menu /></aside>
       <div className="rc-main">
         <header className="rc-top">
-          {back
+          {onBack ? <button type="button" className="rc-round" aria-label="ย้อนกลับ" onClick={onBack}><Icon name="back" /></button> : back
             ? <Link href={back} className="rc-round" aria-label="ย้อนกลับ"><Icon name="back" /></Link>
             : <button type="button" className="rc-round rc-only-phone" aria-label="เปิดเมนู" onClick={() => drawer.current?.showModal()}><Icon name="menu" /></button>}
           <h1>{title}</h1>

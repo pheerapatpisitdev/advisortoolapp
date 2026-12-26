@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { gateRecruit } from "@/lib/recruit/gate";
 import { deckLines } from "../deck-lines";
-import { DeckRows, StartRows } from "../ui/DeckRows";
+import { DeckRows } from "../ui/DeckRows";
 import { Frame } from "../ui/Frame";
 
 export default async function DecksPage() {
@@ -11,7 +11,8 @@ export default async function DecksPage() {
   return (
     <Frame title="ชุดของฉัน" back="/recruit">
       <div className="rc-narrow">
-        {decks.length ? <><DeckRows decks={decks} /><Link href="/recruit/new" className="rc-btn">ทำชุดใหม่</Link></> : <><h2 className="rc-hello">ยังไม่มีชุด เลือกหนึ่งแบบเพื่อเริ่ม</h2><StartRows /></>}
+        {decks.length ? <DeckRows decks={decks} /> : <h2 className="rc-hello">ยังไม่มีชุด</h2>}
+        <Link href="/recruit/new" className={decks.length ? "rc-btn tk-more" : "rc-btn rc-btn-main"}>ทำพรีเซนต์ใหม่</Link>
       </div>
     </Frame>
   );

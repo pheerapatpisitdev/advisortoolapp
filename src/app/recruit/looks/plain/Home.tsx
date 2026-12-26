@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { DeckLine } from "../../ui/DeckRows";
-import { DeckRows, StartRows } from "../../ui/DeckRows";
+import { DeckRows } from "../../ui/DeckRows";
 import { Icon } from "../../ui/icons";
 
 /** Look ก's front page: everything there is to open, on one page. */
@@ -14,7 +14,7 @@ export function Home({ decks }: { decks: DeckLine[] }) {
             <span className="rc-hero-mark"><Icon name="users" size={104} /></span>
             <Icon name="board" size={40} />
             <strong>พรีเซนต์ใหม่</strong>
-            <span>เลือกคนฟัง แล้วเปิดเต็มจอ</span>
+            <span>ติ๊กโจทย์ แล้วเปิดเต็มจอ</span>
             <span className="rc-hero-go">เริ่มเลย</span>
           </Link>
           <div className="rc-two">
@@ -30,8 +30,8 @@ export function Home({ decks }: { decks: DeckLine[] }) {
             </>
           ) : (
             <>
-              <div className="rc-section"><h3>เริ่มจากชุดสำเร็จ</h3></div>
-              <StartRows />
+              <div className="rc-section"><h3>ชุดของฉัน</h3></div>
+              <p className="rc-note tk-none">ยังไม่มีชุด ทำแล้วจะเก็บไว้ที่นี่</p>
             </>
           )}
         </section>

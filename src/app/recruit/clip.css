@@ -1,0 +1,52 @@
+/* ทำคลิป: choosing, waiting and the clip itself (owner, 2026-12-26). Tokens and buttons are recruit.css's. */
+.ck { display: grid; gap: 1.75rem; }
+.ck > * { min-width: 0; }
+.ck fieldset { margin-bottom: 1.6rem; min-width: 0; }
+.ck legend { font-size: 1.15rem; font-weight: 600; margin-bottom: .6rem; }
+.ck-angles { display: grid; grid-template-columns: 1fr 1fr; gap: .65rem; }
+.ck-a { position: relative; display: flex; gap: .75rem; align-items: center; padding: .55rem; text-align: left; background: var(--rc-panel); border: 2px solid var(--rc-line); border-radius: 1rem; }
+.ck-a:hover:not(:disabled) { border-color: var(--rc-solid); }
+.ck-a[aria-checked="true"] { border-color: var(--rc-solid); background: var(--rc-soft); }
+.ck-a img { flex: none; width: 3.3rem; height: 5.87rem; object-fit: cover; border-radius: .6rem; }
+.ck-a :is(strong, small) { display: block; line-height: 1.35; }
+.ck-a small { color: var(--rc-mute); font-size: .86rem; margin-top: .15rem; }
+.ck-a em { display: inline-block; font-style: normal; font-size: .8rem; font-weight: 600; color: var(--rc-green); background: var(--rc-green-soft); border-radius: 99px; padding: .05rem .55rem; margin-top: .3rem; }
+.ck-seg { display: flex; gap: .5rem; }
+.ck-seg button { flex: 1; min-height: 3rem; border: 2px solid var(--rc-line); border-radius: .9rem; background: var(--rc-panel); font-weight: 600; }
+.ck-seg [aria-checked="true"] { border-color: var(--rc-solid); background: var(--rc-soft); }
+.ck-pair { display: grid; }
+.ck-big { display: block; width: min(100%, 17rem); aspect-ratio: 9 / 16; border-radius: 1rem; margin: 0 auto .7rem; background: var(--rc-panel); }
+.ck-strip { display: grid; grid-template-columns: repeat(5, 1fr); gap: .4rem; max-width: 21rem; margin: 0 auto .6rem; }
+.ck-strip button { border-radius: .55rem; border: 2px solid transparent; overflow: hidden; }
+.ck-strip img { display: block; width: 100%; aspect-ratio: 9 / 16; }
+.ck-strip [aria-current] { border-color: var(--rc-solid); }
+.ck-note { margin-bottom: 1rem; text-align: center; font-size: .86rem; color: var(--rc-mute); }
+.ck details { margin-bottom: 1rem; border: 1px solid var(--rc-line); background: var(--rc-panel); border-radius: .95rem; padding: 0 1rem; }
+.ck summary { min-height: 3rem; display: flex; align-items: center; font-weight: 600; cursor: pointer; }
+.ck details ol { display: grid; gap: .7rem; padding-bottom: 1rem; counter-reset: s; }
+.ck details li { display: flex; gap: .7rem; overflow-wrap: anywhere; }
+.ck details li::before { counter-increment: s; content: counter(s); color: var(--rc-mute); font-weight: 600; }
+.ck-go { position: sticky; bottom: 0; padding: .7rem 0; background: var(--rc-ground); }
+.ck-go .rc-alert { margin-top: 0; }
+.ck-go .rc-alert a { font-weight: 600; text-decoration: underline; }
+.ck-wait, .ck-done { max-width: 26rem; margin: 0 auto; text-align: center; }
+.ck-wait .ck-big { opacity: .55; }
+.rc :is(.ck-wait, .ck-done) h2 { font-size: 1.35rem; margin-bottom: .25rem; }
+.ck-wait .tk-bar i { overflow: hidden; }
+.ck-wait .tk-bar b { display: block; height: 100%; background: var(--rc-solid); transition: width .4s; }
+.ck-done video { display: block; width: min(100%, 19rem); aspect-ratio: 9 / 16; border-radius: 1rem; margin: 1rem auto; background: var(--rc-line); }
+.ck-done .rc-btn { margin-top: .65rem; }
+.ck-clips { margin-bottom: 1.75rem; }
+.ck-clip img { flex: none; width: 3rem; height: 4rem; object-fit: cover; border-radius: .5rem; }
+@media (min-width: 60rem) {
+  .ck { grid-template-columns: 1fr 21rem; gap: 2.25rem; align-items: start; }
+  .ck-view { position: sticky; top: 5rem; }
+  .ck-pair { grid-template-columns: 1fr 1fr; gap: 1.25rem; }
+  .ck-go { position: static; padding: 0; }
+  .ck-big { width: 14.5rem; }
+}
+@media (max-width: 26rem) {
+  .ck-a { flex-direction: column; align-items: stretch; }
+  .ck-a img { width: 100%; height: 8.5rem; object-position: 50% 25%; }
+}
+@media (prefers-reduced-motion: reduce) { .ck-wait .tk-bar b { transition: none; } }

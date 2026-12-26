@@ -62,6 +62,7 @@ const MAY_HOLD_LITERALS = [
   "src/lib/prompt-story/stage/FamilyArt.tsx",
   "src/lib/prompt-story/stage/FamilyStroke.tsx",
   "src/lib/story/figure.tsx", // มินิมอล's people and grounds: drawn into a clip's frames, and the clothes' colours are the clip's own input
+  "src/lib/recruit/art.ts", // Advisor Recruit's paper people: fixed artwork kept as SVG strings, skin, hair and clothes in their own colours
   "src/lib/shotstack/looks.ts", // ดีไซน์พิเศษ's three looks: Shotstack's timeline takes colours, not variables, and the form's thumbnails show the same
   "src/lib/line/rich-menu-image.tsx", // the LINE menu's picture: uploaded to LINE as a PNG, the app's navy and the logo's terracotta written down for a drawing that cannot read them
   "src/lib/line/chat-looks.ts", // ใบเสนอแบบสวย's three looks and the grey of a LINE card: a fixed picture and LINE's own layout, neither of which reads a stylesheet

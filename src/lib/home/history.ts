@@ -132,12 +132,13 @@ export function buildHistory(s: HistSources): HistItem[] {
     const story = v.product === "STORY";
     const free = v.product === "FREESTORY";
     const ad = Boolean(v.ad);
-    const plan = ad ? `วิดีโอโฆษณา ${PRODUCT_NAME[v.product ?? "LIFEPROTECT"] ?? ""}`.trim() : v.fhc ? "สรุป FHC" : story ? "คลิปเล่าเรื่อง" : free ? `คลิปตามโจทย์${v.brief ? ` “${snippet(v.brief, 40)}”` : ""}` : `วิดีโอนำเสนอ ${PRODUCT_NAME[v.product ?? "LIFEPROTECT"] ?? ""}`.trim();
+    const recruit = v.product === "RECRUIT";
+    const plan = ad ? `วิดีโอโฆษณา ${PRODUCT_NAME[v.product ?? "LIFEPROTECT"] ?? ""}`.trim() : v.fhc ? "สรุป FHC" : recruit ? "คลิปชวนคน" : story ? "คลิปเล่าเรื่อง" : free ? `คลิปตามโจทย์${v.brief ? ` “${snippet(v.brief, 40)}”` : ""}` : `วิดีโอนำเสนอ ${PRODUCT_NAME[v.product ?? "LIFEPROTECT"] ?? ""}`.trim();
     items.push({
       key: `clip-${v.id}`, kind: "clip", word: KIND_WORD.clip, at: v.createdAt,
       title: v.customer ? `${plan} · ${v.customer}` : plan,
-      note: [VIDEO_STATE[v.status] ?? v.status, v.fhc || story || free ? "" : v.motion ? "Motion Graphic" : "ปกติ"].filter(Boolean).join(" · "),
-      href: ad ? "/studio/ad-video" : free ? "/studio/prompt-story" : story ? "/studio/story-clip" : "/studio/quote-video",
+      note: [VIDEO_STATE[v.status] ?? v.status, v.fhc || story || free || recruit ? "" : v.motion ? "Motion Graphic" : "ปกติ"].filter(Boolean).join(" · "),
+      href: recruit ? "/recruit/decks" : ad ? "/studio/ad-video" : free ? "/studio/prompt-story" : story ? "/studio/story-clip" : "/studio/quote-video",
       action: v.status === "done" ? "ดูคลิป" : "เปิด",
     });
   }

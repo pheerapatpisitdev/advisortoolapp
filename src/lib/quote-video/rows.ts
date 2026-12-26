@@ -17,6 +17,7 @@ import { failReason, renderThbFor, secondsBetween, type ClipEngine, type CostPar
 import { clipLook, clipTopic } from "./topic";
 import type { VideoInput } from "./script";
 import type { StoryVideoInput } from "./story";
+import type { RecruitVideoInput } from "./recruit";
 import { voiceDay, voiceFullText } from "./voice-quota";
 
 /**
@@ -51,7 +52,7 @@ export const FREE_VIDEOS = 2;
 
 export type VideoStatus = "drawing" | "rendering" | "done" | "failed";
 /** what a clip's row holds: a quote, an FHC summary (fhc.ts), or a คลิปเล่าเรื่อง (story.ts) */
-export type ClipInput = VideoInput | FhcVideoInput | StoryVideoInput | PromptStoryInput;
+export type ClipInput = VideoInput | FhcVideoInput | StoryVideoInput | PromptStoryInput | RecruitVideoInput;
 export interface VideoRow {
   id: string;
   agent_id: string;
@@ -395,8 +396,9 @@ function onBoard<Q extends { eq: any; is: any; not: any; or: any }>(q: Q, board:
   // ->> reads a missing plan and a plan saved as null alike, as boardOf does
   if (board === "ad") return q.not("input->>ad", "is", null);
   if (board === "prompt") return q.eq("input->>product", "FREESTORY").is("input->>ad", null);
+  if (board === "recruit") return q.eq("input->>product", "RECRUIT").is("input->>ad", null);
   if (board === "story") return q.eq("input->>product", "STORY").is("input->>ad", null);
-  return q.or("input->>product.is.null,input->>product.not.in.(FREESTORY,STORY)").is("input->>ad", null);
+  return q.or("input->>product.is.null,input->>product.not.in.(FREESTORY,STORY,RECRUIT)").is("input->>ad", null);
 }
 
 /**
@@ -417,6 +419,15 @@ export async function listVideos(agentId: string, limit = 30, board?: Board): Pr
       v.error = FAILED;
     }
   }
+  return list;
+}
+
+/** the clips made for one of an agent's own Advisor Recruit presentations, newest first; stuck ones are failed on the way */
+export async function recruitVideos(agentId: string, deckId: string): Promise<VideoRow[]> {
+  const { data, error } = await onBoard(rows().select("*").eq("agent_id", agentId).is("deleted_at", null), "recruit").eq("input->>deckId", deckId).order("created_at", { ascending: false }).limit(50);
+  if (error) throw new Error(`clips not read: ${error.message}`);
+  const list = (data ?? []) as VideoRow[], now = Date.now();
+  for (const v of list) if (isStuck(v, now)) { await fail(v.id, new Error("timed out")); v.status = "failed"; v.error = FAILED; }
   return list;
 }
 

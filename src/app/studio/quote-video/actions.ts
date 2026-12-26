@@ -26,11 +26,12 @@ import { isPromptStory, paints, promptPicturePrice } from "@/lib/prompt-story/ty
 import { formatBaht } from "@/lib/wallet/money";
 import { priceBaht } from "@/lib/wallet/prices";
 import { walletPrices } from "@/lib/wallet/store";
+import { isRecruitInput, type RecruitVideoInput } from "@/lib/quote-video/recruit";
 import { boardOf, type Board } from "@/lib/quote-video/board";
 import { paidLine } from "@/lib/quote-video/paid-line";
 import { boardClipDays, clipStates } from "@/lib/quote-video/rows";
 import { CANCELLED, cancelVideo, clipEstimates, clipSize, costView, createVideo, pressId, videoPrice, deleteVideo, listVideos, savePost, videoLink, videoOf, voiceFullUntil, type CostView, type VideoRow, type VideoStatus } from "@/lib/quote-video/make";
-import { clipKind, DEFAULT_ESTIMATES, readNote, type ProgressState } from "@/lib/quote-video/progress";
+import { DEFAULT_ESTIMATES, progressAt, type ProgressState } from "@/lib/quote-video/progress";
 import { bangkokClock, readInPlace, VOICE_FULL } from "@/lib/quote-video/voice-quota";
 import { sizeOf, type VideoSize } from "@/lib/quote-video/timeline";
 import { cleanCustomerName, pageCaption, personOf, planInput, productOf, quoteVideoFacts, riderShort, type Product, type VideoInput } from "@/lib/quote-video/script";
@@ -472,6 +473,8 @@ export async function calendarCaption(id: string): Promise<{ ok: true; caption: 
   if (!row || row.status !== "done") return { ok: false, error: "ไม่พบวิดีโอนี้" };
   if (row.customer_name) return { ok: false, error: NAMED };
   if (isFhcInput(row.input)) return { ok: false, error: FHC_PRIVATE };
+  // Advisor Recruit's is made for one person, by name
+  if (isRecruitInput(row.input)) return { ok: false, error: "คลิปนี้ทำให้คนเดียว โพสต์ลงเพจไม่ได้" };
   if (clipSize(row.input) !== "portrait") return { ok: false, error: NOT_PORTRAIT };
   // the words the agent's AI wrote for this clip, as they kept them (owner, 2026-10-15)
   const post = readPostText(row.post_text);
@@ -512,18 +515,6 @@ export async function myCost(): Promise<CostView | null> {
   });
 }
 
-/** how far a clip being made is: the board runs the bar on from here between its reads */
-function progressAt(v: Pick<VideoRow, "status" | "job" | "progress" | "created_at" | "input">, est: Awaited<ReturnType<typeof clipEstimates>>, now: number): ProgressState | null {
-  if (v.status !== "drawing" && v.status !== "rendering") return null;
-  const started = v.status === "rendering" ? Date.parse(v.job?.startedAt ?? "") : NaN;
-  return {
-    status: v.status, note: readNote(v.progress),
-    sinceStart: Math.max(0, (now - Date.parse(v.created_at)) / 1000),
-    sinceRender: Number.isFinite(started) ? Math.max(0, (now - started) / 1000) : null,
-    est: est[clipKind(v.input as { fhc?: unknown; style?: unknown; length?: unknown; product?: unknown; engine?: unknown; recipe?: unknown })],
-  };
-}
-
 /**
  * The clips a board is waiting on, their state and bar alone (owner chose ก, 2026-10-19, mockup
  * https://claude.ai/artifact/7HwmKFHWKpBXwWncZQU9Nj): what the board asks every few seconds in
@@ -561,7 +552,7 @@ export async function myVideos(board: Board = "quote", size: number = SHELF_STEP
   const viewer = await requireMember();
   // แสดงเพิ่ม asks for 30 more each time (owner, 2026-11-27); never more than the shelf may hold
   const want = Math.min(SHELF_MAX, Math.max(SHELF_STEP, Math.floor(Number(size) || SHELF_STEP)));
-  const list = (await listVideos(viewer.agentId, want, board)).filter((v) => boardOf(v.input) === board);
+  const list = (await listVideos(viewer.agentId, want, board)).filter((v): v is VideoRow & { input: Exclude<VideoRow["input"], RecruitVideoInput> } => boardOf(v.input) === board && !isRecruitInput(v.input));
   const making = (v: VideoRow) => v.status === "drawing" || v.status === "rendering";
   const est = list.some(making) ? await clipEstimates().catch(() => DEFAULT_ESTIMATES) : DEFAULT_ESTIMATES;
   const now = Date.now();
@@ -709,6 +700,8 @@ function postBasis(row: VideoRow): PostBasis | null {
   if (isPromptStory(input)) {
     return linesBasis(row.customer_name ? "customer" : "post", `คลิป "${input.title}"`, [input.brief, ...input.scenes.map((x) => x.voice)], row.customer_name || undefined);
   }
+  // Advisor Recruit's own page sends it; no post is written to go with it
+  if (isRecruitInput(input)) return null;
   const f = quoteVideoFacts(input);
   if (!f) return null;
   const adPlan = adPlanOf(input);

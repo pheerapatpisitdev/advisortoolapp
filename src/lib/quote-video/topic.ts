@@ -2,6 +2,7 @@ import { quoted } from "@/lib/ai/activity-alert";
 import { ipadName } from "./ipad-look-names";
 import { PICTURE_STYLES } from "@/lib/prompt-story/types";
 import { VIDEO_PLAN } from "@/lib/stats/usage";
+import { angleOf, CLIP_LOOKS } from "@/lib/recruit/clip";
 import { boardOf } from "./board";
 import { readRecipe, RECIPE_NAMES } from "./recipe-keys";
 
@@ -28,6 +29,8 @@ export function clipTopic(input: unknown): string {
       return ["คลิปตามโจทย์", quoted(str(i.title) || str(i.brief))].filter(Boolean).join(" · ");
     case "story":
       return ["คลิปเล่าเรื่อง", quoted(str(i.title))].filter(Boolean).join(" · ");
+    case "recruit":
+      return ["คลิปชวนคน", angleOf(i.angle)?.name].filter(Boolean).join(" · ");
     default:
       return [`วิดีโอนำเสนอ ${plan}`.trim(), quoted(str(field(i.lines, "hook")))].filter(Boolean).join(" · ");
   }
@@ -43,6 +46,7 @@ export function clipLookName(input: unknown): string {
   if (i.fhc) return "Motion";
   const board = boardOf(i);
   if (board === "story") return "";
+  if (board === "recruit") return CLIP_LOOKS.find((l) => l.id === i.look)?.label ?? "";
   if (board === "prompt") {
     return i.design === "motion" ? "โมชันกราฟิก" : i.design === "stage" ? "ละครตัวเส้น" : PICTURE_STYLES.find((s) => s.id === i.style)?.name ?? "";
   }
@@ -60,7 +64,7 @@ export function clipLook(input: unknown): string {
   const size = SIZE_WORD[str(i.size)] ?? SIZE_WORD.portrait;
   const look = clipLookName(i);
   const board = boardOf(i);
-  if (i.fhc || board === "story" || board === "prompt") return [look, size].filter(Boolean).join(" · ");
+  if (i.fhc || board === "story" || board === "prompt" || board === "recruit") return [look, size].filter(Boolean).join(" · ");
   // วิดีโอนำเสนอ and วิดีโอโฆษณา: a สูตรคลิป Motion clip is named by its recipe and runs its own length, as the board shows it
   const recipe = i.style === "motion" ? readRecipe(i.recipe) : undefined;
   const all4 = i.product === "IHEALTHY" && i.allPlans ? "เทียบ 4 แผน" : "";

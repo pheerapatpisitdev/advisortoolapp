@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import "./recruit.css";
+import "./ticks.css";
+import "./clip.css";
 import { gateRecruit } from "@/lib/recruit/gate";
 import { DEFAULT_LOOK } from "@/lib/recruit/looks";
 import { recruitTest } from "@/lib/recruit/test-mode";
