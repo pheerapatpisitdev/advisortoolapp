@@ -29,13 +29,18 @@ function Menu({ onGo }: { onGo?: () => void }) {
   );
 }
 
+function Brand() {
+  // eslint-disable-next-line @next/next/no-img-element -- a small drawing, nothing to resize
+  return <p className="rc-brand"><img src="/recruit-mark.svg" alt="" width={34} height={34} />Advisor Recruit</p>;
+}
+
 /** Every page but the presentation: Advisor Recruit's own menu, down the side on a wide screen and behind a button on a phone. */
 export function Frame({ title, back, children }: { title: string; back?: string; children: React.ReactNode }) {
   const drawer = useRef<HTMLDialogElement>(null);
   const shut = () => drawer.current?.close();
   return (
     <div className="rc-frame">
-      <aside className="rc-side"><p className="rc-brand">Advisor Recruit</p><Menu /></aside>
+      <aside className="rc-side"><Brand /><Menu /></aside>
       <div className="rc-main">
         <header className="rc-top">
           {back
@@ -47,7 +52,7 @@ export function Frame({ title, back, children }: { title: string; back?: string;
       </div>
       <dialog ref={drawer} className="rc-drawer" aria-label="เมนู" onClick={(e) => { if (e.target === drawer.current) shut(); }}>
         <div className="rc-drawer-in">
-          <div className="rc-drawer-top"><p className="rc-brand">Advisor Recruit</p><button type="button" className="rc-round" aria-label="ปิดเมนู" onClick={shut}><Icon name="close" /></button></div>
+          <div className="rc-drawer-top"><Brand /><button type="button" className="rc-round" aria-label="ปิดเมนู" onClick={shut}><Icon name="close" /></button></div>
           <Menu onGo={shut} />
         </div>
       </dialog>

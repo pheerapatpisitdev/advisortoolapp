@@ -1,0 +1,5 @@
+<!-- Advisor Recruit mark (owner chose ค ประตูที่เปิดรับ, 2026-12-26): someone waiting behind an open door. Same tile shape as brand/mark.svg, on navy. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" rx="28" fill="#102f58"/><path d="M34 26a8 8 0 0 1 8-8h40a8 8 0 0 1 8 8v74H34z" fill="#D97757"/>
+<circle cx="76" cy="53" r="8" fill="#FAF9F5"/><path d="M64 100V79a12 12 0 0 1 24 0v21z" fill="#FAF9F5"/>
+<path d="M34 22c0-3 2-4.500 5-3.500l20 7.500c3 1 4 3 4 6v74c0 3-2 4-4 3l-25-9z" fill="#FAF9F5"/><path d="M63 100V60" stroke="#102f58" stroke-width="3"/><circle cx="55" cy="66" r="3.600" fill="#102f58"/>
+<path d="M22 100h12M90 100h8" stroke="#FAF9F5" stroke-width="5" stroke-linecap="round"/></svg>
